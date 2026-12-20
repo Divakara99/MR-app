@@ -1,4 +1,4 @@
-# PharmaSales Jobs is a Vite application. Netlify must build the project and
+# Pharma Jobs Sales is a Vite application. Netlify must build the project and
 # publish the generated dist folder, not the repository/source folder.
 [build]
   command = "npm run build"

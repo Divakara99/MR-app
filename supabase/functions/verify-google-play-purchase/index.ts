@@ -680,7 +680,7 @@ const verifyAndApply = async (
 ): Promise<VerificationOutcome> => {
   const mapping = config.mappings.find(item => item.productId === productId)
   if (!mapping) {
-    throw new HttpError(400, 'This Google Play product is not configured for PharmaSales Jobs.')
+    throw new HttpError(400, 'This Google Play product is not configured for Pharma Jobs Sales.')
   }
 
   return mapping.productType === 'subscription'

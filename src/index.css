@@ -45,7 +45,7 @@ textarea {
 }
 
 /*
- * Reusable PharmaSales Jobs title-card treatment.
+ * Reusable Pharma Jobs Sales title-card treatment.
  * A strong blue card with white brand text is used on Welcome, the role
  * logins, Admin screens, the main header, and the footer.
  */
@@ -80,7 +80,7 @@ textarea {
 
 /*
  * Shared blue header/menu background for everyone — Job Seekers, Recruiters
- * and Admin all see the same strong PharmaSales Jobs blue at the top.
+ * and Admin all see the same strong Pharma Jobs Sales blue at the top.
  */
 .app-topbar-background {
   background: linear-gradient(90deg, #075985 0%, #0369a1 52%, #1e3a8a 100%) !important;

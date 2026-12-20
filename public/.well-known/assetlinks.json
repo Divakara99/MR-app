@@ -2,7 +2,7 @@
   "relation": ["delegate_permission/common.handle_all_urls"],
   "target": {
     "namespace": "android_app",
-    "package_name": "com.mrvacancieshub.app",
+    "package_name": "in.pharmajobssales.app",
     "sha256_cert_fingerprints": ["REPLACE_WITH_YOUR_SHA256_FROM_PLAY_CONSOLE_OR_KEYSTORE"]
   }
 }]

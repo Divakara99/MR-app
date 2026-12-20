@@ -261,10 +261,12 @@ const ROLE_LABELS: Record<string, string> = {
   NSM: 'NSM (National Sales Manager)',
 }
 const getRoleLabel = (roleName: string) => ROLE_LABELS[roleName] ?? roleName
-const VACANCY_EXPERIENCE_OPTIONS = ['0-2 yrs (Freshers can apply)', '0.5-2 yrs', '1-3 yrs', '1-4 yrs', '2-5 yrs', '3-6 yrs', '4-7 yrs', '5-8 yrs', '6-10 yrs', '8-12 yrs', '10-15 yrs', '12-18 yrs', '15+ yrs']
+const VACANCY_EXPERIENCE_OPTIONS = ['Fresher', 'Minimum 6 months', '0-2 yrs (Freshers can apply)', '0.5-2 yrs', '1-3 yrs', '1-4 yrs', '2-5 yrs', '3-6 yrs', '4-7 yrs', '5-8 yrs', '6-10 yrs', '8-12 yrs', '10-15 yrs', '12-18 yrs', '15+ yrs']
 
 // helper to get experience bucket from exp string like "0-2 yrs", "0.5-3 yrs", "1-4 yrs"
 const getExpBucket = (exp: string): 'Fresher' | 'Below 6 months' | 'Above 6 months' => {
+  if (/^fresher/i.test(exp.trim())) return 'Fresher'
+  if (/minimum\s*6\s*months/i.test(exp.trim())) return 'Below 6 months' // 6 months minimum, same bucket as "0.5-2 yrs"
   const lower = parseFloat(exp.match(/^[0-9]*\.?[0-9]+/)?.[0] ?? '0')
   if (lower === 0) return 'Fresher'
   if (lower < 1) return 'Below 6 months' // 0.5 = 6 months
@@ -489,12 +491,11 @@ const getPlanDaysLeft = (expiresAt?: string, now = Date.now()) => {
   return Math.max(0, Math.ceil((new Date(expiresAt).getTime() - now) / (24 * 60 * 60 * 1000)))
 }
 
-const SEEKER_AI_WELCOME = 'Hi! I’m your PharmaSales AI assistant 👋\n\nTry me:\n• “Resume for B.Pharm fresher”\n• “Interview Q&A for ASM/RSM roles”\n• “Best Hyderabad vacancies for 2 yrs exp”\n\nNeed help from Admin? Tap “Raise Support Ticket” below or type “raise support ticket”. Please give a proper reason so we can solve it quickly.'
-const RECRUITER_AI_WELCOME = 'Hi! I’m your PharmaSales Jobs recruiter assistant 👋\n\nI can help you with:\n• Writing a clear vacancy description for any role from Trainee MR to NSM\n• Interview questions for MR to NSM candidates\n• Candidate screening & shortlist checklists\n• Improving response to your vacancy\n\nJob search and subscription plans are for Job Seekers only — your Recruiter account does not need a plan. Need Admin help? Tap “Raise Support Ticket” below.'
+const SEEKER_AI_WELCOME = 'Hi! I’m your Pharma Jobs Sales AI assistant 👋\n\nTry me:\n• “Resume for B.Pharm fresher”\n• “Interview Q&A for ASM/RSM roles”\n• “Best Hyderabad vacancies for 2 yrs exp”\n\nNeed help from Admin? Tap “Raise Support Ticket” below or type “raise support ticket”. Please give a proper reason so we can solve it quickly.'
+const RECRUITER_AI_WELCOME = 'Hi! I’m your Pharma Jobs Sales recruiter assistant 👋\n\nI can help you with:\n• Writing a clear vacancy description for any role from Trainee MR to NSM\n• Interview questions for MR to NSM candidates\n• Candidate screening & shortlist checklists\n• Improving response to your vacancy\n\nJob search and subscription plans are for Job Seekers only — your Recruiter account does not need a plan. Need Admin help? Tap “Raise Support Ticket” below.'
 const getAiWelcomeMessages = (role?: EntryRole | null) => [{ role: 'assistant' as const, text: role === 'recruiter' ? RECRUITER_AI_WELCOME : SEEKER_AI_WELCOME }]
 
 // Helpers
-const maskPhone = (p: string) => p.replace(/(.{4})(.*)(.{3})/, (_, a, mid, c) => a + 'X'.repeat(mid.length) + c)
 
 // ADMIN (M Divakar Reddy)
 const ADMIN_REGISTERED_EMAIL = 'akhildivakara@gmail.com'
@@ -963,6 +964,24 @@ const getInitialPage = (): AppPage => {
   const account = loadSessionAccount()
   return account ? getAccountDestination(account) : 'welcome'
 }
+// Remember the last in-app page per browser tab so a refresh returns to the
+// exact page after the Supabase Auth session is verified. Pre-login screens
+// (welcome/auth) and the Admin panel are never stored or restored from here.
+const APP_PAGES: AppPage[] = ['welcome', 'auth', 'home', 'jobs', 'pricing', 'payment', 'recruiters', 'candidates', 'ai', 'saved', 'admin', 'postjob', 'profile', 'account', 'legal']
+const LAST_PAGE_KEY = 'mr-last-page-v1'
+const readLastPage = (): AppPage | null => {
+  try {
+    const value = sessionStorage.getItem(LAST_PAGE_KEY)
+    if (!value || !APP_PAGES.includes(value as AppPage)) return null
+    if (value === 'welcome' || value === 'auth' || value === 'admin') return null
+    return value as AppPage
+  } catch { return null }
+}
+const writeLastPage = (p: AppPage) => {
+  if (p === 'welcome' || p === 'auth' || p === 'admin') return
+  try { sessionStorage.setItem(LAST_PAGE_KEY, p) } catch { /* ignore */ }
+}
+const clearLastPage = () => { try { sessionStorage.removeItem(LAST_PAGE_KEY) } catch { /* ignore */ } }
 const normalizeSeekerProfile = (profile?: Record<string, unknown> | null): SeekerProfile | undefined => {
   if (!profile || Object.keys(profile).length === 0) return undefined
   return { ...EMPTY_SEEKER_PROFILE, ...(profile as Partial<SeekerProfile>) }
@@ -1068,29 +1087,29 @@ const HOW_TO_VIDEOS: Record<HowToVideoLanguage, { label: string; nativeLabel: st
   english: {
     label: 'English',
     nativeLabel: 'English',
-    src: '/videos/PharmaSales-Jobs-How-To-Use-English-Voice.mp4',
-    downloadName: 'PharmaSales-Jobs-How-To-Use-English-Voice.mp4',
+    src: '/videos/Pharma-Jobs-Sales-How-To-Use-English-Voice.mp4',
+    downloadName: 'Pharma-Jobs-Sales-How-To-Use-English-Voice.mp4',
     duration: '1:23',
   },
   hindi: {
     label: 'Hindi',
     nativeLabel: 'हिन्दी',
-    src: '/videos/PharmaSales-Jobs-How-To-Use-Hindi-Voice.mp4',
-    downloadName: 'PharmaSales-Jobs-How-To-Use-Hindi-Voice.mp4',
+    src: '/videos/Pharma-Jobs-Sales-How-To-Use-Hindi-Voice.mp4',
+    downloadName: 'Pharma-Jobs-Sales-How-To-Use-Hindi-Voice.mp4',
     duration: '1:44',
   },
   kannada: {
     label: 'kannada',
     nativeLabel: 'ಕನ್ನಡ',
-    src: '/videos/PharmaSales-Jobs-How-To-Use-kannada-Voice.mp4',
-    downloadName: 'PharmaSales-Jobs-How-To-Use-kannada-Voice.mp4',
+    src: '/videos/Pharma-Jobs-Sales-How-To-Use-kannada-Voice.mp4',
+    downloadName: 'Pharma-Jobs-Sales-How-To-Use-kannada-Voice.mp4',
     duration: '1:40',
   },
   telugu: {
     label: 'Telugu',
     nativeLabel: 'తెలుగు',
-    src: '/videos/PharmaSales-Jobs-How-To-Use-Telugu-Voice.mp4',
-    downloadName: 'PharmaSales-Jobs-How-To-Use-Telugu-Voice.mp4',
+    src: '/videos/Pharma-Jobs-Sales-How-To-Use-Telugu-Voice.mp4',
+    downloadName: 'Pharma-Jobs-Sales-How-To-Use-Telugu-Voice.mp4',
     duration: '1:36',
   },
 }
@@ -1233,6 +1252,9 @@ export default function App() {
   const [showAuthPassword, setShowAuthPassword] = useState(false)
   const [showAuthConfirmPassword, setShowAuthConfirmPassword] = useState(false)
   const [authLoading, setAuthLoading] = useState(false)
+  // True while the initial Supabase Auth session is checked on load/refresh so
+  // the Welcome/login screen never flashes before the session restores the page.
+  const [authChecking, setAuthChecking] = useState(true)
   const [googleAuthLoading, setGoogleAuthLoading] = useState(false)
   const [googlePendingProfile, setGooglePendingProfile] = useState<{ role: EntryRole; name: string; email: string } | null>(null)
   const [authSessionUser, setAuthSessionUser] = useState<SupabaseUser | null>(null)
@@ -1433,7 +1455,7 @@ export default function App() {
       ...TIERS[0],
       enabled: true,
       validityDays: 0,
-      bestFor: 'Best for trying PharmaSales Jobs and checking a few vacancies daily.',
+      bestFor: 'Best for trying Pharma Jobs Sales and checking a few vacancies daily.',
       simpleMeaning: 'You get 3 full hiring contacts first. After those 3, 7 more jobs open with separate sponsored ads for each important detail.',
       contactAccess: '3 full contacts + 7 extra jobs/day',
       contactDetails: 'After sponsored ads',
@@ -1602,7 +1624,7 @@ export default function App() {
                     key={`${guideRole}-${howToVideoLanguage}`}
                     ref={howToVideoPlayerRef}
                     src={video.src}
-                    poster="/videos/PharmaSales-Jobs-Founder-Highlight.jpg"
+                    poster="/videos/Pharma-Jobs-Sales-Founder-Highlight.jpg"
                     controls
                     autoPlay
                     playsInline
@@ -1713,6 +1735,7 @@ export default function App() {
     }
 
     setPage(destination)
+    writeLastPage(destination)
     setShowMobileMenu(false)
     setShowAccountMenu(false)
     setSelectedCandidate(null)
@@ -2464,7 +2487,8 @@ export default function App() {
       return
     }
     if (!options?.silent) setToast(isNewAccount ? `Account created ✅ Welcome, ${account.name}!` : `Welcome back, ${account.name}! You will stay logged in until you logout ✅`)
-    navigate(destinationForRole(account.role), { resetHistory: true })
+    // Refresh (silent session restore) goes back to the exact page the user was on.
+    navigate((options?.silent ? readLastPage() : null) ?? destinationForRole(account.role), { resetHistory: true })
   }
   const fetchOrCreateAuthProfiles = async (user: SupabaseUser, preferredRole?: EntryRole | null): Promise<Account[]> => {
     const profiles = await fetchAuthProfilesForCurrentUser()
@@ -2618,7 +2642,7 @@ export default function App() {
     }
     // On success the browser leaves this page for Google, then returns here.
   }
-  const completeGoogleLogin = async (googleUser: SupabaseUser, selectedRole: EntryRole) => {
+  const completeGoogleLogin = async (googleUser: SupabaseUser, selectedRole: EntryRole, options?: { silent?: boolean }) => {
     if (googleAuthProcessingRef.current) return
     googleAuthProcessingRef.current = true
     setGoogleAuthLoading(true)
@@ -2667,7 +2691,7 @@ export default function App() {
         }
 
         await clearGoogleAuthReturn()
-        completeUserAuth({ ...matchedAccount, authUserId: googleUser.id, authLinked: true }, false)
+        completeUserAuth({ ...matchedAccount, authUserId: googleUser.id, authLinked: true }, false, { silent: options?.silent })
         return
       }
 
@@ -3593,15 +3617,15 @@ export default function App() {
     navigate('candidates')
   }
   const buildSupportMailto = (ticket?: SupportTicket) => {
-    const subject = ticket ? `PharmaSales Jobs Support Ticket ${ticket.ticketNo} — ${ticket.subject}` : 'PharmaSales Jobs Support Request'
+    const subject = ticket ? `Pharma Jobs Sales Support Ticket ${ticket.ticketNo} — ${ticket.subject}` : 'Pharma Jobs Sales Support Request'
     const body = ticket
-      ? ['Hello PharmaSales Jobs Support,', '', `Ticket No: ${ticket.ticketNo}`, `Name: ${ticket.name}`, `Registered Mobile: +91 ${ticket.mobile}`, `Email: ${ticket.email}`, `Reason: ${ticket.category}`, `Subject: ${ticket.subject}`, '', 'Problem Details:', ticket.details, '', 'Please help me with this request.'].join('\n')
-      : ['Hello PharmaSales Jobs Support,', '', 'Name:', 'Registered Mobile:', 'Reason:', 'Problem Details:', '', 'Please help me with this request.'].join('\n')
+      ? ['Hello Pharma Jobs Sales Support,', '', `Ticket No: ${ticket.ticketNo}`, `Name: ${ticket.name}`, `Registered Mobile: +91 ${ticket.mobile}`, `Email: ${ticket.email}`, `Reason: ${ticket.category}`, `Subject: ${ticket.subject}`, '', 'Problem Details:', ticket.details, '', 'Please help me with this request.'].join('\n')
+      : ['Hello Pharma Jobs Sales Support,', '', 'Name:', 'Registered Mobile:', 'Reason:', 'Problem Details:', '', 'Please help me with this request.'].join('\n')
     return `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
   }
   const buildAdminReplyMailto = (ticket: SupportTicket) => {
-    const subject = `Update on your PharmaSales Jobs support ticket ${ticket.ticketNo}`
-    const body = [`Hi ${ticket.name},`, '', `This is regarding your support ticket ${ticket.ticketNo} (${ticket.category}).`, '', 'Regards,', 'M Divakar Reddy', 'App Founder — PharmaSales Jobs'].join('\n')
+    const subject = `Update on your Pharma Jobs Sales support ticket ${ticket.ticketNo}`
+    const body = [`Hi ${ticket.name},`, '', `This is regarding your support ticket ${ticket.ticketNo} (${ticket.category}).`, '', 'Regards,', 'M Divakar Reddy', 'App Founder — Pharma Jobs Sales'].join('\n')
     return `mailto:${ticket.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
   }
   const openSupportTicket = (source: SupportTicketSource = 'ai') => {
@@ -4479,7 +4503,7 @@ export default function App() {
   }, [page])
 
   useEffect(() => {
-    if (!supabase) return
+    if (!supabase) { setAuthChecking(false); return }
     let cancelled = false
 
     const readStoredValue = (key: string): string => {
@@ -4500,6 +4524,7 @@ export default function App() {
         setShowAdminForgot(true)
         setAdminForgotError('This password reset link is expired or invalid. Please request a new Admin password reset email.')
         navigate('admin', { resetHistory: true })
+        setAuthChecking(false)
         return
       }
       if (recoveryTargetAtLoad.startsWith('member:')) {
@@ -4508,6 +4533,7 @@ export default function App() {
         setAuthStep('forgot')
         setAuthError('This password reset link is expired or invalid. Please request a new password reset email.')
         navigate('auth', { resetHistory: true })
+        setAuthChecking(false)
         return
       }
       if (pendingGoogleRole) {
@@ -4515,6 +4541,7 @@ export default function App() {
         setAuthStep('mobile')
         setAuthError('Google login was not completed. If this continues, the Google provider may not be enabled yet. You can login with your mobile number/email and password.')
         navigate('auth', { resetHistory: true })
+        setAuthChecking(false)
         return
       }
     }
@@ -4531,6 +4558,7 @@ export default function App() {
       if (!user) {
         if (event === 'SIGNED_OUT') {
           authSessionSyncKeyRef.current = ''
+          clearLastPage()
           setCurrentUser(null)
           setHasAuthenticated(false)
           setIsAdmin(false)
@@ -4559,7 +4587,7 @@ export default function App() {
         const providers = Array.isArray(user.app_metadata?.providers) ? user.app_metadata.providers : []
         const isGoogleUser = user.app_metadata?.provider === 'google' || providers.includes('google')
         if (isGoogleUser) {
-          await completeGoogleLogin(user, preferredRole ?? 'seeker')
+          await completeGoogleLogin(user, preferredRole ?? 'seeker', { silent: event === 'INITIAL_SESSION' })
           return
         }
 
@@ -4612,15 +4640,22 @@ export default function App() {
     }
 
     void supabase.auth.getSession().then(({ data }) => {
-      if (!cancelled) void handleSession(data.session, 'INITIAL_SESSION')
-    }, () => undefined)
+      if (cancelled) return
+      void handleSession(data.session, 'INITIAL_SESSION').catch(() => undefined).finally(() => { if (!cancelled) setAuthChecking(false) })
+    }, () => { if (!cancelled) setAuthChecking(false) })
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       // Defer other Supabase calls out of the auth callback.
-      window.setTimeout(() => { if (!cancelled) void handleSession(session, event) }, 0)
+      window.setTimeout(() => {
+        if (cancelled) return
+        void handleSession(session, event).catch(() => undefined).finally(() => { if (!cancelled && event === 'INITIAL_SESSION') setAuthChecking(false) })
+      }, 0)
     })
 
-    return () => { cancelled = true; subscription.unsubscribe() }
+    // Safety net: never leave the restore splash stuck if a network call hangs.
+    const authCheckFallback = window.setTimeout(() => { if (!cancelled) setAuthChecking(false) }, 8000)
+
+    return () => { cancelled = true; clearTimeout(authCheckFallback); subscription.unsubscribe() }
     // Restore/handle the Supabase Auth session once on app load.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -4776,6 +4811,11 @@ export default function App() {
     if (job.postedByRole === 'seeker') return `${name} • Job Seeker`
     if (job.postedByRole === 'admin') return `${name} • Admin`
     return `${name} • Recruiter`
+  }
+  const getContactRoleLabel = (contactPerson: string) => {
+    const parts = contactPerson.split(' - ')
+    const role = parts.length > 1 ? parts.slice(1).join(' - ').trim() : ''
+    return role || 'Hiring Contact'
   }
   const getSafeJobText = (job: Job, text: string) => {
     if (isCompanyVisible(job)) return text
@@ -4975,7 +5015,7 @@ export default function App() {
       return
     }
     if (lowerPrompt.includes('contact support') || lowerPrompt.includes('support email') || lowerPrompt === 'support') {
-      setAiMessages(prev => [...prev, { role: 'assistant', text: `You can contact PharmaSales Jobs Support at ${SUPPORT_EMAIL}. For faster tracking, tap “Raise Support Ticket” below and give a proper reason. I am opening the ticket form for you.` }])
+      setAiMessages(prev => [...prev, { role: 'assistant', text: `You can contact Pharma Jobs Sales Support at ${SUPPORT_EMAIL}. For faster tracking, tap “Raise Support Ticket” below and give a proper reason. I am opening the ticket form for you.` }])
       openSupportTicket('ai')
       return
     }
@@ -5680,6 +5720,15 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#f0f7ff] text-slate-900">
+      {/* Session restore splash — hides Welcome/login during the initial Auth check on refresh */}
+      {authChecking && (
+        <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-gradient-to-b from-sky-700 via-sky-600 to-indigo-700 text-white">
+          <img src="/icon-192.png" alt="Pharma Jobs Sales" className="h-16 w-16 rounded-2xl object-cover shadow-lg" />
+          <p className="mt-4 text-lg font-extrabold tracking-tight">Pharma Jobs Sales</p>
+          <p className="mt-1 text-xs font-semibold text-sky-100">The MR to NSM Jobs Network</p>
+          <div className="mt-6 h-8 w-8 animate-spin rounded-full border-4 border-white/30 border-t-white" aria-label="Restoring your session" />
+        </div>
+      )}
       {/* Sponsored banner — hidden for ad-free plans */}
       {!isIsolatedShellPage && !isAdFree && (
       <div className="sticky top-0 z-40 border-b border-sky-200 bg-[#f0f7ff]/95 backdrop-blur">
@@ -5707,11 +5756,11 @@ export default function App() {
                 <ArrowLeft className="h-5 w-5" strokeWidth={2.5} />
               </button>
             )}
-            <button onClick={handleBrandLogoClick} aria-label="PharmaSales Jobs — The MR to NSM Jobs Network" className="brand-title-card flex min-w-0 select-none items-center gap-1.5 rounded-2xl border px-1.5 py-1.5 text-left min-[380px]:gap-2 min-[380px]:px-2 sm:gap-2.5 sm:px-2.5">
-              <img src="/icon-192.png" alt="PharmaSales Jobs" className="h-8 w-8 shrink-0 rounded-[22%] bg-white ring-1 ring-sky-100 object-cover shadow-md min-[380px]:h-9 min-[380px]:w-9 sm:h-10 sm:w-10" />
+            <button onClick={handleBrandLogoClick} aria-label="Pharma Jobs Sales — The MR to NSM Jobs Network" className="brand-title-card flex min-w-0 select-none items-center gap-1.5 rounded-2xl border px-1.5 py-1.5 text-left min-[380px]:gap-2 min-[380px]:px-2 sm:gap-2.5 sm:px-2.5">
+              <img src="/icon-192.png" alt="Pharma Jobs Sales" className="h-8 w-8 shrink-0 rounded-[22%] bg-white ring-1 ring-sky-100 object-cover shadow-md min-[380px]:h-9 min-[380px]:w-9 sm:h-10 sm:w-10" />
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <p className="brand-title-text whitespace-nowrap text-[16px] font-extrabold leading-none tracking-tight min-[380px]:text-[17px] sm:text-[20px]">PharmaSales Jobs</p>
+                  <p className="brand-title-text whitespace-nowrap text-[16px] font-extrabold leading-none tracking-tight min-[380px]:text-[17px] sm:text-[20px]">Pharma Jobs Sales</p>
                   <span className="hidden rounded-full bg-emerald-500 px-2 py-0.5 text-[10px] font-bold text-white xl:inline-flex">VERIFIED</span>
                 </div>
                 <p className="brand-title-subtitle mt-0.5 whitespace-nowrap text-[7.5px] leading-none tracking-wide min-[380px]:text-[8px] sm:text-[10px]">The MR to NSM Jobs Network</p>
@@ -5809,7 +5858,7 @@ export default function App() {
                           <img src="/divakar-reddy-circle-100.jpg" alt="M Divakar Reddy — Founder" className="h-9 w-9 shrink-0 select-none aspect-square rounded-full object-cover object-center border-2 border-white shadow" />
                           <div className="min-w-0 flex-1">
                             <p className="flex items-center gap-1 text-xs font-extrabold leading-none"><span className="truncate">M Divakar Reddy</span><BadgeCheck className="h-3.5 w-3.5 shrink-0 text-sky-600" /></p>
-                            <p className="mt-1 truncate text-[10px] font-bold leading-none text-sky-700">App Founder — PharmaSales Jobs</p>
+                            <p className="mt-1 truncate text-[10px] font-bold leading-none text-sky-700">App Founder — Pharma Jobs Sales</p>
                           </div>
                         </div>
                         <div className="border-t bg-slate-50 p-2">
@@ -6016,7 +6065,7 @@ export default function App() {
                   <img src="/divakar-reddy-circle-200.jpg" alt="M Divakar Reddy — Founder" className="h-12 w-12 shrink-0 select-none aspect-square rounded-full object-cover object-center border-2 border-white shadow" />
                   <div className="min-w-0 flex-1">
                     <p className="flex items-center gap-1 text-[13px] font-extrabold leading-none"><span className="truncate">M Divakar Reddy</span><BadgeCheck className="h-3.5 w-3.5 shrink-0 text-sky-600" /></p>
-                    <p className="mt-1 truncate text-[10px] font-bold leading-none text-sky-700">App Founder — PharmaSales Jobs</p>
+                    <p className="mt-1 truncate text-[10px] font-bold leading-none text-sky-700">App Founder — Pharma Jobs Sales</p>
                     <p className="mt-1 line-clamp-2 text-[10px] leading-[1.25] text-slate-600">9+ Years Pharma Experience • Ex-Employee (Business Development Manager), Wallace Pharmaceuticals Pvt. Ltd.</p>
                   </div>
                 </div>
@@ -6025,7 +6074,7 @@ export default function App() {
               {/* Footer */}
               <div className="border-t bg-slate-50 px-4 py-3">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-slate-500">© 2026 PharmaSales Jobs • Since 2026</span>
+                  <span className="font-semibold text-slate-500">© 2026 Pharma Jobs Sales • Since 2026</span>
                   <span className="rounded-full bg-slate-900 px-2.5 py-1 font-bold text-white text-[11px]">Verified Jobs</span>
                 </div>
               </div>
@@ -6064,11 +6113,11 @@ export default function App() {
           <div className="w-full max-w-md">
             <div className="rounded-[28px] bg-white p-6 shadow-2xl sm:p-8">
               <div className="brand-title-card flex w-full items-center gap-2.5 rounded-[22px] border p-2.5 text-left min-[420px]:gap-3 min-[420px]:p-3 sm:gap-4 sm:p-4">
-                <button onClick={() => handleSecretTap()} aria-label="PharmaSales Jobs" className="block shrink-0 select-none transition active:scale-95">
-                  <img src="/icon-192.png" alt="PharmaSales Jobs — The MR to NSM Jobs Network" className="h-14 w-14 rounded-[22%] bg-white ring-1 ring-sky-100 object-cover shadow-lg min-[420px]:h-16 min-[420px]:w-16 sm:h-[72px] sm:w-[72px]" />
+                <button onClick={() => handleSecretTap()} aria-label="Pharma Jobs Sales" className="block shrink-0 select-none transition active:scale-95">
+                  <img src="/icon-192.png" alt="Pharma Jobs Sales — The MR to NSM Jobs Network" className="h-14 w-14 rounded-[22%] bg-white ring-1 ring-sky-100 object-cover shadow-lg min-[420px]:h-16 min-[420px]:w-16 sm:h-[72px] sm:w-[72px]" />
                 </button>
                 <div className="min-w-0 flex-1">
-                  <h1 className="brand-title-text whitespace-nowrap text-[19px] font-extrabold leading-none tracking-tight min-[420px]:text-[23px] sm:text-[28px]">PharmaSales Jobs</h1>
+                  <h1 className="brand-title-text whitespace-nowrap text-[19px] font-extrabold leading-none tracking-tight min-[420px]:text-[23px] sm:text-[28px]">Pharma Jobs Sales</h1>
                   <p className="brand-title-subtitle mt-1.5 whitespace-nowrap text-[9px] leading-none tracking-wide min-[420px]:text-[10px] sm:text-xs">The MR to NSM Jobs Network</p>
                   <div className="mt-2 flex flex-wrap items-center gap-1.5">
                     <span className="rounded-full bg-emerald-500 px-2 py-0.5 text-[9px] font-bold text-white">VERIFIED</span>
@@ -6142,7 +6191,7 @@ export default function App() {
                 </button>
                 <div className="min-w-0 flex-1">
                   <p className="flex items-center gap-1 text-[13px] font-extrabold leading-none"><span className="truncate">M Divakar Reddy</span> <BadgeCheck className="h-3.5 w-3.5 shrink-0 text-sky-600" /></p>
-                  <p className="mt-1 truncate text-[10px] font-bold leading-none text-sky-700">Managed by • App Founder — PharmaSales Jobs</p>
+                  <p className="mt-1 truncate text-[10px] font-bold leading-none text-sky-700">Managed by • App Founder — Pharma Jobs Sales</p>
                   <p className="mt-1 line-clamp-2 text-[10px] leading-[1.2] text-slate-600">9+ Years Pharma Experience • Ex-Employee (Business Development Manager), Wallace Pharmaceuticals Pvt. Ltd.</p>
                 </div>
               </div>
@@ -6154,7 +6203,7 @@ export default function App() {
                 <button type="button" onClick={() => openLegal('support')} className="hover:text-sky-900 hover:underline">Contact Support</button>
               </div>
             </div>
-            <p className="mt-4 text-center text-[11px] font-bold text-white">© 2026 PharmaSales Jobs • Since 2026 • Managed by M Divakar Reddy</p>
+            <p className="mt-4 text-center text-[11px] font-bold text-white">© 2026 Pharma Jobs Sales • Since 2026 • Managed by M Divakar Reddy</p>
           </div>
         </section>
       )}
@@ -6169,10 +6218,10 @@ export default function App() {
               <div className="mt-3">
                 <div className="brand-title-card flex items-center gap-2.5 rounded-[20px] border p-2.5 text-left min-[420px]:gap-3 min-[420px]:p-3">
                   <span className="block shrink-0 select-none">
-                    <img src="/icon-192.png" alt="PharmaSales Jobs" className="h-12 w-12 rounded-[22%] bg-white ring-1 ring-sky-100 object-cover shadow-lg min-[420px]:h-14 min-[420px]:w-14" />
+                    <img src="/icon-192.png" alt="Pharma Jobs Sales" className="h-12 w-12 rounded-[22%] bg-white ring-1 ring-sky-100 object-cover shadow-lg min-[420px]:h-14 min-[420px]:w-14" />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="brand-title-text whitespace-nowrap text-[18px] font-extrabold leading-none tracking-tight min-[420px]:text-[20px]">PharmaSales Jobs</p>
+                    <p className="brand-title-text whitespace-nowrap text-[18px] font-extrabold leading-none tracking-tight min-[420px]:text-[20px]">Pharma Jobs Sales</p>
                     <p className="brand-title-subtitle mt-1 whitespace-nowrap text-[9px] leading-none tracking-wide min-[420px]:text-[10px]">The MR to NSM Jobs Network</p>
                   </div>
                 </div>
@@ -6421,7 +6470,7 @@ export default function App() {
 
               <p className="mt-4 text-center text-[11px] font-semibold text-slate-400">By continuing, you agree to our <button type="button" onClick={() => openLegal('terms')} className="font-extrabold text-sky-700 hover:underline">Terms</button> &amp; <button type="button" onClick={() => openLegal('privacy')} className="font-extrabold text-sky-700 hover:underline">Privacy Policy</button>.</p>
             </div>
-            <p className="mt-4 text-center text-[11px] font-bold text-white">PharmaSales Jobs • Since 2026 • Managed by M Divakar Reddy</p>
+            <p className="mt-4 text-center text-[11px] font-bold text-white">Pharma Jobs Sales • Since 2026 • Managed by M Divakar Reddy</p>
           </div>
         </section>
       )}
@@ -6477,7 +6526,7 @@ export default function App() {
                     {renderEditableAccountField('email', 'Email ID', currentUser.email)}
                     {renderLockedAccountField('Account Type', currentUser.role === 'recruiter' ? 'Recruiter' : 'Job Seeker', 'Account type is selected during registration and cannot be changed here.')}
                     {renderLockedAccountField('Password', '••••••••', 'For safety, reset your password through Forgot Password on the login screen.')}
-                    {renderLockedAccountField('Account Created', formatAdminDate(currentUser.createdAt), 'Your PharmaSales Jobs account joining date.')}
+                    {renderLockedAccountField('Account Created', formatAdminDate(currentUser.createdAt), 'Your Pharma Jobs Sales account joining date.')}
                   </div>
                 </div>
 
@@ -6943,7 +6992,6 @@ export default function App() {
                   </div>
                   {job.verified && <span className="rounded-full bg-emerald-50 px-2 py-1 text-[11px] font-bold text-emerald-700">Verified</span>}
                 </div>
-                <p className="mt-2 line-clamp-2 text-sm text-slate-600">{getSafeJobText(job, job.desc)}</p>
                 <div className="mt-3 flex gap-2">
                   <button onClick={() => setSelected(job)} className="flex-1 rounded-full border bg-white py-2 text-sm font-bold">View Details</button>
                   <button onClick={() => handleApply(job)} className={`flex-1 rounded-full py-2 text-sm font-bold text-white ${applied.has(job.id) ? 'bg-emerald-600' : 'bg-sky-600'}`}>{applied.has(job.id) ? 'Applied' : applyAdJob?.id === job.id ? 'Ad Playing…' : 'Apply Now'}</button>
@@ -7137,7 +7185,7 @@ export default function App() {
             </div>
 
             {/* job grid */}
-            <div className="mt-4 grid gap-4">
+            <div className="mt-4 grid gap-2.5">
               {visibleFiltered.length === 0 ? (
                 <div className="rounded-2xl border bg-white p-10 text-center">
                   <SearchX className="mx-auto h-10 w-10 text-slate-300" />
@@ -7148,134 +7196,42 @@ export default function App() {
               ) : (
                 visibleFiltered.map((job, idx) => (
                   <div key={job.id}>
-                    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: idx * 0.02 }} className="group relative overflow-hidden rounded-2xl border bg-white p-4 shadow-sm transition hover:shadow-md sm:p-5">
-                      {/* top row */}
-                      <div className="flex items-start gap-3">
-                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-sm font-extrabold text-white shadow" style={{ background: isCompanyVisible(job) ? job.color : '#475569' }}>
+                    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: idx * 0.02 }} className="group relative flex flex-col gap-2.5 rounded-xl border bg-white p-3 shadow-sm transition hover:shadow-md sm:flex-row sm:items-center sm:gap-3">
+                      <div className="flex min-w-0 flex-1 items-center gap-3">
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-xs font-extrabold text-white shadow" style={{ background: isCompanyVisible(job) ? job.color : '#475569' }}>
                           {getCompanyInitials(job)}
                         </div>
                         <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <h3 className="text-[15px] font-extrabold leading-tight">{getDisplayCompany(job)}</h3>
-                            {job.verified && <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700"><BadgeCheck className="h-3.5 w-3.5" /> Verified</span>}
-                            {job.hot && <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2.5 py-1 text-[11px] font-bold text-red-600"><TrendingUp className="h-3.5 w-3.5" /> Hot</span>}
-                            {job.urgent && <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-800"><Siren className="h-3.5 w-3.5" /> Urgent</span>}
-                            <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700">{job.type}</span>
-                            {isExtraJob(job) && <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-extrabold text-amber-800"><TvMinimalPlay className="h-3.5 w-3.5" /> Extra Job • Separate Ads</span>}
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <h3 className="truncate text-sm font-extrabold leading-tight">{getDisplayCompany(job)}</h3>
+                            {job.verified && <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700"><BadgeCheck className="h-3 w-3" /> Verified</span>}
+                            {job.hot && <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-1.5 py-0.5 text-[10px] font-bold text-red-600"><TrendingUp className="h-3 w-3" /> Hot</span>}
+                            {job.urgent && <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800"><Siren className="h-3 w-3" /> Urgent</span>}
+                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700">{job.type}</span>
+                            {isExtraJob(job) && <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-800"><TvMinimalPlay className="h-3 w-3" /> Extra Job • Ads</span>}
                           </div>
-                          <p className="mt-1 text-sm font-bold text-slate-900">{job.title} • <span className="font-semibold text-slate-600">{getSafeJobText(job, job.division)}</span></p>
-                          {isExtraJob(job) && !isCompanyVisible(job) && (
-                            <button onClick={() => attemptExtraReveal(job, 'company')} className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-amber-500 px-3 py-1.5 text-xs font-extrabold text-white shadow hover:bg-amber-600"><TvMinimalPlay className="h-3.5 w-3.5" /> Watch Ad to Reveal Company</button>
-                          )}
-                          <div className="mt-2 flex flex-wrap gap-2 text-xs">
-                            <span className="inline-flex items-center gap-1.5 rounded-full border bg-slate-50 px-3 py-1.5 font-semibold"><MapPin className="h-3.5 w-3.5 text-sky-600" /> {job.hq} • {job.state}</span>
-                            <span className="inline-flex items-center gap-1.5 rounded-full border bg-slate-50 px-3 py-1.5 font-semibold"><GraduationCap className="h-3.5 w-3.5 text-violet-600" /> {job.qual}</span>
-                            <span className="inline-flex items-center gap-1.5 rounded-full border bg-slate-50 px-3 py-1.5 font-semibold"><Clock3 className="h-3.5 w-3.5 text-slate-500" /> {job.posted}</span>
-                          </div>
-                        </div>
-                        <button onClick={() => toggleSave(job.id)} className={`hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl border sm:inline-flex ${saved.has(job.id) ? 'border-sky-200 bg-sky-50 text-sky-600' : 'bg-white text-slate-400 hover:text-slate-600'}`}>
-                          {saved.has(job.id) ? <BookmarkCheck className="h-5 w-5" /> : <Bookmark className="h-5 w-5" />}
-                        </button>
-                      </div>
-
-                      {/* details */}
-                      <div className="mt-4 grid gap-3 sm:grid-cols-3">
-                        <div className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2.5">
-                          <Briefcase className="h-4 w-4 text-slate-600" />
-                          <div>
-                            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Experience</p>
-                            <p className="text-sm font-bold">{job.exp}</p>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2.5">
-                          <BadgeIndianRupee className="h-4 w-4 text-emerald-600" />
-                          <div>
-                            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">CTC + TA/DA</p>
-                            <p className="text-sm font-bold">{job.ctc}</p>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2.5">
-                          <Layers className="h-4 w-4 text-violet-600" />
-                          <div>
-                            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Openings</p>
-                            <p className="text-sm font-bold">{job.vacancies} vacancies</p>
+                          <p className="mt-0.5 truncate text-xs font-bold text-slate-700">{job.title} • {getSafeJobText(job, job.division)}</p>
+                          <div className="mt-1.5 flex flex-wrap gap-1.5">
+                            <span className="inline-flex items-center gap-1 rounded-full border bg-slate-50 px-2 py-1 text-[11px] font-semibold"><MapPin className="h-3 w-3 text-sky-600" /> City: {job.hq.split(' - ')[0].trim()}</span>
+                            {job.hq.includes(' - ') && <span className="inline-flex items-center gap-1 rounded-full border bg-slate-50 px-2 py-1 text-[11px] font-semibold"><Building2 className="h-3 w-3 text-violet-600" /> HQ: {job.hq.split(' - ').slice(1).join(' - ').trim()}</span>}
+                            <span className="inline-flex items-center gap-1 rounded-full border bg-slate-50 px-2 py-1 text-[11px] font-semibold">{job.state}</span>
+                            <span className="inline-flex items-center gap-1 rounded-full border bg-slate-50 px-2 py-1 text-[11px] font-semibold"><BadgeIndianRupee className="h-3 w-3 text-emerald-600" /> {job.ctc}</span>
+                            <span className="inline-flex items-center gap-1 rounded-full border bg-slate-50 px-2 py-1 text-[11px] font-semibold"><Briefcase className="h-3 w-3 text-slate-600" /> {job.exp}</span>
                           </div>
                         </div>
                       </div>
-
-                      <p className="mt-4 line-clamp-2 text-sm leading-relaxed text-slate-600">{getSafeJobText(job, job.desc)}</p>
-                      <div className="mt-3 flex flex-wrap gap-1.5">
-                        {job.skills.map(s => <span key={s} className="rounded-full bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-700">{s}</span>)}
-                        {job.perks.slice(0, 2).map(p => <span key={p} className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">{p}</span>)}
-                      </div>
-
-                      {/* masked contact area */}
-                      <div className="mt-4 rounded-xl border-2 border-dashed border-sky-200 bg-sky-50/60 p-3">
-                        <div className="flex items-center justify-between">
-                          <p className="flex items-center gap-1.5 text-xs font-extrabold tracking-wide text-sky-800"><LockKeyhole className="h-4 w-4" /> RECRUITER CONTACT (MASKED)</p>
-                          <span className="rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-slate-600">{isExtraJob(job) ? `Extra details • ${getExtraRevealCount(job)}/3 revealed` : revealed.has(job.id) ? 'Unlocked • 24h valid' : tier === 'free' ? `Full-contact ad • ${Math.max(0, FREE_DAILY_JOB_LIMIT - freeDailyUnlockedCount)} left` : `Direct reveal • ${limitForTier[tier] === 9999 ? '∞' : Math.max(0, limitForTier[tier] - dailyUnlocks)} left`}</span>
-                        </div>
-                        <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                          <div className="rounded-xl bg-white p-3">
-                            <p className="flex items-center gap-1.5 text-[11px] font-bold tracking-wide text-slate-500"><Building2 className="h-3.5 w-3.5" /> MANAGER / CONTACT PERSON</p>
-                            <p className="mt-1 text-sm font-bold">{isManagerVisible(job) ? job.contactPerson : isExtraJob(job) ? 'Hidden Manager •••' : maskPhone(job.contactPerson.split(' -')[0]) + ' •••'}</p>
-                            <p className="mt-2 flex items-center gap-1.5 text-[11px] font-bold tracking-wide text-slate-500"><Phone className="h-3.5 w-3.5" /> PHONE</p>
-                            <p className="mt-1 flex items-center gap-2 text-sm font-bold">{isPhoneVisible(job) ? job.phone : '+91 ••••• •••••'} {isPhoneVisible(job) && <span className="rounded-full bg-emerald-500 px-2 py-0.5 text-[11px] text-white">Verified</span>}</p>
-                            {!isPhoneVisible(job) && <p className="mt-1 text-xs font-bold text-sky-700">Contact number hidden</p>}
-                          </div>
-                          <div className="rounded-xl bg-white p-3">
-                            <p className="flex items-center gap-1.5 text-[11px] font-bold tracking-wide text-slate-500"><Mail className="h-3.5 w-3.5" /> EMAIL</p>
-                            <p className="mt-1 break-all text-sm font-bold">{isEmailVisible(job) ? job.email : '••••@company.com'}</p>
-                            {!isEmailVisible(job) && <p className="mt-1 text-xs font-bold text-sky-700">Email hidden</p>}
-                            <div className="mt-3 flex flex-col gap-2">
-                              {isExtraJob(job) ? (
-                                <>
-                                  {!isManagerVisible(job) && (
-                                    <button onClick={() => attemptExtraReveal(job, 'manager')} className="flex w-full items-center justify-center gap-2 rounded-full bg-slate-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-black"><TvMinimalPlay className="h-4 w-4" /> Watch Ad — Reveal Manager Name</button>
-                                  )}
-                                  {!isPhoneVisible(job) && (
-                                    <button onClick={() => attemptExtraReveal(job, 'phone')} className="flex w-full items-center justify-center gap-2 rounded-full bg-sky-700 px-4 py-2.5 text-xs font-bold text-white hover:bg-sky-800"><TvMinimalPlay className="h-4 w-4" /> Watch Ad — Reveal Contact Number</button>
-                                  )}
-                                  {isPhoneVisible(job) && (
-                                    <div className="flex gap-2">
-                                      <a href={`tel:${job.phone.replace(/\s/g, '')}`} className="flex flex-1 items-center justify-center gap-1.5 rounded-full bg-emerald-500 px-3 py-2 text-xs font-bold text-white"><Phone className="h-3.5 w-3.5" /> Call</a>
-                                      <a href={`https://wa.me/${job.phone.replace(/\D/g, '')}?text=Hi%20Sir%2C%20interested%20in%20${encodeURIComponent(getDisplayCompany(job) + ' ' + job.type + ' vacancy at ' + job.hq)}`} target="_blank" className="flex flex-1 items-center justify-center gap-1.5 rounded-full bg-[#25D366] px-3 py-2 text-xs font-bold text-white"><MessageCircle className="h-3.5 w-3.5" /> WhatsApp</a>
-                                    </div>
-                                  )}
-                                </>
-                              ) : revealed.has(job.id) ? (
-                                <div className="flex gap-2">
-                                  <a href={`tel:${job.phone.replace(/\s/g, '')}`} className="flex flex-1 items-center justify-center gap-1.5 rounded-full bg-emerald-500 px-3 py-2 text-xs font-bold text-white"><Phone className="h-3.5 w-3.5" /> Call</a>
-                                  <a href={`https://wa.me/${job.phone.replace(/\D/g, '')}?text=Hi%20Sir%2C%20interested%20in%20${encodeURIComponent(getDisplayCompany(job) + ' ' + job.type + ' vacancy at ' + job.hq)}`} target="_blank" className="flex flex-1 items-center justify-center gap-1.5 rounded-full bg-[#25D366] px-3 py-2 text-xs font-bold text-white"><MessageCircle className="h-3.5 w-3.5" /> WhatsApp</a>
-                                </div>
-                              ) : (
-                                <button onClick={() => attemptReveal(job)} className="flex w-full items-center justify-center gap-2 rounded-full bg-slate-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-black">
-                                  {tier === 'free' ? <><TvMinimalPlay className="h-4 w-4" /> Watch Ad — Reveal Full Contact</> : <><Unlock className="h-4 w-4" /> Reveal Contact (1/{limitForTier[tier]})</>}
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                        {!revealed.has(job.id) && getExtraRevealCount(job) < 3 && (
-                          <p className="mt-2 flex items-center justify-center gap-1.5 text-center text-[11px] font-semibold text-slate-500">
-                            <Info className="h-3.5 w-3.5 shrink-0" /> <span>{isExtraJob(job) ? 'Extra Free job: separate 15-sec ads reveal company, manager name and contact number. Apply Now also plays a sponsored ad.' : tier === 'free' ? 'Free daily job: one 15-sec ad reveals manager, contact number and email. Apply Now also plays a sponsored ad.' : `Your ${tier} plan: direct contact reveals included. Apply Now plays one sponsored ad.`}</span>
-                          </p>
-                        )}
-                      </div>
-
-                      {/* actions */}
-                      <div className="mt-4 flex flex-wrap gap-2">
-                        <button onClick={() => setSelected(job)} className="flex items-center gap-2 rounded-full border bg-white px-5 py-2.5 text-sm font-bold hover:bg-slate-50">
-                          <Eye className="h-4 w-4" /> View Details
+                      <div className="flex shrink-0 flex-wrap items-center gap-1.5 sm:justify-end">
+                        <button onClick={() => toggleSave(job.id)} className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border ${saved.has(job.id) ? 'border-sky-200 bg-sky-50 text-sky-600' : 'bg-white text-slate-400 hover:text-slate-600'}`} aria-label={saved.has(job.id) ? 'Remove saved vacancy' : 'Save vacancy'}>
+                          {saved.has(job.id) ? <BookmarkCheck className="h-4 w-4" /> : <Bookmark className="h-4 w-4" />}
                         </button>
-                        <button onClick={() => handleApply(job)} className={`flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-bold text-white ${applied.has(job.id) ? 'bg-emerald-600' : 'bg-sky-600 hover:bg-sky-700'}`}>
-                          {applied.has(job.id) ? <><Check className="h-4 w-4" /> Applied</> : applyAdJob?.id === job.id ? <><TvMinimalPlay className="h-4 w-4" /> Ad Playing…</> : <><Send className="h-4 w-4" /> Apply Now</>}
+                        <button onClick={() => { navigator.clipboard.writeText(`${getDisplayCompany(job)} ${job.type} vacancy at ${job.hq} — ${job.ctc} — Contact via Pharma Jobs Sales`); setToast('Link copied to share on WhatsApp!') }} className="inline-flex h-8 w-8 items-center justify-center rounded-lg border bg-white text-slate-400 hover:text-slate-600" aria-label="Copy vacancy link to share">
+                          <Share2 className="h-4 w-4" />
                         </button>
-                        <button onClick={() => toggleSave(job.id)} className="flex items-center gap-2 rounded-full border bg-white px-4 py-2.5 text-sm font-bold sm:hidden">
-                          <Bookmark className="h-4 w-4" /> {saved.has(job.id) ? 'Saved' : 'Save'}
+                        <button onClick={() => setSelected(job)} className="inline-flex items-center gap-1.5 rounded-lg border bg-white px-3 py-2 text-xs font-bold hover:bg-slate-50">
+                          <Eye className="h-3.5 w-3.5" /> View
                         </button>
-                        <button onClick={() => { navigator.clipboard.writeText(`${getDisplayCompany(job)} ${job.type} vacancy at ${job.hq} — ${job.ctc} — Contact via PharmaSales Jobs`); setToast('Link copied to share on WhatsApp!') }} className="ml-auto flex items-center gap-2 rounded-full border bg-white px-4 py-2.5 text-sm font-bold">
-                          <Share2 className="h-4 w-4" /> Share
+                        <button onClick={() => handleApply(job)} className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold text-white ${applied.has(job.id) ? 'bg-emerald-600' : 'bg-sky-600 hover:bg-sky-700'}`}>
+                          {applied.has(job.id) ? <><Check className="h-3.5 w-3.5" /> Applied</> : applyAdJob?.id === job.id ? <><TvMinimalPlay className="h-3.5 w-3.5" /> Ad…</> : <><Send className="h-3.5 w-3.5" /> Apply Now</>}
                         </button>
                       </div>
                     </motion.div>
@@ -7476,7 +7432,7 @@ export default function App() {
                     <p key={item} className={`flex gap-2 rounded-2xl bg-white px-3.5 py-3 text-xs font-semibold leading-relaxed text-amber-950 ${index === 4 ? 'sm:col-span-2' : ''}`}><Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" /> {item}</p>
                   ))}
                 </div>
-                <p className="mt-3 text-xs leading-relaxed text-amber-900"><b>Manual UPI/bank note:</b> PharmaSales Jobs records the reference you submit; Admin can cross-check it in the Payment List. <b>Google Play note:</b> no reference is entered; the server verifies with Google before activation. If money was deducted but the plan did not activate, use Restore Google Play Purchase inside the Android app, then raise a support ticket with your registered mobile number and Google order ID if it still fails.</p>
+                <p className="mt-3 text-xs leading-relaxed text-amber-900"><b>Manual UPI/bank note:</b> Pharma Jobs Sales records the reference you submit; Admin can cross-check it in the Payment List. <b>Google Play note:</b> no reference is entered; the server verifies with Google before activation. If money was deducted but the plan did not activate, use Restore Google Play Purchase inside the Android app, then raise a support ticket with your registered mobile number and Google order ID if it still fails.</p>
               </div>
 
               {commerceSettings.payment.instructions.trim() && (
@@ -7532,7 +7488,7 @@ export default function App() {
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-violet-600 to-indigo-600 text-white"><Sparkles className="h-5 w-5" /></div>
               <div>
-                <h3 className="text-lg font-extrabold">PharmaSales AI Assistant</h3>
+                <h3 className="text-lg font-extrabold">Pharma Jobs Sales AI Assistant</h3>
                 <p className="text-xs font-semibold text-slate-500">{shouldHideJobSeekerExperience ? 'Vacancy writing • Interview questions • Shortlisting • Support tickets' : 'Resume • Interview • RCPA • Salary • Support tickets'}</p>
               </div>
               <span className="ml-auto rounded-full bg-emerald-500 px-3 py-1 text-xs font-bold text-white">ONLINE</span>
@@ -7646,7 +7602,7 @@ export default function App() {
               <p className="text-sm font-extrabold">What pharma professionals say</p>
               <div className="mt-3 grid gap-3">
                 {[
-                  { name: 'Rahul K, Hyderabad', role: 'Sun Pharma MR (Placed via PharmaSales Jobs)', text: 'Got 3 interviews in a week. Masked contact is genius — no spam, genuine recruiters only.' },
+                  { name: 'Rahul K, Hyderabad', role: 'Sun Pharma MR (Placed via Pharma Jobs Sales)', text: 'Got 3 interviews in a week. Masked contact is genius — no spam, genuine recruiters only.' },
                   { name: 'Priya S, Bengaluru', role: 'Cipla Trainee MR', text: 'Free plan + rewarded ad is fair. I watched ad and got recruiter number instantly. Now Pro user!' },
                 ].map(t => (
                   <div key={t.name} className="rounded-xl bg-slate-50 p-3">
@@ -7785,7 +7741,7 @@ export default function App() {
                 <img src="/divakar-reddy-circle-400.jpg" className="h-20 w-20 shrink-0 select-none aspect-square rounded-full object-cover object-center bg-[#e8e8e8] border-2 border-white shadow" alt="M Divakar Reddy" />
                 <div>
                   <h3 className="text-xl font-extrabold">M Divakar Reddy</h3>
-                  <p className="text-sm font-semibold text-sky-700">App Founder — PharmaSales Jobs</p>
+                  <p className="text-sm font-semibold text-sky-700">App Founder — Pharma Jobs Sales</p>
                   <p className="mt-1 text-xs leading-relaxed text-slate-600">9+ years of pharma experience. Ex-Employee (Business Development Manager) at Wallace Pharmaceuticals Pvt. Ltd. Personally verifies every vacancy, mentors 50K+ pharma professionals.</p>
                   <div className="mt-2 flex gap-2">
                     <span className="rounded-full bg-white px-3 py-1 text-xs font-bold border">{shouldHideJobSeekerExperience ? 'Candidate contact via Admin only' : '📞 +91 98XXX XXXXX (Pro unlock)'}</span>
@@ -7924,7 +7880,7 @@ export default function App() {
 
             <div className="mt-4 flex items-center gap-3 rounded-2xl border bg-white p-4">
               <img src="/divakar-reddy-circle-100.jpg" alt="M Divakar Reddy" className="h-11 w-11 shrink-0 select-none aspect-square rounded-full object-cover object-center border-2 border-white shadow" />
-              <p className="text-xs leading-relaxed text-slate-600"><b className="text-slate-900">Every vacancy is personally verified by M Divakar Reddy</b> (App Founder • 9+ Years Pharma Experience) before it goes live — that is why 50K+ pharma professionals trust PharmaSales Jobs.</p>
+              <p className="text-xs leading-relaxed text-slate-600"><b className="text-slate-900">Every vacancy is personally verified by M Divakar Reddy</b> (App Founder • 9+ Years Pharma Experience) before it goes live — that is why 50K+ pharma professionals trust Pharma Jobs Sales.</p>
               <BadgeCheck className="ml-auto h-6 w-6 shrink-0 text-sky-600" />
             </div>
           </div>
@@ -7951,7 +7907,7 @@ export default function App() {
                   <div>
                     <p className="text-[10px] font-extrabold tracking-widest text-sky-100">SUPPORT ADMIN</p>
                     <p className="text-sm font-extrabold">M Divakar Reddy</p>
-                    <p className="text-xs text-sky-100">App Founder — PharmaSales Jobs</p>
+                    <p className="text-xs text-sky-100">App Founder — Pharma Jobs Sales</p>
                   </div>
                 </div>
                 <button onClick={() => { if (isAdmin) openAdmin('support'); else navigate(currentUser ? getAccountDestination(currentUser) : entryRole ? 'auth' : 'welcome') }} className="mt-4 w-full rounded-full bg-slate-900 py-2.5 text-xs font-extrabold text-white shadow hover:bg-slate-800">{isAdmin ? 'Open Admin Support' : currentUser ? 'Open My App' : entryRole ? 'Open Login' : 'Open Welcome'}</button>
@@ -7970,10 +7926,10 @@ export default function App() {
               <div className="border-b pb-5">
                 <p className="flex items-center gap-2 text-xs font-extrabold tracking-widest text-sky-700">{legalTab === 'privacy' ? <ShieldCheck className="h-4 w-4" /> : <FileText className="h-4 w-4" />} PHARMASALES JOBS • THE MR TO NSM JOBS NETWORK</p>
                 <h3 className="mt-2 text-[26px] font-extrabold leading-tight">{legalTab === 'privacy' ? 'Privacy Policy' : 'Terms & Privacy'}</h3>
-                <p className="mt-1 text-sm text-slate-500">Effective from {LEGAL_POLICY_DATE} • Managed by M Divakar Reddy, App Founder — PharmaSales Jobs</p>
+                <p className="mt-1 text-sm text-slate-500">Effective from {LEGAL_POLICY_DATE} • Managed by M Divakar Reddy, App Founder — Pharma Jobs Sales</p>
                 <div className="mt-4 rounded-2xl border border-sky-100 bg-sky-50 p-4 text-sm leading-relaxed text-sky-900">
                   {legalTab === 'privacy'
-                    ? 'Your privacy matters. This policy explains what information PharmaSales Jobs collects, how it is used, when it is shared and how you can contact support for correction, privacy or account-deletion help.'
+                    ? 'Your privacy matters. This policy explains what information Pharma Jobs Sales collects, how it is used, when it is shared and how you can contact support for correction, privacy or account-deletion help.'
                     : 'Please read these terms carefully. They explain account rules, Job Seeker and Recruiter responsibilities, Admin approval, sponsored ads, AI Assistant use, support tickets, prohibited activity and account deletion.'}
                 </div>
               </div>
@@ -8099,10 +8055,10 @@ export default function App() {
             <div className="mx-auto max-w-md">
               <div className="mb-4 flex items-center gap-3">
                 <button type="button" onClick={handleExitAdminLogin} aria-label="Go back" title="Go back" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border bg-white text-slate-800 shadow-sm transition hover:bg-slate-50 active:scale-95"><ArrowLeft className="h-5 w-5" strokeWidth={2.5} /></button>
-                <div className="brand-title-card flex min-w-0 flex-1 items-center gap-2 rounded-2xl border px-2.5 py-2 min-[420px]:gap-3 min-[420px]:px-3" aria-label="PharmaSales Jobs — The MR to NSM Jobs Network">
-                  <img src="/icon-192.png" alt="PharmaSales Jobs" className="h-10 w-10 shrink-0 rounded-[22%] bg-white ring-1 ring-sky-100 object-cover shadow min-[420px]:h-11 min-[420px]:w-11" />
+                <div className="brand-title-card flex min-w-0 flex-1 items-center gap-2 rounded-2xl border px-2.5 py-2 min-[420px]:gap-3 min-[420px]:px-3" aria-label="Pharma Jobs Sales — The MR to NSM Jobs Network">
+                  <img src="/icon-192.png" alt="Pharma Jobs Sales" className="h-10 w-10 shrink-0 rounded-[22%] bg-white ring-1 ring-sky-100 object-cover shadow min-[420px]:h-11 min-[420px]:w-11" />
                   <div className="min-w-0">
-                    <p className="brand-title-text truncate text-[16px] font-extrabold leading-none tracking-tight min-[420px]:text-[18px]">PharmaSales Jobs</p>
+                    <p className="brand-title-text truncate text-[16px] font-extrabold leading-none tracking-tight min-[420px]:text-[18px]">Pharma Jobs Sales</p>
                     <p className="brand-title-subtitle mt-1 truncate text-[8px] leading-none tracking-wide min-[420px]:text-[9px]">The MR to NSM Jobs Network</p>
                   </div>
                 </div>
@@ -8113,7 +8069,7 @@ export default function App() {
                   <span className="mt-3 inline-block rounded-full bg-amber-400 px-3 py-1 text-[11px] font-extrabold tracking-wide text-slate-900">👑 ADMIN ONLY</span>
                   <h2 className="mt-2 text-2xl font-extrabold">Admin Login</h2>
                   <p className="text-sm font-semibold text-sky-700">M Divakar Reddy</p>
-                  <p className="text-xs text-slate-500">App Founder — PharmaSales Jobs • Admin</p>
+                  <p className="text-xs text-slate-500">App Founder — Pharma Jobs Sales • Admin</p>
                 </div>
                 {renderHowToVideoButton('admin')}
                 <form className="mt-4 space-y-3" autoComplete="off" onSubmit={e => { e.preventDefault(); handleAdminLogin() }}>
@@ -8168,9 +8124,9 @@ export default function App() {
                     </button>
                   )}
                   <div className="flex min-w-0 flex-1 items-center gap-2.5 text-left min-[420px]:gap-3">
-                    <img src="/icon-192.png" alt="PharmaSales Jobs" className="h-9 w-9 shrink-0 rounded-[22%] bg-white object-cover shadow-[0_8px_20px_rgba(8,47,73,0.32),0_0_0_2px_rgba(255,255,255,0.92)] min-[380px]:h-10 min-[380px]:w-10 min-[420px]:h-11 min-[420px]:w-11" />
+                    <img src="/icon-192.png" alt="Pharma Jobs Sales" className="h-9 w-9 shrink-0 rounded-[22%] bg-white object-cover shadow-[0_8px_20px_rgba(8,47,73,0.32),0_0_0_2px_rgba(255,255,255,0.92)] min-[380px]:h-10 min-[380px]:w-10 min-[420px]:h-11 min-[420px]:w-11" />
                     <span className="min-w-0">
-                      <span className="block truncate text-[16px] font-extrabold leading-none tracking-tight text-white [text-shadow:0_1px_2px_rgba(8,47,73,0.38)] min-[380px]:text-[17px] min-[420px]:text-[19px]">PharmaSales Jobs</span>
+                      <span className="block truncate text-[16px] font-extrabold leading-none tracking-tight text-white [text-shadow:0_1px_2px_rgba(8,47,73,0.38)] min-[380px]:text-[17px] min-[420px]:text-[19px]">Pharma Jobs Sales</span>
                       <span className="mt-1 block truncate text-[8px] font-extrabold leading-none tracking-wide text-sky-50 min-[420px]:text-[9px]">The MR to NSM Jobs Network</span>
                     </span>
                   </div>
@@ -8213,7 +8169,7 @@ export default function App() {
                         <img src="/divakar-reddy-circle-100.jpg" alt="M Divakar Reddy — Admin" className="h-11 w-11 shrink-0 select-none aspect-square rounded-full border-2 border-white object-cover object-center shadow" />
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-sm font-extrabold leading-tight">M Divakar Reddy</p>
-                          <p className="text-[11px] font-bold text-sky-100">Admin Menu • PharmaSales Jobs</p>
+                          <p className="text-[11px] font-bold text-sky-100">Admin Menu • Pharma Jobs Sales</p>
                         </div>
                         <button type="button" onClick={() => setShowAdminMenu(false)} aria-label="Close Admin Menu" title="Close menu" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/20 backdrop-blur transition hover:bg-white/30 active:scale-95"><X className="h-5 w-5" /></button>
                       </div>
@@ -8367,7 +8323,7 @@ export default function App() {
                           <span className="text-slate-500">{job.submittedAt}</span>
                           <span className="ml-auto flex gap-2">
                             <a href={`tel:${job.phone.replace(/\s/g, '')}`} className="flex items-center gap-1 rounded-full bg-emerald-500 px-3 py-1.5 font-bold text-white"><Phone className="h-3 w-3" /> Call to Verify</a>
-                            <a href={`https://wa.me/${job.phone.replace(/\D/g, '')}?text=${encodeURIComponent('Hi, I am M Divakar Reddy from PharmaSales Jobs. Verifying your ' + job.company + ' vacancy at ' + job.hq)}`} target="_blank" className="flex items-center gap-1 rounded-full bg-[#25D366] px-3 py-1.5 font-bold text-white"><MessageCircle className="h-3 w-3" /> WhatsApp</a>
+                            <a href={`https://wa.me/${job.phone.replace(/\D/g, '')}?text=${encodeURIComponent('Hi, I am M Divakar Reddy from Pharma Jobs Sales. Verifying your ' + job.company + ' vacancy at ' + job.hq)}`} target="_blank" className="flex items-center gap-1 rounded-full bg-[#25D366] px-3 py-1.5 font-bold text-white"><MessageCircle className="h-3 w-3" /> WhatsApp</a>
                           </span>
                         </div>
                         <div className="mt-3 flex flex-wrap gap-2">
@@ -8413,7 +8369,7 @@ export default function App() {
                         <img src="/divakar-reddy-circle-100.jpg" alt="M Divakar Reddy — Admin" className="h-10 w-10 shrink-0 select-none aspect-square rounded-full border-2 border-white object-cover object-center shadow" />
                         <div className="min-w-[200px] flex-1">
                           <p className="text-sm font-extrabold leading-tight">M Divakar Reddy <span className="ml-1 rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-extrabold text-slate-900">👑 ADMIN</span></p>
-                          <p className="text-xs text-sky-100">Admin ID: divakar • App Founder — PharmaSales Jobs</p>
+                          <p className="text-xs text-sky-100">Admin ID: divakar • App Founder — Pharma Jobs Sales</p>
                         </div>
                         <span className="rounded-full bg-white/20 px-2.5 py-1 text-[10px] font-extrabold">Full Access</span>
                       </div>
@@ -8731,7 +8687,7 @@ export default function App() {
 
                     <div className="mt-4">
                       <label className="mb-1 flex items-center justify-between text-xs font-bold text-slate-200"><span>Final Android Package Name</span><Pencil className="h-3.5 w-3.5 text-sky-300" /></label>
-                      <input value={commerceDraft.payment.googlePlay.packageName} onChange={e => updateCommerceGooglePlayDraft({ packageName: e.target.value.trim().toLowerCase() })} autoCapitalize="none" autoComplete="off" spellCheck={false} className="w-full rounded-xl border border-white/20 bg-white px-3 py-2.5 font-mono text-sm font-semibold text-slate-950 outline-none focus:border-emerald-300" placeholder="com.example.pharmasalesjobs" />
+                      <input value={commerceDraft.payment.googlePlay.packageName} onChange={e => updateCommerceGooglePlayDraft({ packageName: e.target.value.trim().toLowerCase() })} autoCapitalize="none" autoComplete="off" spellCheck={false} className="w-full rounded-xl border border-white/20 bg-white px-3 py-2.5 font-mono text-sm font-semibold text-slate-950 outline-none focus:border-emerald-300" placeholder="com.example.pharmajobssales" />
                       <p className="mt-1 text-[11px] leading-relaxed text-slate-400">Use the final package from the signed Android/TWA release. Do not treat the current placeholder package as final until you confirm it.</p>
                     </div>
 
@@ -8835,7 +8791,7 @@ export default function App() {
                         </div>
                         <div className="mt-3 flex flex-wrap items-center gap-2">
                           <a href={`tel:+91${req.mobile}`} className="flex items-center gap-1 rounded-full bg-emerald-500 px-3 py-1.5 text-xs font-bold text-white"><Phone className="h-3 w-3" /> Call User</a>
-                          <a href={`https://wa.me/91${req.mobile}?text=${encodeURIComponent('Hi ' + req.name + ', I am M Divakar Reddy from PharmaSales Jobs. I am reviewing your account deletion request.')}`} target="_blank" className="flex items-center gap-1 rounded-full bg-[#25D366] px-3 py-1.5 text-xs font-bold text-white"><MessageCircle className="h-3 w-3" /> WhatsApp</a>
+                          <a href={`https://wa.me/91${req.mobile}?text=${encodeURIComponent('Hi ' + req.name + ', I am M Divakar Reddy from Pharma Jobs Sales. I am reviewing your account deletion request.')}`} target="_blank" className="flex items-center gap-1 rounded-full bg-[#25D366] px-3 py-1.5 text-xs font-bold text-white"><MessageCircle className="h-3 w-3" /> WhatsApp</a>
                           <button onClick={() => requestRejectDeletionRequest(req)} className="ml-auto flex items-center gap-1.5 rounded-full border border-red-200 bg-white px-4 py-2 text-xs font-bold text-red-600"><X className="h-3.5 w-3.5" /> Reject Request</button>
                           <button onClick={() => requestApproveDeletionRequest(req)} className="flex items-center gap-1.5 rounded-full bg-red-600 px-4 py-2 text-xs font-bold text-white shadow"><Trash2 className="h-3.5 w-3.5" /> Approve &amp; Delete Account</button>
                         </div>
@@ -8909,7 +8865,7 @@ export default function App() {
                         </div>
                         <div className="mt-3 flex flex-wrap items-center gap-2">
                           <a href={`tel:+91${ticket.mobile}`} className="flex items-center gap-1 rounded-full bg-emerald-500 px-3 py-1.5 text-xs font-bold text-white"><Phone className="h-3 w-3" /> Call User</a>
-                          <a href={`https://wa.me/91${ticket.mobile}?text=${encodeURIComponent('Hi ' + ticket.name + ', I am M Divakar Reddy from PharmaSales Jobs. I am reviewing your support ticket ' + ticket.ticketNo + '.')}`} target="_blank" rel="noreferrer" className="flex items-center gap-1 rounded-full bg-[#25D366] px-3 py-1.5 text-xs font-bold text-white"><MessageCircle className="h-3 w-3" /> WhatsApp</a>
+                          <a href={`https://wa.me/91${ticket.mobile}?text=${encodeURIComponent('Hi ' + ticket.name + ', I am M Divakar Reddy from Pharma Jobs Sales. I am reviewing your support ticket ' + ticket.ticketNo + '.')}`} target="_blank" rel="noreferrer" className="flex items-center gap-1 rounded-full bg-[#25D366] px-3 py-1.5 text-xs font-bold text-white"><MessageCircle className="h-3 w-3" /> WhatsApp</a>
                           <a href={buildAdminReplyMailto(ticket)} className="flex items-center gap-1 rounded-full bg-slate-900 px-3 py-1.5 text-xs font-bold text-white"><Mail className="h-3 w-3" /> Email Reply</a>
                           <div className="ml-auto flex flex-wrap gap-1.5">
                             {[
@@ -8991,8 +8947,8 @@ export default function App() {
         <div className="mx-auto max-w-[1280px] px-4 py-10">
           <div className="grid gap-8 md:grid-cols-4">
             <div>
-              <div className="brand-title-card inline-flex max-w-full items-center gap-2.5 rounded-2xl border px-3 py-2"><img src="/icon-192.png" alt="PharmaSales Jobs" className="h-10 w-10 shrink-0 rounded-[22%] bg-white ring-1 ring-sky-100 object-cover" /><div className="min-w-0"><p className="brand-title-text truncate text-[17px] font-extrabold leading-none">PharmaSales Jobs</p><p className="brand-title-subtitle mt-1 truncate text-[9px] leading-none tracking-wide">The MR to NSM Jobs Network</p></div></div>
-              <p className="mt-3 text-xs leading-relaxed opacity-80">{shouldHideJobSeekerExperience ? 'PharmaSales Jobs — The MR to NSM Jobs Network. Post verified vacancies free after Admin approval and shortlist anonymous pharma candidates. No Recruiter plan needed. Managed by M Divakar Reddy since 2026.' : 'PharmaSales Jobs — The MR to NSM Jobs Network. Verified vacancies, masked contacts, subscription unlocks. Managed by M Divakar Reddy since 2026.'}</p>
+              <div className="brand-title-card inline-flex max-w-full items-center gap-2.5 rounded-2xl border px-3 py-2"><img src="/icon-192.png" alt="Pharma Jobs Sales" className="h-10 w-10 shrink-0 rounded-[22%] bg-white ring-1 ring-sky-100 object-cover" /><div className="min-w-0"><p className="brand-title-text truncate text-[17px] font-extrabold leading-none">Pharma Jobs Sales</p><p className="brand-title-subtitle mt-1 truncate text-[9px] leading-none tracking-wide">The MR to NSM Jobs Network</p></div></div>
+              <p className="mt-3 text-xs leading-relaxed opacity-80">{shouldHideJobSeekerExperience ? 'Pharma Jobs Sales — The MR to NSM Jobs Network. Post verified vacancies free after Admin approval and shortlist anonymous pharma candidates. No Recruiter plan needed. Managed by M Divakar Reddy since 2026.' : 'Pharma Jobs Sales — The MR to NSM Jobs Network. Verified vacancies, masked contacts, subscription unlocks. Managed by M Divakar Reddy since 2026.'}</p>
             </div>
             <div>
               <p className="text-sm font-bold text-white">Explore</p>
@@ -9029,9 +8985,9 @@ export default function App() {
             <div className="rounded-2xl bg-white/10 p-4">
               <p className="text-sm font-bold text-white">Managed by</p>
               <p className="mt-1 font-extrabold text-white">M Divakar Reddy</p>
-              <p className="text-xs opacity-80">App Founder — PharmaSales Jobs • 9+ Years Pharma Experience • Ex-Employee (Business Development Manager), Wallace Pharmaceuticals Pvt. Ltd.</p>
+              <p className="text-xs opacity-80">App Founder — Pharma Jobs Sales • 9+ Years Pharma Experience • Ex-Employee (Business Development Manager), Wallace Pharmaceuticals Pvt. Ltd.</p>
               {isAdmin && <button onClick={() => openAdmin()} className="mt-3 w-full rounded-full bg-sky-600 py-2 text-xs font-bold text-white hover:bg-sky-500">Open Admin Dashboard</button>}
-              <p className="mt-3 text-xs opacity-80">© 2026 PharmaSales Jobs • Since 2026. All vacancies verified. No spam — masked contacts & ad-labeled.</p>
+              <p className="mt-3 text-xs opacity-80">© 2026 Pharma Jobs Sales • Since 2026. All vacancies verified. No spam — masked contacts & ad-labeled.</p>
               <div className="mt-3 flex items-center gap-2 text-xs">
                 <span className="rounded-full bg-emerald-500 px-2.5 py-1 font-bold text-white">Verified Jobs</span>
                 <span className="rounded-full bg-sky-600 px-2.5 py-1 font-bold text-white">Since 2026</span>
@@ -9082,10 +9038,12 @@ export default function App() {
                   </div>
                   <div className="mt-3 grid gap-2 sm:grid-cols-3">
                     <div className="rounded-xl bg-white p-3"><p className="text-[11px] font-bold tracking-wide text-slate-500">COMPANY</p><p className="mt-1 text-sm font-bold">{getDisplayCompany(selected)}</p></div>
-                    <div className="rounded-xl bg-white p-3"><p className="text-[11px] font-bold tracking-wide text-slate-500">MANAGER</p><p className="mt-1 text-sm font-bold">{isManagerVisible(selected) ? selected.contactPerson : 'Hidden Manager •••'}</p></div>
+                    <div className="rounded-xl bg-white p-3"><p className="text-[11px] font-bold tracking-wide text-slate-500">MANAGER NAME</p><p className="mt-1 text-sm font-bold">{isManagerVisible(selected) ? selected.contactPerson.split(' - ')[0].trim() : 'Hidden Manager •••'}</p></div>
+                    <div className="rounded-xl bg-white p-3"><p className="text-[11px] font-bold tracking-wide text-slate-500">MANAGER ROLE</p><p className="mt-1 text-sm font-bold">{getContactRoleLabel(selected.contactPerson)}</p></div>
+                    <div className="rounded-xl bg-white p-3"><p className="text-[11px] font-bold tracking-wide text-slate-500">POSTED BY</p><p className="mt-1 text-sm font-bold">{getJobPostedByLabel(selected)}</p></div>
                     <div className="rounded-xl bg-white p-3"><p className="text-[11px] font-bold tracking-wide text-slate-500">CONTACT NUMBER</p><p className="mt-1 text-sm font-bold">{isPhoneVisible(selected) ? selected.phone : '+91 ••••• •••••'}</p></div>
+                    <div className="rounded-xl bg-white p-3"><p className="text-[11px] font-bold tracking-wide text-slate-500">EMAIL</p><p className="mt-1 break-all text-sm font-bold">{isEmailVisible(selected) ? selected.email : '••••@company.com'}</p></div>
                   </div>
-                  <p className="mt-2 rounded-xl bg-white px-3 py-2 text-sm font-bold"><span className="text-xs font-bold text-slate-500">EMAIL: </span>{isEmailVisible(selected) ? selected.email : '••••@company.com'}</p>
 
                   {isExtraJob(selected) ? (
                     <div className="mt-3 grid gap-2 sm:grid-cols-3">
@@ -9245,8 +9203,8 @@ export default function App() {
                     </div>
                     <div className="mt-4 flex flex-wrap gap-2">
                       <a href={`tel:+91${adminAccountDetail.mobile}`} className="flex items-center gap-1.5 rounded-full bg-slate-900 px-3.5 py-2 text-xs font-extrabold text-white"><Phone className="h-3.5 w-3.5" /> Call</a>
-                      <a href={`https://wa.me/91${adminAccountDetail.mobile}?text=${encodeURIComponent(`Hi ${adminAccountDetail.name}, I am M Divakar Reddy from PharmaSales Jobs regarding your account.`)}`} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 rounded-full bg-[#25D366] px-3.5 py-2 text-xs font-extrabold text-white"><MessageCircle className="h-3.5 w-3.5" /> WhatsApp</a>
-                      <a href={`mailto:${adminAccountDetail.email}?subject=${encodeURIComponent('PharmaSales Jobs account support')}`} className="flex items-center gap-1.5 rounded-full border bg-white px-3.5 py-2 text-xs font-extrabold"><Mail className="h-3.5 w-3.5" /> Email</a>
+                      <a href={`https://wa.me/91${adminAccountDetail.mobile}?text=${encodeURIComponent(`Hi ${adminAccountDetail.name}, I am M Divakar Reddy from Pharma Jobs Sales regarding your account.`)}`} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 rounded-full bg-[#25D366] px-3.5 py-2 text-xs font-extrabold text-white"><MessageCircle className="h-3.5 w-3.5" /> WhatsApp</a>
+                      <a href={`mailto:${adminAccountDetail.email}?subject=${encodeURIComponent('Pharma Jobs Sales account support')}`} className="flex items-center gap-1.5 rounded-full border bg-white px-3.5 py-2 text-xs font-extrabold"><Mail className="h-3.5 w-3.5" /> Email</a>
                     </div>
                   </div>
 
@@ -9490,7 +9448,7 @@ export default function App() {
                 {checkoutIsGooglePlay && (
                   <div className="mt-4 rounded-3xl border border-slate-900 bg-slate-950 p-4 text-white">
                     <p className="flex items-center gap-2 text-sm font-extrabold"><Play className="h-4 w-4 text-emerald-300" /> Pay securely with Google Play</p>
-                    <p className="mt-2 text-xs leading-relaxed text-slate-300">Google Play opens its own secure payment sheet. PharmaSales Jobs does not receive your card number, UPI PIN or bank password. The plan activates only after our server verifies the purchase directly with Google.</p>
+                    <p className="mt-2 text-xs leading-relaxed text-slate-300">Google Play opens its own secure payment sheet. Pharma Jobs Sales does not receive your card number, UPI PIN or bank password. The plan activates only after our server verifies the purchase directly with Google.</p>
                     <div className="mt-3 grid gap-2 text-xs sm:grid-cols-2">
                       <p className="rounded-2xl bg-white/10 px-3 py-2.5"><span className="block text-[10px] font-extrabold tracking-widest text-slate-400">PRODUCT</span><b>{selectedCheckoutOption?.detail?.title || `${commerceSettings.plans[checkoutPlan].name} ${checkoutMethod === 'google-play-subscription' ? 'Monthly Subscription' : '30-Day Pass'}`}</b></p>
                       <p className="rounded-2xl bg-white/10 px-3 py-2.5"><span className="block text-[10px] font-extrabold tracking-widest text-slate-400">GOOGLE PLAY PRICE</span><b>{selectedGooglePlayPrice || checkoutDisplayAmount}</b><span className="mt-0.5 block text-slate-300">{checkoutMethod === 'google-play-subscription' ? 'Per month • auto-renews until cancelled' : 'One-time payment • no auto-renewal'}</span></p>
@@ -9523,7 +9481,7 @@ export default function App() {
                         <button type="button" onClick={() => void (async () => { try { await navigator.clipboard.writeText(commerceSettings.payment.upiId); setToast('Admin UPI ID copied.') } catch { setCheckoutError('Unable to copy automatically. Please copy the UPI ID shown above.') } })()} className="flex items-center justify-center gap-1.5 rounded-full border px-3 py-2 text-xs font-bold"><Copy className="h-3.5 w-3.5" /> Copy UPI ID</button>
                       </div>
                       {commerceSettings.payment.qrImageUrl && <img src={commerceSettings.payment.qrImageUrl} alt="Admin UPI payment QR" className="mx-auto mt-3 max-h-64 w-auto rounded-2xl border bg-white object-contain p-2" />}
-                      <a href={`upi://pay?pa=${encodeURIComponent(commerceSettings.payment.upiId)}&pn=${encodeURIComponent(commerceSettings.payment.receiverName)}&am=${commerceSettings.plans[checkoutPlan].price}&cu=INR&tn=${encodeURIComponent(`PharmaSales Jobs ${commerceSettings.plans[checkoutPlan].name} plan for ${currentUser.mobile}`)}`} className="mt-3 flex w-full items-center justify-center gap-2 rounded-full bg-emerald-600 py-3 text-sm font-extrabold text-white shadow"><Smartphone className="h-4 w-4" /> Pay via UPI App</a>
+                      <a href={`upi://pay?pa=${encodeURIComponent(commerceSettings.payment.upiId)}&pn=${encodeURIComponent(commerceSettings.payment.receiverName)}&am=${commerceSettings.plans[checkoutPlan].price}&cu=INR&tn=${encodeURIComponent(`Pharma Jobs Sales ${commerceSettings.plans[checkoutPlan].name} plan for ${currentUser.mobile}`)}`} className="mt-3 flex w-full items-center justify-center gap-2 rounded-full bg-emerald-600 py-3 text-sm font-extrabold text-white shadow"><Smartphone className="h-4 w-4" /> Pay via UPI App</a>
                       <p className="mt-2 text-center text-[11px] text-slate-500">If the UPI app does not open on desktop, scan the QR or pay manually using the UPI ID. Before paying, confirm the receiver name and exact amount inside your UPI app.</p>
                     </div>
                   )}
