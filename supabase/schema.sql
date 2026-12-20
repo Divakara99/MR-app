@@ -1,4 +1,4 @@
--- PharmaSales Jobs — Supabase Auth + app-data backend
+-- Pharma Jobs Sales — Supabase Auth + app-data backend
 -- Run this once in Supabase Dashboard → SQL Editor.
 --
 -- Supabase Auth (`auth.users`) is the only login/session authority for Job
@@ -723,7 +723,7 @@ begin
     v_plan := 'pro';
     v_product_type := 'one-time';
   else
-    raise exception 'This Google Play product is not configured for PharmaSales Jobs.' using errcode = '22023';
+    raise exception 'This Google Play product is not configured for Pharma Jobs Sales.' using errcode = '22023';
   end if;
 
   v_plan_config := coalesce(v_commerce #> array['plans', v_plan], '{}'::jsonb);
@@ -765,7 +765,7 @@ begin
 
   if v_existing_found then
     if v_existing.auth_user_id <> p_auth_user_id then
-      raise exception 'This Google Play purchase is already linked to another PharmaSales Jobs account.' using errcode = '42501';
+      raise exception 'This Google Play purchase is already linked to another Pharma Jobs Sales account.' using errcode = '42501';
     end if;
     if v_existing.product_id <> v_product_id or v_existing.product_type <> v_product_type or v_existing.plan <> v_plan then
       raise exception 'This Google Play purchase does not match the configured product for this account.' using errcode = '22023';

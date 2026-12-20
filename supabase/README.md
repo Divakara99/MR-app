@@ -1,6 +1,6 @@
-# PharmaSales Jobs — Supabase activation checklist
+# Pharma Jobs Sales — Supabase activation checklist
 
-This directory contains the database setup for **PharmaSales Jobs**. The app
+This directory contains the database setup for **Pharma Jobs Sales**. The app
 uses **Supabase Auth only** for login identities/sessions, with Supabase
 tables for linked profile and application data:
 
@@ -21,7 +21,7 @@ tables for linked profile and application data:
 - **Admin-set Job Seeker plan prices/validity/benefits and the payment
   receiving source** in `public.app_settings` (`commerce`)
 
-**Status: LIVE (updated 31 Oct 2026).** Dedicated project **“Pharma sales jobs”**
+**Status: LIVE (updated 31 Oct 2026).** Dedicated project **“Pharma Jobs Sales”**
 (`https://zrkkjgxgykpnzeginbpq.supabase.co`, eu-west-3). This schema was
 executed there via migrations `pharmasales_jobs_initial_schema`,
 `fix_register_variable_conflict`, `admin_forgot_password_rpc`,
@@ -155,7 +155,7 @@ Use only **one** of the public-key variables. Find both values in
 
 ### 1. Create a dedicated Supabase project
 
-Create a new project dedicated only to PharmaSales Jobs. Wait until the
+Create a new project dedicated only to Pharma Jobs Sales. Wait until the
 project status is healthy/active before continuing.
 
 ### 2. Run the database schema
@@ -558,6 +558,6 @@ hardening pass before a large public launch:
   account lacks Play API/app permissions. It deliberately does not grant a
   plan in that state.
 - **Google verifier returns 409**: the purchase token/order is already
-  linked to another PharmaSales Jobs Job Seeker. Sign in with the account
+  linked to another Pharma Jobs Sales Job Seeker. Sign in with the account
   that first restored/purchased it; do not edit the private token ledger by
   hand.

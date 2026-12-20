@@ -60,7 +60,7 @@ configured and Admin switches Google Play Billing ON in Payment Settings.
 
 ## 2. Create the Play Console app and payments profile
 
-1. Create the app as **PharmaSales Jobs — The MR to NSM Jobs Network** using
+1. Create the app as **Pharma Jobs Sales — The MR to NSM Jobs Network** using
    `YOUR_FINAL_PACKAGE_ID`.
 2. Complete/link the Play payments profile, tax and bank/payout details.
    In-app products cannot be sold until the merchant/payments setup required
