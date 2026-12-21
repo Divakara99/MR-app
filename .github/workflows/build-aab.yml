@@ -169,7 +169,7 @@ jobs:
         run: |
           set -euo pipefail
           set +e
-          printf 'y\ny\ny\ny\n' | bubblewrap build > bw.log 2>&1
+          { printf 'y\n'; sleep 3; printf '1.0.0\n'; sleep 45; } | bubblewrap build > bw.log 2>&1
           RC=$?
           set -e
           if [ "$RC" -ne 0 ]; then
