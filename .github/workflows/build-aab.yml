@@ -213,8 +213,8 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
-      - name: Refresh keystore relay (success) or record fresh key (generated)
-        if: always() && (success() || steps.keystore.outputs.generated == 'true')
+      - name: Record fresh key in relay (only when a new keystore-backup is uploaded)
+        if: always() && steps.keystore.outputs.generated == 'true'
         run: |
           set -euo pipefail
           RID="${{ github.run_id }}"
