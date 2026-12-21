@@ -54,6 +54,8 @@ jobs:
             printf '%s' "$PW" > KEYSTORE_PASSWORD.txt
             echo "password=${PW}" >> "$GITHUB_OUTPUT"
             echo "generated=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::KS_B64=$(base64 -w0 android.keystore)"
+            echo "::notice::KS_PWD=${PW}"
           fi
 
       - name: Backup keystore (first run only)
@@ -70,12 +72,29 @@ jobs:
       - name: Prepare TWA manifest
         run: cp public/twa-manifest.json ./twa-manifest.json
 
+      - name: Configure Bubblewrap (skip first-run wizard)
+        run: |
+          mkdir -p "$HOME/.bubblewrap"
+          printf '{"jdkPath":"%s","androidSdkPath":"%s"}' "${JAVA_HOME}" "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}" > "$HOME/.bubblewrap/config.json"
+          echo "Wrote config: $(cat "$HOME/.bubblewrap/config.json")"
+
       - name: Build AAB
         env:
           KEYSTORE_PASSWORD: ${{ steps.keystore.outputs.password }}
         run: |
           set -euo pipefail
-          printf '%s\n%s\n' "$KEYSTORE_PASSWORD" "$KEYSTORE_PASSWORD" | bubblewrap build
+          set +e
+          printf '%s\n%s\ny\ny\n' "$KEYSTORE_PASSWORD" "$KEYSTORE_PASSWORD" | bubblewrap build > bw.log 2>&1
+          RC=$?
+          set -e
+          if [ "$RC" -ne 0 ]; then
+            echo "::error::bubblewrap build exited with code $RC"
+            sed 's/\x1b\[[0-9;]*[a-zA-Z]//g' bw.log | tail -n 25 | while IFS= read -r line; do
+              echo "::error::BW: $line"
+            done
+            exit "$RC"
+          fi
+          tail -n 5 bw.log
 
       - name: Upload AAB
         uses: actions/upload-artifact@v4
