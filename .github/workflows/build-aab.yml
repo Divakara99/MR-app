@@ -1,0 +1,76 @@
+name: Build AAB (cloud)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Bubblewrap CLI
+        run: npm i -g @bubblewrap/cli@1.28.1
+
+      - name: Prepare signing key
+        id: keystore
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -n "${KS_B64:-}" ] && [ -n "${KS_PASSWORD:-}" ]; then
+            printf '%s' "$KS_B64" | base64 -d > android.keystore
+            echo "password=${KS_PASSWORD}" >> "$GITHUB_OUTPUT"
+            echo "generated=false" >> "$GITHUB_OUTPUT"
+          else
+            PW=$(openssl rand -hex 12)
+            keytool -genkeypair -keystore android.keystore -alias android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$PW" -keypass "$PW" \
+              -dname "CN=Pharma Jobs Sales, O=Pharma Jobs Sales, L=Bengaluru, ST=Karnataka, IN"
+            printf '%s' "$PW" > KEYSTORE_PASSWORD.txt
+            echo "password=${PW}" >> "$GITHUB_OUTPUT"
+            echo "generated=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Backup keystore (first run only)
+        if: steps.keystore.outputs.generated == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: keystore-backup
+          path: |
+            android.keystore
+            KEYSTORE_PASSWORD.txt
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Prepare TWA manifest
+        run: cp public/twa-manifest.json ./twa-manifest.json
+
+      - name: Build AAB
+        env:
+          KEYSTORE_PASSWORD: ${{ steps.keystore.outputs.password }}
+        run: |
+          set -euo pipefail
+          printf '%s\n%s\n' "$KEYSTORE_PASSWORD" "$KEYSTORE_PASSWORD" | bubblewrap build
+
+      - name: Upload AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-release-bundle
+          path: app-release-bundle.aab
+          if-no-files-found: error
+          retention-days: 90
