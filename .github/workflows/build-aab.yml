@@ -28,11 +28,11 @@ jobs:
       - name: Patch template (jcenter is dead)
         run: |
           set -euo pipefail
-          TPL=$(find "$(npm root -g)" -path "*template_project/build.gradle" -print -quit 2>/dev/null || true)
-          if [ -n "$TPL" ]; then
-            sed -i 's/jcenter()/mavenCentral()/g' "$TPL"
-            echo "Patched $TPL"
-            grep -c "mavenCentral()" "$TPL"
+          TDIR=$(find "$(npm root -g)" -path "*template_project" -type d -print -quit 2>/dev/null || true)
+          if [ -n "$TDIR" ]; then
+            grep -rl "jcenter()" "$TDIR" 2>/dev/null | xargs -r sed -i 's/jcenter()/mavenCentral()/g'
+            echo "Patched jcenter across $TDIR"
+            grep -rl "mavenCentral()" "$TDIR" | head -5
           else
             echo "::warning::template build.gradle not found under $(npm root -g) — skipping jcenter patch"
             find "$(npm root -g)" -maxdepth 4 -type d -name "@bubblewrap" 2>/dev/null | while read -r d; do
@@ -59,7 +59,8 @@ jobs:
           echo "y" | "$SDKMAN" --sdk_root="$SDK" --licenses > /dev/null 2>&1 || true
           echo "y" | "$SDKMAN" --sdk_root="$SDK" \
             "platform-tools" "platforms;android-36" \
-            "build-tools;36.1.0" "build-tools;35.0.0" > /dev/null 2>&1 || true
+            "build-tools;36.1.0" "build-tools;36.0.0" \
+            "build-tools;35.0.0" "build-tools;35.0.1" > /dev/null 2>&1 || true
           echo "SDK contents:" && ls "$SDK"
           if [ ! -d "$SDK/platforms/android-36" ]; then
             echo "::error::platforms;android-36 failed to install"
@@ -70,6 +71,8 @@ jobs:
             exit 1
           fi
           echo "ANDROID_SDK_PATH=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
 
       - name: Read keystore state
         id: state
@@ -174,8 +177,18 @@ jobs:
           set -e
           if [ "$RC" -ne 0 ]; then
             echo "::error::bubblewrap build exited with code $RC"
-            sed 's/\x1b\[[0-9;]*[a-zA-Z]//g' bw.log | tail -n 30 | while IFS= read -r line; do
-              echo "::error::BW: $line"
+            sed 's/\x1b\[[0-9;]*[a-zA-Z]//g' bw.log > bw.clean
+            if grep -q "What went wrong" bw.clean; then
+              grep -A 15 "What went wrong" bw.clean | head -40 | while IFS= read -r line; do
+                echo "::error::BW: $line"
+              done
+            else
+              tail -n 60 bw.clean | while IFS= read -r line; do
+                echo "::error::BW: $line"
+              done
+            fi
+            grep "Caused by" bw.clean | head -5 | while IFS= read -r line; do
+              echo "::error::BW-CAUSED: $line"
             done
             exit "$RC"
           fi
