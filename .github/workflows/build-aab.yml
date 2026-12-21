@@ -96,7 +96,18 @@ jobs:
             echo "::error::Keystore pointer run $STATE_RUN has no keystore-backup artifact. Restore android.keystore from your saved backup download — do NOT regenerate (it would break Google Play signing)."
             exit 1
           fi
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ART_ID/zip" -o /tmp/keystore.zip
+          if ! gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ART_ID/zip" -o /tmp/keystore.zip 2>/tmp/gherr.txt; then
+            echo "::warning::gh zip failed: $(tr '\n' ' ' < /tmp/gherr.txt | head -c 400)"
+            CODE=$(curl -sS -L -o /tmp/keystore.zip -w '%{http_code}' \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$ART_ID/zip" || echo 000)
+            echo "::notice::curl http=$CODE bytes=$(wc -c < /tmp/keystore.zip 2>/dev/null || echo 0)"
+            if [ "$CODE" != "200" ]; then
+              echo "::error::zip download failed: $(head -c 300 /tmp/keystore.zip 2>/dev/null | tr '\n' ' ')"
+              exit 1
+            fi
+          fi
           echo "::notice::zip bytes=$(wc -c < /tmp/keystore.zip)"
           rm -rf restored-keystore && mkdir -p restored-keystore
           unzip -q /tmp/keystore.zip -d restored-keystore
