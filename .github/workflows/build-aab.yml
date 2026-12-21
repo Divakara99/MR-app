@@ -8,7 +8,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
-      contents: read
+      contents: write
+      actions: read
     steps:
       - uses: actions/checkout@v5
 
@@ -24,19 +25,40 @@ jobs:
       - name: Install Bubblewrap CLI
         run: npm i -g @bubblewrap/cli@1.28.1
 
+      - name: Read keystore state
+        id: state
+        run: |
+          RID=$(cat .github/aab-keystore-run-id 2>/dev/null || true)
+          echo "run_id=$RID" >> "$GITHUB_OUTPUT"
+          echo "Recorded keystore run: ${RID:-none}"
+
+      - name: Restore keystore from recorded run
+        id: restore
+        if: steps.state.outputs.run_id != ''
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: keystore-backup
+          path: restored-keystore
+          run-id: ${{ steps.state.outputs.run_id }}
+
       - name: Prepare signing key
         id: keystore
         env:
-          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
-          KS_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          STATE_RUN: ${{ steps.state.outputs.run_id }}
+          RESTORE_OK: ${{ steps.restore.outcome }}
         run: |
           set -euo pipefail
-          trap 'echo "::error::Prepare signing key failed at line ${LINENO} (exit $?)"' ERR
-          echo "::notice::java=$(command -v java || echo NONE) keytool=$(command -v keytool || echo NONE) openssl=$(command -v openssl || echo NONE) JAVA_HOME=${JAVA_HOME:-unset}"
-          if [ -n "${KS_B64:-}" ] && [ -n "${KS_PASSWORD:-}" ]; then
-            printf '%s' "$KS_B64" | base64 -d > android.keystore
-            echo "password=${KS_PASSWORD}" >> "$GITHUB_OUTPUT"
+          trap 'echo "::error::Prepare signing key failed at line ${LINENO}"' ERR
+          if [ -f restored-keystore/android.keystore ] && [ -f restored-keystore/KEYSTORE_PASSWORD.txt ]; then
+            cp restored-keystore/android.keystore android.keystore
+            cp restored-keystore/KEYSTORE_PASSWORD.txt KEYSTORE_PASSWORD.txt
+            echo "restored=true" >> "$GITHUB_OUTPUT"
             echo "generated=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Keystore restored from run ${STATE_RUN}"
+          elif [ -n "$STATE_RUN" ]; then
+            echo "::error::Keystore state points to run ${STATE_RUN} but its artifact could not be downloaded (expired or missing). Restore android.keystore from the saved keystore-backup download before rebuilding — do NOT regenerate, that would break Google Play signing."
+            exit 1
           else
             PW=$(openssl rand -hex 12)
             KT="$(command -v keytool || true)"
@@ -52,22 +74,11 @@ jobs:
               -storepass "$PW" -keypass "$PW" \
               -dname "CN=Pharma Jobs Sales, O=Pharma Jobs Sales, L=Bengaluru, ST=Karnataka, C=IN"
             printf '%s' "$PW" > KEYSTORE_PASSWORD.txt
-            echo "password=${PW}" >> "$GITHUB_OUTPUT"
+            echo "restored=false" >> "$GITHUB_OUTPUT"
             echo "generated=true" >> "$GITHUB_OUTPUT"
-            echo "::notice::KS_B64=$(base64 -w0 android.keystore)"
-            echo "::notice::KS_PWD=${PW}"
+            echo "::notice::Fresh keystore generated for this run"
           fi
-
-      - name: Backup keystore (first run only)
-        if: steps.keystore.outputs.generated == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: keystore-backup
-          path: |
-            android.keystore
-            KEYSTORE_PASSWORD.txt
-          if-no-files-found: error
-          retention-days: 90
+          echo "password=$(cat KEYSTORE_PASSWORD.txt)" >> "$GITHUB_OUTPUT"
 
       - name: Prepare TWA manifest
         run: cp public/twa-manifest.json ./twa-manifest.json
@@ -76,20 +87,21 @@ jobs:
         run: |
           mkdir -p "$HOME/.bubblewrap"
           printf '{"jdkPath":"%s","androidSdkPath":"%s"}' "${JAVA_HOME}" "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}" > "$HOME/.bubblewrap/config.json"
-          echo "Wrote config: $(cat "$HOME/.bubblewrap/config.json")"
+          echo "Wrote $(cat "$HOME/.bubblewrap/config.json")"
 
       - name: Build AAB
         env:
-          KEYSTORE_PASSWORD: ${{ steps.keystore.outputs.password }}
+          BUBBLEWRAP_KEYSTORE_PASSWORD: ${{ steps.keystore.outputs.password }}
+          BUBBLEWRAP_KEY_PASSWORD: ${{ steps.keystore.outputs.password }}
         run: |
           set -euo pipefail
           set +e
-          printf '%s\n%s\ny\ny\n' "$KEYSTORE_PASSWORD" "$KEYSTORE_PASSWORD" | bubblewrap build > bw.log 2>&1
+          printf 'y\ny\ny\ny\n' | bubblewrap build > bw.log 2>&1
           RC=$?
           set -e
           if [ "$RC" -ne 0 ]; then
             echo "::error::bubblewrap build exited with code $RC"
-            sed 's/\x1b\[[0-9;]*[a-zA-Z]//g' bw.log | tail -n 25 | while IFS= read -r line; do
+            sed 's/\x1b\[[0-9;]*[a-zA-Z]//g' bw.log | tail -n 30 | while IFS= read -r line; do
               echo "::error::BW: $line"
             done
             exit "$RC"
@@ -103,3 +115,32 @@ jobs:
           path: app-release-bundle.aab
           if-no-files-found: error
           retention-days: 90
+
+      - name: Publish keystore backup
+        if: always() && steps.keystore.outputs.generated == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: keystore-backup
+          path: |
+            android.keystore
+            KEYSTORE_PASSWORD.txt
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Refresh keystore relay (success) or record fresh key (generated)
+        if: always() && (success() || steps.keystore.outputs.generated == 'true')
+        run: |
+          set -euo pipefail
+          RID="${{ github.run_id }}"
+          if [ "$(cat .github/aab-keystore-run-id 2>/dev/null || true)" = "$RID" ]; then
+            echo "pointer already current"
+            exit 0
+          fi
+          mkdir -p .github
+          printf '%s\n' "$RID" > .github/aab-keystore-run-id
+          git config user.name "aab-build-bot"
+          git config user.email "aab-build-bot@users.noreply.github.com"
+          git add .github/aab-keystore-run-id
+          git commit -m "chore: point keystore relay at run $RID"
+          git push
+          echo "Keystore pointer updated to run $RID"
