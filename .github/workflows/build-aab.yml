@@ -50,7 +50,7 @@ jobs:
             "$KT" -genkeypair -keystore android.keystore -alias android \
               -keyalg RSA -keysize 2048 -validity 10000 \
               -storepass "$PW" -keypass "$PW" \
-              -dname "CN=Pharma Jobs Sales, O=Pharma Jobs Sales, L=Bengaluru, ST=Karnataka, IN"
+              -dname "CN=Pharma Jobs Sales, O=Pharma Jobs Sales, L=Bengaluru, ST=Karnataka, C=IN"
             printf '%s' "$PW" > KEYSTORE_PASSWORD.txt
             echo "password=${PW}" >> "$GITHUB_OUTPUT"
             echo "generated=true" >> "$GITHUB_OUTPUT"
