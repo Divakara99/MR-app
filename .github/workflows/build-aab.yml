@@ -157,7 +157,17 @@ jobs:
           echo "password=$(cat KEYSTORE_PASSWORD.txt)" >> "$GITHUB_OUTPUT"
 
       - name: Prepare TWA manifest
-        run: cp public/twa-manifest.json ./twa-manifest.json
+        run: |
+          cp public/twa-manifest.json ./twa-manifest.json
+          python3 - <<'EOF'
+          import json, os
+          m = json.load(open('twa-manifest.json'))
+          # Unique, monotonically increasing versionCode per run (Play rejects reused codes;
+          # bubblewrap build then auto-increments by 1)
+          m['appVersionCode'] = int(os.environ.get('GITHUB_RUN_NUMBER', '100'))
+          json.dump(m, open('twa-manifest.json', 'w'), indent=2)
+          print('appVersionCode base =', m['appVersionCode'])
+          EOF
 
       - name: Configure Bubblewrap (skip first-run wizard)
         run: |
