@@ -23,11 +23,12 @@ Related setup guide: [`android/README.md`](README.md) (TWA build, Play Billing, 
 
 ## 1. Store listing copy (paste-ready)
 
-### App title (max 50 characters)
+### App title (max 30 characters — Play Console hard limit)
 ```
-Pharma Jobs Sales — The MR to NSM Network
+Pharma Jobs Sales
 ```
-(41 characters)
+(17 characters. Alternative within 30: `Pharma Jobs Sales — MR to NSM` = 29.
+The full tagline `The MR to NSM Jobs Network` lives in the full description.)
 
 ### Short description (max 80 characters)
 ```
@@ -90,7 +91,7 @@ Screenshot shot-list (capture on a phone or narrow browser window, final build):
 ## 3. Play Console form answers
 
 **App**
-- Name: `Pharma Jobs Sales — The MR to NSM Network`
+- Name/title (≤30 chars, Play limit): `Pharma Jobs Sales` — the 41-char tagline title is NOT allowed on Play
 - Default language: English (India)
 - App type: App, Free
 - Category: **Business** (sub: Business — other / jobs)
