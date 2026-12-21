@@ -26,7 +26,19 @@ jobs:
         run: npm i -g @bubblewrap/cli@1.28.1
 
       - name: Patch template (jcenter is dead)
-        run: sed -i 's/jcenter()/mavenCentral()/g' "$(npm root -g)/@bubblewrap/core/template_project/build.gradle"
+        run: |
+          set -euo pipefail
+          TPL=$(find "$(npm root -g)" -path "*template_project/build.gradle" -print -quit 2>/dev/null || true)
+          if [ -n "$TPL" ]; then
+            sed -i 's/jcenter()/mavenCentral()/g' "$TPL"
+            echo "Patched $TPL"
+            grep -c "mavenCentral()" "$TPL"
+          else
+            echo "::warning::template build.gradle not found under $(npm root -g) — skipping jcenter patch"
+            find "$(npm root -g)" -maxdepth 4 -type d -name "@bubblewrap" 2>/dev/null | while read -r d; do
+              echo "::warning::found $d"
+            done
+          fi
 
       - name: Set up Android SDK for Bubblewrap
         run: |
