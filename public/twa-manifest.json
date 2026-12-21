@@ -17,7 +17,7 @@
   "appVersionCode": 1,
   "features": {
     "playBilling": { "enabled": true },
-    "locationDelegation": { "enabled": true }
+    "locationDelegation": { "enabled": false }
   },
   "shortcuts": [],
   "generatorApp": "bubblewrap"
