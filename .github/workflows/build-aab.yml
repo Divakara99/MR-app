@@ -25,6 +25,40 @@ jobs:
       - name: Install Bubblewrap CLI
         run: npm i -g @bubblewrap/cli@1.28.1
 
+      - name: Patch template (jcenter is dead)
+        run: sed -i 's/jcenter()/mavenCentral()/g' "$(npm root -g)/@bubblewrap/core/template_project/build.gradle"
+
+      - name: Set up Android SDK for Bubblewrap
+        run: |
+          set -euo pipefail
+          SDK="$HOME/android_sdk"
+          mkdir -p "$SDK/cmdline-tools"
+          if [ ! -x "$SDK/cmdline-tools/latest/bin/sdkmanager" ]; then
+            echo "::notice::Downloading Android cmdline-tools"
+            curl -fsSL -o /tmp/cmdtools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+            rm -rf /tmp/cmdtools && mkdir -p /tmp/cmdtools
+            unzip -q /tmp/cmdtools.zip -d /tmp/cmdtools
+            rm -rf "$SDK/cmdline-tools/latest"
+            mv /tmp/cmdtools/cmdline-tools "$SDK/cmdline-tools/latest"
+          fi
+          SDKMAN="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          # bubblewrap validatePath requires tools/ or bin/ directly under the SDK root
+          if [ ! -e "$SDK/tools" ]; then ln -s "$SDK/cmdline-tools" "$SDK/tools"; fi
+          echo "y" | "$SDKMAN" --sdk_root="$SDK" --licenses > /dev/null 2>&1 || true
+          echo "y" | "$SDKMAN" --sdk_root="$SDK" \
+            "platform-tools" "platforms;android-36" \
+            "build-tools;36.1.0" "build-tools;35.0.0" > /dev/null 2>&1 || true
+          echo "SDK contents:" && ls "$SDK"
+          if [ ! -d "$SDK/platforms/android-36" ]; then
+            echo "::error::platforms;android-36 failed to install"
+            exit 1
+          fi
+          if [ ! -d "$SDK/build-tools/36.1.0" ]; then
+            echo "::error::build-tools;36.1.0 failed to install"
+            exit 1
+          fi
+          echo "ANDROID_SDK_PATH=$SDK" >> "$GITHUB_ENV"
+
       - name: Read keystore state
         id: state
         run: |
@@ -46,7 +80,6 @@ jobs:
         id: keystore
         env:
           STATE_RUN: ${{ steps.state.outputs.run_id }}
-          RESTORE_OK: ${{ steps.restore.outcome }}
         run: |
           set -euo pipefail
           trap 'echo "::error::Prepare signing key failed at line ${LINENO}"' ERR
@@ -86,7 +119,7 @@ jobs:
       - name: Configure Bubblewrap (skip first-run wizard)
         run: |
           mkdir -p "$HOME/.bubblewrap"
-          printf '{"jdkPath":"%s","androidSdkPath":"%s"}' "${JAVA_HOME}" "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}" > "$HOME/.bubblewrap/config.json"
+          printf '{"jdkPath":"%s","androidSdkPath":"%s"}' "${JAVA_HOME}" "${ANDROID_SDK_PATH}" > "$HOME/.bubblewrap/config.json"
           echo "Wrote $(cat "$HOME/.bubblewrap/config.json")"
 
       - name: Build AAB
