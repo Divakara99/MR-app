@@ -3,6 +3,6 @@
   "target": {
     "namespace": "android_app",
     "package_name": "in.pharmajobssales.app",
-    "sha256_cert_fingerprints": ["REPLACE_WITH_YOUR_SHA256_FROM_PLAY_CONSOLE_OR_KEYSTORE"]
+    "sha256_cert_fingerprints": ["85:DA:B9:D6:19:83:9B:44:6F:8B:E8:BF:25:DD:0F:8F:E0:38:CD:36:F5:B1:11:F2:89:0C:AE:30:47:96:C2:52"]
   }
 }]
