@@ -85,18 +85,22 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          trap 'echo "::error::restore failed at line ${LINENO} (exit $?)"' ERR
           if [ -z "$STATE_RUN" ]; then
             echo "::notice::No keystore pointer yet — will generate a fresh key"
             exit 0
           fi
           ART_ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$STATE_RUN/artifacts" --jq '.artifacts[] | select(.name=="keystore-backup") | .id' | head -n1 || true)
+          echo "::notice::ART_ID=${ART_ID:-EMPTY}"
           if [ -z "$ART_ID" ]; then
             echo "::error::Keystore pointer run $STATE_RUN has no keystore-backup artifact. Restore android.keystore from your saved backup download — do NOT regenerate (it would break Google Play signing)."
             exit 1
           fi
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ART_ID/zip" -o /tmp/keystore.zip
+          echo "::notice::zip bytes=$(wc -c < /tmp/keystore.zip)"
           rm -rf restored-keystore && mkdir -p restored-keystore
           unzip -q /tmp/keystore.zip -d restored-keystore
+          echo "::notice::unzipped: $(ls restored-keystore | tr '\n' ' ')"
           test -f restored-keystore/android.keystore
           test -f restored-keystore/KEYSTORE_PASSWORD.txt
           echo "::notice::Keystore restored from artifact $ART_ID (run $STATE_RUN)"
