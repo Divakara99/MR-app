@@ -8522,62 +8522,62 @@ export default function App() {
 
                   {adminTab === 'plan-settings' && (
                     <>
-                      <div className="mt-5">
-                        <p className="text-[11px] font-extrabold tracking-[0.13em] text-sky-700">HOW TO FILL EACH PLAN CARD</p>
-                        <h3 className="mt-1 text-lg font-extrabold">Four simple decisions for every paid plan</h3>
-                        <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-                          <article className="rounded-3xl border border-sky-100 bg-sky-50 p-3.5"><span className="flex h-8 w-8 items-center justify-center rounded-full bg-sky-700 text-xs font-extrabold text-white">1</span><h4 className="mt-2 text-sm font-extrabold">Name + price</h4><p className="mt-1 text-[11px] leading-relaxed text-slate-600">This name and exact price appear on the Job Seeker card and checkout.</p></article>
-                          <article className="rounded-3xl border border-sky-100 bg-sky-50 p-3.5"><span className="flex h-8 w-8 items-center justify-center rounded-full bg-sky-700 text-xs font-extrabold text-white">2</span><h4 className="mt-2 text-sm font-extrabold">Validity days</h4><p className="mt-1 text-[11px] leading-relaxed text-slate-600">The plan runs for this many days. Free starts automatically at expiry.</p></article>
-                          <article className="rounded-3xl border border-sky-100 bg-sky-50 p-3.5"><span className="flex h-8 w-8 items-center justify-center rounded-full bg-sky-700 text-xs font-extrabold text-white">3</span><h4 className="mt-2 text-sm font-extrabold">Contacts per day</h4><p className="mt-1 text-[11px] leading-relaxed text-slate-600">Set a daily number, or tick Unlimited. The limit resets daily during validity.</p></article>
-                          <article className="rounded-3xl border border-sky-100 bg-sky-50 p-3.5"><span className="flex h-8 w-8 items-center justify-center rounded-full bg-sky-700 text-xs font-extrabold text-white">4</span><h4 className="mt-2 text-sm font-extrabold">ON/OFF + benefits</h4><p className="mt-1 text-[11px] leading-relaxed text-slate-600">Purchase ON allows new buying. Write one short benefit per line in simple words.</p></article>
+                      <div className="mt-4">
+                        <p className="text-[10px] font-extrabold tracking-[0.13em] text-sky-700">HOW TO FILL EACH PLAN CARD</p>
+                        <h3 className="mt-1 text-base font-extrabold">Four simple decisions for every paid plan</h3>
+                        <div className="mt-2.5 grid gap-1.5 sm:grid-cols-2 xl:grid-cols-4">
+                          <article className="rounded-2xl border border-sky-100 bg-sky-50 p-2.5"><span className="flex h-6 w-6 items-center justify-center rounded-full bg-sky-700 text-[10px] font-extrabold text-white">1</span><h4 className="mt-1.5 text-xs font-extrabold">Name + price</h4><p className="mt-1 text-[10px] leading-snug text-slate-600">This name and exact price appear on the Job Seeker card and checkout.</p></article>
+                          <article className="rounded-2xl border border-sky-100 bg-sky-50 p-2.5"><span className="flex h-6 w-6 items-center justify-center rounded-full bg-sky-700 text-[10px] font-extrabold text-white">2</span><h4 className="mt-1.5 text-xs font-extrabold">Validity days</h4><p className="mt-1 text-[10px] leading-snug text-slate-600">The plan runs for this many days. Free starts automatically at expiry.</p></article>
+                          <article className="rounded-2xl border border-sky-100 bg-sky-50 p-2.5"><span className="flex h-6 w-6 items-center justify-center rounded-full bg-sky-700 text-[10px] font-extrabold text-white">3</span><h4 className="mt-1.5 text-xs font-extrabold">Contacts per day</h4><p className="mt-1 text-[10px] leading-snug text-slate-600">Set a daily number, or tick Unlimited. The limit resets daily during validity.</p></article>
+                          <article className="rounded-2xl border border-sky-100 bg-sky-50 p-2.5"><span className="flex h-6 w-6 items-center justify-center rounded-full bg-sky-700 text-[10px] font-extrabold text-white">4</span><h4 className="mt-1.5 text-xs font-extrabold">ON/OFF + benefits</h4><p className="mt-1 text-[10px] leading-snug text-slate-600">Purchase ON allows new buying. Write one short benefit per line in simple words.</p></article>
                         </div>
                       </div>
-                  <div className="mt-5 grid gap-4 lg:grid-cols-2">
+                  <div className="mt-3 grid gap-2.5 lg:grid-cols-2">
                     {(['starter', 'pro'] as PaidPlanId[]).map(planId => {
                       const plan = commerceDraft.plans[planId]
                       return (
-                        <div key={planId} className={`rounded-3xl border p-4 ${planId === 'starter' ? 'border-sky-200 bg-sky-50/50' : 'border-violet-200 bg-violet-50/50'}`}>
+                        <div key={planId} className={`rounded-2xl border p-2.5 ${planId === 'starter' ? 'border-sky-200 bg-sky-50/50' : 'border-violet-200 bg-violet-50/50'}`}>
                           <div className="flex items-center gap-2">
-                            <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl text-white ${planId === 'starter' ? 'bg-sky-600' : 'bg-violet-600'}`}>{planId === 'starter' ? <Zap className="h-5 w-5" /> : <Crown className="h-5 w-5" />}</span>
+                            <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-xl text-white ${planId === 'starter' ? 'bg-sky-600' : 'bg-violet-600'}`}>{planId === 'starter' ? <Zap className="h-3.5 w-3.5" /> : <Crown className="h-3.5 w-3.5" />}</span>
                             <div className="min-w-0 flex-1">
-                              <p className="text-sm font-extrabold">{planId === 'starter' ? 'Starter Plan Settings' : 'Pro Plan Settings'}</p>
-                              <p className="text-[11px] font-semibold text-slate-500">{planId === 'starter' ? 'Lower-cost plan for regular daily applications.' : 'Highest-access plan for serious daily job hunting.'}</p>
+                              <p className="text-xs font-extrabold">{planId === 'starter' ? 'Starter Plan Settings' : 'Pro Plan Settings'}</p>
+                              <p className="text-[10px] font-semibold text-slate-500">{planId === 'starter' ? 'Lower-cost plan for regular daily applications.' : 'Highest-access plan for serious daily job hunting.'}</p>
                             </div>
-                            <span className={`rounded-full px-2.5 py-1 text-[10px] font-extrabold ${plan.enabled ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'}`}>{plan.enabled ? 'PURCHASE ON' : 'PURCHASE OFF'}</span>
+                            <span className={`rounded-full px-2 py-0.5 text-[9px] font-extrabold ${plan.enabled ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'}`}>{plan.enabled ? 'PURCHASE ON' : 'PURCHASE OFF'}</span>
                           </div>
-                          <div className="mt-3 rounded-2xl border border-white bg-white/90 px-3 py-2.5 text-[11px] leading-relaxed text-slate-600 shadow-sm">
+                          <div className="mt-2 rounded-xl border border-white bg-white/90 px-2.5 py-1.5 text-[10px] leading-snug text-slate-600 shadow-sm">
                             <p className="font-extrabold text-slate-900">Job Seeker will read this in simple words:</p>
                             <p className="mt-0.5">Pay <b>{formatINR(plan.price)}</b>. Use for <b>{plan.validityDays || 0} days</b>. Open <b>{plan.unlimited ? 'unlimited' : `${plan.dailyLimit || 0}`}</b> hiring contacts every day without contact-reveal ads.</p>
                           </div>
-                          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                          <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
                             <div className="sm:col-span-2">
-                              <label className="mb-1 flex items-center justify-between text-xs font-bold text-slate-600"><span>Plan Name</span><Pencil className="h-3.5 w-3.5 text-sky-500" /></label>
-                              <input value={plan.name} onChange={e => updateCommercePlanDraft(planId, { name: e.target.value })} className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm font-semibold outline-none focus:border-sky-500" placeholder={planId === 'starter' ? 'Starter' : 'Pro'} />
+                              <label className="mb-0.5 flex items-center justify-between text-[11px] font-bold text-slate-600"><span>Plan Name</span><Pencil className="h-3.5 w-3.5 text-sky-500" /></label>
+                              <input value={plan.name} onChange={e => updateCommercePlanDraft(planId, { name: e.target.value })} className="w-full rounded-lg border bg-white px-2.5 py-1.5 text-xs font-semibold outline-none focus:border-sky-500" placeholder={planId === 'starter' ? 'Starter' : 'Pro'} />
                             </div>
                             <div>
-                              <label className="mb-1 flex items-center justify-between text-xs font-bold text-slate-600"><span>Price (₹)</span><Pencil className="h-3.5 w-3.5 text-sky-500" /></label>
-                              <input type="number" min="1" max="100000" value={plan.price} onChange={e => updateCommercePlanDraft(planId, { price: Number(e.target.value) })} className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm font-semibold outline-none focus:border-sky-500" />
+                              <label className="mb-0.5 flex items-center justify-between text-[11px] font-bold text-slate-600"><span>Price (₹)</span><Pencil className="h-3.5 w-3.5 text-sky-500" /></label>
+                              <input type="number" min="1" max="100000" value={plan.price} onChange={e => updateCommercePlanDraft(planId, { price: Number(e.target.value) })} className="w-full rounded-lg border bg-white px-2.5 py-1.5 text-xs font-semibold outline-none focus:border-sky-500" />
                             </div>
                             <div>
-                              <label className="mb-1 flex items-center justify-between text-xs font-bold text-slate-600"><span>Validity (days)</span><Pencil className="h-3.5 w-3.5 text-sky-500" /></label>
-                              <input type="number" min="1" max="3650" value={plan.validityDays} onChange={e => updateCommercePlanDraft(planId, { validityDays: Number(e.target.value) })} className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm font-semibold outline-none focus:border-sky-500" />
+                              <label className="mb-0.5 flex items-center justify-between text-[11px] font-bold text-slate-600"><span>Validity (days)</span><Pencil className="h-3.5 w-3.5 text-sky-500" /></label>
+                              <input type="number" min="1" max="3650" value={plan.validityDays} onChange={e => updateCommercePlanDraft(planId, { validityDays: Number(e.target.value) })} className="w-full rounded-lg border bg-white px-2.5 py-1.5 text-xs font-semibold outline-none focus:border-sky-500" />
                             </div>
                             <div className="sm:col-span-2">
-                              <label className="mb-1 flex items-center justify-between text-xs font-bold text-slate-600"><span>Direct Contacts Per Day</span><Pencil className="h-3.5 w-3.5 text-sky-500" /></label>
-                              <input type="number" min="1" max="10000" value={plan.unlimited ? '' : plan.dailyLimit} disabled={plan.unlimited} onChange={e => updateCommercePlanDraft(planId, { dailyLimit: Number(e.target.value) })} placeholder={plan.unlimited ? 'Unlimited' : 'Example: 15'} className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm font-semibold outline-none focus:border-sky-500 disabled:bg-slate-100 disabled:text-slate-400" />
+                              <label className="mb-0.5 flex items-center justify-between text-[11px] font-bold text-slate-600"><span>Direct Contacts Per Day</span><Pencil className="h-3.5 w-3.5 text-sky-500" /></label>
+                              <input type="number" min="1" max="10000" value={plan.unlimited ? '' : plan.dailyLimit} disabled={plan.unlimited} onChange={e => updateCommercePlanDraft(planId, { dailyLimit: Number(e.target.value) })} placeholder={plan.unlimited ? 'Unlimited' : 'Example: 15'} className="w-full rounded-lg border bg-white px-2.5 py-1.5 text-xs font-semibold outline-none focus:border-sky-500 disabled:bg-slate-100 disabled:text-slate-400" />
                             </div>
                           </div>
-                          <div className="mt-3 grid gap-2 sm:grid-cols-3">
-                            <label className="flex items-center gap-2 rounded-xl border bg-white px-3 py-2.5 text-xs font-bold"><input type="checkbox" checked={plan.enabled} onChange={e => updateCommercePlanDraft(planId, { enabled: e.target.checked })} className="h-4 w-4 accent-emerald-600" /> Purchase ON</label>
-                            <label className="flex items-center gap-2 rounded-xl border bg-white px-3 py-2.5 text-xs font-bold"><input type="checkbox" checked={plan.unlimited} onChange={e => updateCommercePlanDraft(planId, { unlimited: e.target.checked })} className="h-4 w-4 accent-sky-600" /> Unlimited contacts</label>
-                            <label className="flex items-center gap-2 rounded-xl border bg-white px-3 py-2.5 text-xs font-bold"><input type="checkbox" checked={plan.popular} onChange={e => updateCommercePlanDraft(planId, { popular: e.target.checked })} className="h-4 w-4 accent-violet-600" /> Most Popular</label>
+                          <div className="mt-2 grid gap-1.5 sm:grid-cols-3">
+                            <label className="flex items-center gap-1.5 rounded-lg border bg-white px-2 py-1.5 text-[11px] font-bold"><input type="checkbox" checked={plan.enabled} onChange={e => updateCommercePlanDraft(planId, { enabled: e.target.checked })} className="h-3.5 w-3.5 accent-emerald-600" /> Purchase ON</label>
+                            <label className="flex items-center gap-1.5 rounded-lg border bg-white px-2 py-1.5 text-[11px] font-bold"><input type="checkbox" checked={plan.unlimited} onChange={e => updateCommercePlanDraft(planId, { unlimited: e.target.checked })} className="h-3.5 w-3.5 accent-sky-600" /> Unlimited contacts</label>
+                            <label className="flex items-center gap-1.5 rounded-lg border bg-white px-2 py-1.5 text-[11px] font-bold"><input type="checkbox" checked={plan.popular} onChange={e => updateCommercePlanDraft(planId, { popular: e.target.checked })} className="h-3.5 w-3.5 accent-violet-600" /> Most Popular</label>
                           </div>
-                          <div className="mt-3">
-                            <label className="mb-1 flex items-center justify-between text-xs font-bold text-slate-600"><span>Plan Benefits (one benefit per line)</span><Pencil className="h-3.5 w-3.5 text-sky-500" /></label>
-                            <textarea value={plan.features.join('\n')} onChange={e => updateCommercePlanDraft(planId, { features: e.target.value.split('\n') })} rows={6} className="w-full resize-y rounded-xl border bg-white px-3 py-2.5 text-sm leading-relaxed outline-none focus:border-sky-500" placeholder={'No banner or native ads\nUnmasked phone + email'} />
-                            <p className="mt-1 text-[11px] leading-relaxed text-slate-500">Write one short, clear benefit per line. The contacts/day line is added automatically first. Do not promise a job or interview.</p>
+                          <div className="mt-2">
+                            <label className="mb-0.5 flex items-center justify-between text-[11px] font-bold text-slate-600"><span>Plan Benefits (one benefit per line)</span><Pencil className="h-3.5 w-3.5 text-sky-500" /></label>
+                            <textarea value={plan.features.join('\n')} onChange={e => updateCommercePlanDraft(planId, { features: e.target.value.split('\n') })} rows={3} className="w-full resize-y rounded-lg border bg-white px-2.5 py-1.5 text-xs leading-relaxed outline-none focus:border-sky-500" placeholder={'No banner or native ads\nUnmasked phone + email'} />
+                            <p className="mt-0.5 text-[10px] leading-snug text-slate-500">Write one short, clear benefit per line. The contacts/day line is added automatically first. Do not promise a job or interview.</p>
                           </div>
-                          <div className="mt-3 rounded-2xl bg-slate-900 px-3.5 py-3 text-white"><p className="text-[9px] font-extrabold tracking-[0.13em] text-sky-200">LIVE CARD PREVIEW AFTER SAVE</p><p className="mt-1 text-sm font-extrabold">{plan.name || (planId === 'starter' ? 'Starter' : 'Pro')} — {formatINR(plan.price)} / {plan.validityDays || 0} days</p><p className="mt-0.5 text-[11px] font-semibold text-slate-200">{plan.unlimited ? 'Unlimited' : `${plan.dailyLimit || 0}/day`} direct hiring contacts • {plan.enabled ? 'Purchase ON' : 'Purchase OFF'}{plan.popular ? ' • Most Popular' : ''}</p></div>
+                          <div className="mt-2 rounded-xl bg-slate-900 px-2.5 py-2 text-white"><p className="text-[9px] font-extrabold tracking-[0.13em] text-sky-200">LIVE CARD PREVIEW AFTER SAVE</p><p className="mt-0.5 text-xs font-extrabold">{plan.name || (planId === 'starter' ? 'Starter' : 'Pro')} — {formatINR(plan.price)} / {plan.validityDays || 0} days</p><p className="mt-0.5 text-[10px] font-semibold text-slate-200">{plan.unlimited ? 'Unlimited' : `${plan.dailyLimit || 0}/day`} direct hiring contacts • {plan.enabled ? 'Purchase ON' : 'Purchase OFF'}{plan.popular ? ' • Most Popular' : ''}</p></div>
                         </div>
                       )
                     })}
