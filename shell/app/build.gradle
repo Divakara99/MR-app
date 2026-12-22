@@ -1,0 +1,62 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'in.pharmajobssales.app'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId "in.pharmajobssales.app"
+        minSdk 24
+        targetSdk 36
+        // Play requires monotonically increasing versionCodes on the same
+        // signing key. The cloud workflow seeds this from GITHUB_RUN_NUMBER,
+        // continuing the TWA sequence (same keystore K3, same package).
+        versionCode System.getenv("GITHUB_RUN_NUMBER") != null
+                ? Integer.parseInt(System.getenv("GITHUB_RUN_NUMBER"))
+                : 17
+        versionName "1.1.0"
+        // AdMob App ID: injected by CI via the ADMOB_APP_ID env var, or
+        // replace the format-valid placeholder below with the production
+        // ca-app-pub-XXXXXXXXXXXXXXXX~YYYYYYYYYY before a store release.
+        manifestPlaceholders += [
+                admobAppId: System.getenv("ADMOB_APP_ID")
+                        ?: "ca-app-pub-1111111111111111~2222222222"
+        ]
+    }
+
+    signingConfigs {
+        release {
+            def ksPath = System.getenv("KEYSTORE_PATH")
+            if (ksPath != null && file(ksPath).exists()) {
+                storeFile file(ksPath)
+                storePassword System.getenv("KEYSTORE_PASSWORD") ?: ""
+                keyAlias "android"
+                keyPassword System.getenv("KEYSTORE_PASSWORD") ?: ""
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            def ksPath = System.getenv("KEYSTORE_PATH")
+            if (ksPath != null && file(ksPath).exists()) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    // Google Mobile Ads SDK >= 20.6.0 enables MobileAds.registerWebView so
+    // AdMob banner/interstitial units render inside the app WebView.
+    implementation 'com.google.android.gms:play-services-ads:23.6.0'
+}
