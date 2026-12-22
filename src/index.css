@@ -39,6 +39,31 @@ textarea {
   font-family: inherit;
 }
 
+/*
+ * Pure-Android app feel: no pull-to-refresh white flash, no grey tap
+ * highlight, no long-press web callouts, and no browser-style text
+ * selection on UI chrome (inputs keep normal editing behaviour).
+ */
+html {
+  overscroll-behavior-y: none;
+  background-color: #f0f7ff;
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+input,
+textarea,
+select,
+[contenteditable='true'] {
+  -webkit-touch-callout: default;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
 ::placeholder {
   color: #5d6f86;
   opacity: 1;

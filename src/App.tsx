@@ -1703,6 +1703,17 @@ export default function App() {
     return () => window.removeEventListener('beforeunload', onBeforeUnload)
   }, [])
 
+  // Pure-Android behaviour: long-press on images/icons never opens the web
+  // context menu (native apps don't show one).
+  useEffect(() => {
+    const preventImageMenu = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null
+      if (target && (target.tagName === 'IMG' || target.closest('img'))) event.preventDefault()
+    }
+    document.addEventListener('contextmenu', preventImageMenu)
+    return () => document.removeEventListener('contextmenu', preventImageMenu)
+  }, [])
+
   // Prevent AI auto-scroll from pulling whole page to bottom on refresh
   const prevAiLenRef = useRef(aiMessages.length)
   useEffect(() => {
@@ -2485,15 +2496,24 @@ export default function App() {
       setSeekerProfileForm(account.profile ?? EMPTY_SEEKER_PROFILE)
       setSeekerProfileError('')
       if (!options?.silent) setToast(isNewAccount ? `Account created ✅ Welcome, ${account.name}! Complete your required job profile to apply.` : `Welcome back, ${account.name}! Please complete your required job profile to apply.`)
-      navigate('profile', { resetHistory: true })
+      if (!(options?.silent && page === 'profile')) navigate('profile', { resetHistory: true })
       return
     }
     if (!options?.silent) setToast(isNewAccount ? `Account created ✅ Welcome, ${account.name}!` : `Welcome back, ${account.name}! You will stay logged in until you logout ✅`)
-    // Refresh (silent session restore) goes back to the exact page the user
-    // was on — but never onto the pre-login welcome/auth screens.
+    // Refresh (silent session restore): the boot flow already restored the
+    // last page — stay on it with no navigation jump, unless it is a
+    // pre-login screen or a page this role can no longer view.
     const restoredPage = options?.silent ? readLastPage() : null
-    const silentDestination = restoredPage && restoredPage !== 'welcome' && restoredPage !== 'auth' ? restoredPage : destinationForRole(account.role)
-    navigate(silentDestination, { resetHistory: true })
+    const safeRestored = restoredPage && restoredPage !== 'welcome' && restoredPage !== 'auth' ? restoredPage : null
+    const mustLeaveCurrentPage =
+      page === 'welcome' || page === 'auth' ||
+      (account.role === 'recruiter' && ['home', 'jobs', 'pricing', 'payment', 'saved', 'profile'].includes(page)) ||
+      (account.role === 'seeker' && page === 'candidates')
+    if (options?.silent && !mustLeaveCurrentPage && safeRestored) {
+      // Already showing the restored page — stay put (no jump, no scroll reset).
+    } else {
+      navigate((options?.silent && mustLeaveCurrentPage ? null : safeRestored) ?? destinationForRole(account.role), { resetHistory: true })
+    }
   }
   const fetchOrCreateAuthProfiles = async (user: SupabaseUser, preferredRole?: EntryRole | null): Promise<Account[]> => {
     const profiles = await fetchAuthProfilesForCurrentUser()
@@ -4563,7 +4583,9 @@ export default function App() {
       if (!user) {
         if (event === 'SIGNED_OUT') {
           authSessionSyncKeyRef.current = ''
-          clearLastPage()
+          // Never clear the remembered page here: a session expiry must not
+          // throw the user back to Welcome on the next refresh. Explicit
+          // logout navigates to Welcome and stores it instead.
           setCurrentUser(null)
           setHasAuthenticated(false)
           setIsAdmin(false)
@@ -4614,7 +4636,9 @@ export default function App() {
           confirmPassword: '',
         }))
         setAuthStep('register')
-        navigate('auth', { resetHistory: true })
+        // A refresh must never yank the restored page to the login screen —
+        // only real (non-boot) sign-ins may route through registration.
+        if (event !== 'INITIAL_SESSION') navigate('auth', { resetHistory: true })
         if (event !== 'INITIAL_SESSION') setToast('Supabase Auth login verified ✅ Complete your account profile to continue.')
       } catch (error) {
         if (cancelled) return
@@ -4640,7 +4664,9 @@ export default function App() {
         } else {
           setAuthError(mapped.message)
         }
-        navigate('auth', { resetHistory: true })
+        // Network/profile errors during the boot session check must not jump
+        // the restored page to login — stay where the user was.
+        if (event !== 'INITIAL_SESSION') navigate('auth', { resetHistory: true })
       }
     }
 
@@ -4938,9 +4964,98 @@ export default function App() {
     setRewardProgress(0)
   }
 
+  // Share a vacancy through the Android share sheet (WhatsApp, SMS, and any
+  // other installed app); fall back to WhatsApp direct-share, then clipboard.
+  const shareJob = async (job: Job) => {
+    const companyLabel = isCompanyVisible(job) ? job.company : job.title
+    const text = `${companyLabel} ${job.type} vacancy at ${job.hq} — ${job.ctc}.\nApply on Pharma Jobs Sales: ${window.location.origin}`
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+        await navigator.share({ title: `${companyLabel} — ${job.type}`, text })
+        return
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return
+      // Any other share failure falls through to WhatsApp / copy below.
+    }
+    try {
+      const link = document.createElement('a')
+      link.href = `https://wa.me/?text=${encodeURIComponent(text)}`
+      link.target = '_blank'
+      link.rel = 'noreferrer'
+      link.click()
+      setToast('Opening WhatsApp — choose a chat and send ✅')
+      return
+    } catch { /* fall through to clipboard */ }
+    try {
+      await navigator.clipboard.writeText(text)
+      setToast('Copied! Paste it into WhatsApp or SMS to share.')
+    } catch {
+      setToast('Sharing is not available on this device.')
+    }
+  }
+  // Candidate details the Job Seeker's filled profile contributes to the
+  // application message handed to WhatsApp / Gmail.
+  const buildApplicationMessage = (job: Job): string => {
+    const profile = currentUser?.profile
+    const companyLabel = isCompanyVisible(job) ? job.company : job.title
+    const experienceLine = profile?.experienceType === 'fresher'
+      ? 'Fresher'
+      : [profile?.totalExperience, profile?.currentRole ? `at ${profile.currentRole}` : '', profile?.currentCompany].filter(Boolean).join(' ') || '—'
+    const locationLine = [profile?.city, profile?.state].filter(Boolean).join(', ') || '—'
+    return [
+      `Hi ${job.contactPerson || 'Hiring Team'},`,
+      '',
+      `I would like to apply for the ${job.title} vacancy at ${companyLabel}${job.hq ? ` (${job.hq})` : ''} posted on Pharma Jobs Sales.`,
+      '',
+      'Candidate details:',
+      `• Name: ${currentUser?.name || '—'}`,
+      `• Mobile: ${currentUser?.mobile ? `+91 ${currentUser.mobile}` : '—'}`,
+      `• Email: ${currentUser?.email || '—'}`,
+      `• Applied role: ${getRoleLabel(job.type)}`,
+      `• Qualification: ${profile?.qualification || '—'}`,
+      `• Experience: ${experienceLine}`,
+      profile?.desiredRole ? `• Preferred role: ${profile.desiredRole}` : undefined,
+      `• Expected CTC: ${profile?.expectedPackage || '—'}`,
+      `• Location: ${locationLine}`,
+      '',
+      'Please consider my application. Thank you.',
+      `— ${currentUser?.name || 'Candidate'} (via Pharma Jobs Sales)`,
+    ].filter(line => line !== undefined).join('\n')
+  }
+  // After the sponsored ad, hand the application to WhatsApp (job has a
+  // phone) or Gmail (job has an email) with the candidate details filled in.
+  const openApplicationHandoff = (job: Job) => {
+    const companyLabel = isCompanyVisible(job) ? job.company : job.title
+    if (!currentUser) {
+      setToast(`Applied successfully ✅ ${companyLabel} — recruiter will contact you within 24h.`)
+      return
+    }
+    const message = buildApplicationMessage(job)
+    const digits = job.phone.replace(/\D/g, '')
+    const waDigits = digits.length === 10 ? `91${digits}` : digits
+    try {
+      if (waDigits.length >= 11) {
+        const link = document.createElement('a')
+        link.href = `https://wa.me/${waDigits}?text=${encodeURIComponent(message)}`
+        link.target = '_blank'
+        link.rel = 'noreferrer'
+        link.click()
+        setToast('Opening WhatsApp — your details are filled. Tap Send to apply ✅')
+        return
+      }
+      if (job.email) {
+        const subject = `Application for ${job.title} — ${companyLabel}`
+        window.location.href = `mailto:${job.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(message)}`
+        setToast('Opening Gmail — your application is filled. Tap Send ✅')
+        return
+      }
+    } catch { /* fall through */ }
+    setToast(`Applied successfully ✅ ${companyLabel} — recruiter will contact you within 24h.`)
+  }
   const finishApply = (job: Job) => {
     setApplied(prev => new Set([...prev, job.id]))
-    setToast(`Applied successfully ✅ ${isCompanyVisible(job) ? job.company : `${job.title} • ${job.hq}`} — recruiter will contact you within 24h.`)
+    openApplicationHandoff(job)
   }
 
   useEffect(() => {
@@ -7225,7 +7340,7 @@ export default function App() {
                         <button onClick={() => toggleSave(job.id)} className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border ${saved.has(job.id) ? 'border-sky-200 bg-sky-50 text-sky-600' : 'bg-white text-slate-400 hover:text-slate-600'}`} aria-label={saved.has(job.id) ? 'Remove saved vacancy' : 'Save vacancy'}>
                           {saved.has(job.id) ? <BookmarkCheck className="h-4 w-4" /> : <Bookmark className="h-4 w-4" />}
                         </button>
-                        <button onClick={() => { navigator.clipboard.writeText(`${getDisplayCompany(job)} ${job.type} vacancy at ${job.hq} — ${job.ctc} — Contact via Pharma Jobs Sales`); setToast('Link copied to share on WhatsApp!') }} className="inline-flex h-8 w-8 items-center justify-center rounded-lg border bg-white text-slate-400 hover:text-slate-600" aria-label="Copy vacancy link to share">
+                        <button onClick={() => void shareJob(job)} className="inline-flex h-8 w-8 items-center justify-center rounded-lg border bg-white text-slate-400 hover:text-slate-600" aria-label="Share vacancy on WhatsApp or other apps">
                           <Share2 className="h-4 w-4" />
                         </button>
                         <button onClick={() => setSelected(job)} className="inline-flex items-center gap-1.5 rounded-lg border bg-white px-3 py-2 text-xs font-bold hover:bg-slate-50">
