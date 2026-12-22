@@ -1664,12 +1664,12 @@ export default function App() {
   // Cascading filters: City depends on State, HQ depends on State+City, Role independent but shown after HQ
   const availableCities = (() => {
     if (location === 'All India') return ['All Cities', ...Array.from(new Set(jobs.map(j => j.hq.split(' - ')[0].trim())))]
-    const cities = Array.from(new Set(jobs.filter(j => j.state === location).map(j => j.hq.split(' - ')[0].trim())))
+    const cities = Array.from(new Set(jobs.filter(j => j.state === location || j.state === 'All India').map(j => j.hq.split(' - ')[0].trim())))
     return ['All Cities', ...cities]
   })()
   const availableHQs = (() => {
     let list = jobs
-    if (location !== 'All India') list = list.filter(j => j.state === location)
+    if (location !== 'All India') list = list.filter(j => j.state === location || j.state === 'All India')
     if (city !== 'All Cities') list = list.filter(j => j.hq.split(' - ')[0].trim() === city)
     const hqs = list.map(j => j.hq)
     return ['All HQs', ...Array.from(new Set(hqs))]
@@ -4984,7 +4984,7 @@ export default function App() {
   const filtered = jobs.filter(j => {
     const searchableText = `${isCompanyVisible(j) ? j.company : ''} ${j.title} ${j.hq} ${getSafeJobText(j, j.division)}`.toLowerCase()
     if (search && !searchableText.includes(search.toLowerCase())) return false
-    if (location !== 'All India' && j.state !== location) return false
+    if (location !== 'All India' && j.state !== location && j.state !== 'All India') return false
     const jCity = j.hq.split(' - ')[0].trim()
     if (city !== 'All Cities' && jCity !== city) return false
     if (hq !== 'All HQs' && j.hq !== hq) return false
@@ -5289,7 +5289,7 @@ export default function App() {
   const renderEditableAccountField = (field: 'name' | 'email', label: string, value: string) => {
     const isEditing = accountEditField === field
     return (
-      <div key={field} className={`rounded-2xl border p-3.5 ${isEditing ? 'border-sky-300 bg-sky-50/70 ring-2 ring-sky-100' : 'border-slate-200 bg-white'}`}>
+      <div key={field} className={`rounded-xl border p-3 ${isEditing ? 'border-sky-300 bg-sky-50/70 ring-2 ring-sky-100' : 'border-slate-200 bg-white'}`}>
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
             <p className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-widest text-slate-400">{label}<Pencil className="h-3 w-3 text-sky-500" /></p>
@@ -5320,14 +5320,14 @@ export default function App() {
     )
   }
   const renderLockedAccountField = (label: string, value: string, note: string) => (
-    <div key={label} className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5">
-      <div className="flex items-start gap-3">
+    <div key={label} className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+      <div className="flex items-start gap-2.5">
         <div className="min-w-0 flex-1">
-          <p className="text-[10px] font-extrabold uppercase tracking-widest text-slate-400">{label}</p>
-          <p className="mt-1 break-words text-sm font-extrabold leading-snug text-slate-900">{value || 'Not added'}</p>
-          <p className="mt-1 text-[11px] font-semibold leading-snug text-slate-500">{note}</p>
+          <p className="text-[9px] font-extrabold uppercase tracking-widest text-slate-400">{label}</p>
+          <p className="mt-0.5 break-words text-[13px] font-extrabold leading-snug text-slate-900">{value || 'Not added'}</p>
+          <p className="mt-0.5 text-[10px] font-semibold leading-snug text-slate-500">{note}</p>
         </div>
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-400" title="Locked for account safety"><LockKeyhole className="h-4 w-4" /></span>
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-400" title="Locked for account safety"><LockKeyhole className="h-3.5 w-3.5" /></span>
       </div>
     </div>
   )
@@ -5387,37 +5387,37 @@ export default function App() {
               {!planCard.enabled && planCard.id !== 'free' && <span className="rounded-full bg-slate-900/70 px-2.5 py-1 text-[9px] font-extrabold text-white">PAUSED</span>}
             </div>
           </div>
-          <p className="mt-4 text-[34px] font-extrabold leading-none">{planCard.price}<span className="ml-1 text-sm font-bold text-white/85">{planCard.period}</span></p>
-          <p className="mt-1.5 text-xs font-bold text-white/90">{planCard.paymentText}</p>
+          <p className="mt-3 text-[28px] font-extrabold leading-none">{planCard.price}<span className="ml-1 text-sm font-bold text-white/85">{planCard.period}</span></p>
+          <p className="mt-1 text-xs font-bold text-white/90">{planCard.paymentText}</p>
         </div>
 
-        <div className="flex flex-1 flex-col p-5">
-          <div className="rounded-2xl bg-sky-50 px-3.5 py-3">
+        <div className="flex flex-1 flex-col p-4">
+          <div className="rounded-xl bg-sky-50 px-3 py-2.5">
             <p className="text-[10px] font-extrabold tracking-[0.12em] text-sky-700">BEST FOR</p>
-            <p className="mt-1 text-sm font-bold leading-relaxed text-slate-900">{planCard.bestFor}</p>
+            <p className="mt-0.5 text-[13px] font-bold leading-snug text-slate-900">{planCard.bestFor}</p>
           </div>
-          <p className="mt-3 text-sm leading-relaxed text-slate-700">{planCard.simpleMeaning}</p>
+          <p className="mt-2.5 text-[13px] leading-relaxed text-slate-700">{planCard.simpleMeaning}</p>
 
-          <div className="mt-4 grid grid-cols-2 gap-2">
+          <div className="mt-3 grid grid-cols-2 gap-2">
             {factItems.map(item => (
-              <div key={item.label} className="rounded-2xl bg-slate-50 px-3 py-2.5">
+              <div key={item.label} className="rounded-xl bg-slate-50 px-2.5 py-2">
                 <p className="text-[9px] font-extrabold uppercase tracking-[0.11em] text-slate-500">{item.label}</p>
-                <p className="mt-1 text-[11px] font-extrabold leading-snug text-slate-900">{item.value}</p>
+                <p className="mt-0.5 text-[11px] font-extrabold leading-snug text-slate-900">{item.value}</p>
               </div>
             ))}
           </div>
 
-          <p className="mt-5 text-[11px] font-extrabold uppercase tracking-[0.12em] text-slate-500">You get</p>
-          <ul className="mt-2.5 space-y-2">
+          <p className="mt-4 text-[11px] font-extrabold uppercase tracking-[0.12em] text-slate-500">You get</p>
+          <ul className="mt-2 space-y-1.5">
             {planCard.features.map((feature, featureIndex) => (
-              <li key={`${feature}-${featureIndex}`} className="flex gap-2 text-[13px] leading-snug text-slate-700">
-                <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+              <li key={`${feature}-${featureIndex}`} className="flex gap-2 text-[12px] leading-snug text-slate-700">
+                <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
                 <span>{feature}</span>
               </li>
             ))}
           </ul>
 
-          <div className={`mb-5 mt-4 rounded-2xl px-3.5 py-3 text-xs leading-relaxed ${planCard.id === 'free' ? 'bg-amber-50 text-amber-950' : 'bg-emerald-50 text-emerald-950'}`}>
+          <div className={`mb-4 mt-3.5 rounded-xl px-3 py-2.5 text-[11px] leading-relaxed ${planCard.id === 'free' ? 'bg-amber-50 text-amber-950' : 'bg-emerald-50 text-emerald-950'}`}>
             <b>{planCard.id === 'free' ? 'Daily reset:' : 'After payment:'}</b>{' '}
             {planCard.id === 'free'
               ? 'Free access resets on the next day. Apply Now also shows one sponsored ad.'
@@ -5560,18 +5560,18 @@ export default function App() {
   const renderCurrentPlanStatusCard = () => {
     if (isAdmin && !currentUser) {
       return (
-        <div className="rounded-[26px] border border-sky-200 bg-white p-5 shadow-sm">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-slate-900 text-white"><Settings className="h-6 w-6" /></span>
+        <div className="rounded-[22px] border border-sky-200 bg-white p-4 shadow-sm">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-white"><Settings className="h-5 w-5" /></span>
             <div className="min-w-0 flex-1">
               <p className="text-[10px] font-extrabold tracking-[0.13em] text-sky-700">ADMIN PREVIEW</p>
-              <h3 className="mt-1 text-lg font-extrabold">Manage plans and payment separately</h3>
-              <p className="mt-1 text-sm leading-relaxed text-slate-600">Plan Settings controls price, validity and benefits. Payment Settings controls the UPI/QR, payment link and bank receiver shown to Job Seekers.</p>
+              <h3 className="mt-0.5 text-base font-extrabold">Manage plans and payment separately</h3>
+              <p className="mt-0.5 text-[13px] leading-relaxed text-slate-600">Plan Settings controls price, validity and benefits. Payment Settings controls the UPI/QR, payment link and bank receiver shown to Job Seekers.</p>
             </div>
           </div>
-          <div className="mt-4 flex flex-wrap gap-2">
-            <button type="button" onClick={() => openAdmin('plan-settings')} className="rounded-full bg-sky-700 px-4 py-2.5 text-xs font-extrabold text-white">Open Plan Settings</button>
-            <button type="button" onClick={() => openAdmin('payment-settings')} className="rounded-full bg-emerald-600 px-4 py-2.5 text-xs font-extrabold text-white">Open Payment Settings</button>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button type="button" onClick={() => openAdmin('plan-settings')} className="rounded-full bg-sky-700 px-4 py-2 text-xs font-extrabold text-white">Open Plan Settings</button>
+            <button type="button" onClick={() => openAdmin('payment-settings')} className="rounded-full bg-emerald-600 px-4 py-2 text-xs font-extrabold text-white">Open Payment Settings</button>
           </div>
         </div>
       )
@@ -5978,9 +5978,9 @@ export default function App() {
                     <button
                       key={item.label}
                       onClick={() => item.page === 'admin' ? openAdmin() : navigate(item.page)}
-                      className="flex w-full items-center gap-3 rounded-2xl border bg-white px-3 py-3 text-left hover:bg-slate-50 active:scale-[0.98] transition"
+                      className="flex w-full items-center gap-2.5 rounded-xl border bg-white px-3 py-2.5 text-left hover:bg-slate-50 active:scale-[0.98] transition"
                     >
-                      <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-50 text-sky-600"><item.icon className="h-5 w-5" /></div>
+                      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-50 text-sky-600"><item.icon className="h-4 w-4" /></div>
                       <div className="flex-1">
                         <p className="text-sm font-bold leading-none">{item.label}</p>
                         <p className="text-xs text-slate-500">{item.sub}</p>
@@ -5992,10 +5992,10 @@ export default function App() {
 
                 {currentUser && hasAuthenticated && (
                   <>
-                    <p className="mb-2 mt-5 text-[11px] font-bold tracking-widest text-slate-400">MY ACCOUNT</p>
-                    <div className="grid gap-2">
-                      <button type="button" onClick={openMyAccount} className="flex w-full items-center gap-3 rounded-2xl border border-sky-200 bg-sky-50 px-3 py-3 text-left transition hover:bg-sky-100/70 active:scale-[0.98]">
-                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-sky-700 shadow-sm"><Pencil className="h-5 w-5" /></span>
+                    <p className="mb-1.5 mt-4 text-[11px] font-bold tracking-widest text-slate-400">MY ACCOUNT</p>
+                    <div className="grid gap-1.5">
+                      <button type="button" onClick={openMyAccount} className="flex w-full items-center gap-2.5 rounded-xl border border-sky-200 bg-sky-50 px-3 py-2.5 text-left transition hover:bg-sky-100/70 active:scale-[0.98]">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-sky-700 shadow-sm"><Pencil className="h-4 w-4" /></span>
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm font-bold leading-tight text-sky-900">My Account</span>
                           <span className="block text-xs text-sky-700">Edit name, email{currentUser.role === 'seeker' ? ' and job profile' : ''}</span>
@@ -6012,8 +6012,8 @@ export default function App() {
                           <ChevronRight className="h-4 w-4 shrink-0 text-amber-500" />
                         </button>
                       ) : (
-                        <button type="button" onClick={() => { setShowMobileMenu(false); setShowDeleteAccountConfirm(true) }} className="flex w-full items-center gap-3 rounded-2xl border border-red-200 bg-red-50 px-3 py-3 text-left transition hover:bg-red-100/70 active:scale-[0.98]">
-                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-red-600 shadow-sm"><Trash2 className="h-5 w-5" /></span>
+                        <button type="button" onClick={() => { setShowMobileMenu(false); setShowDeleteAccountConfirm(true) }} className="flex w-full items-center gap-2.5 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-left transition hover:bg-red-100/70 active:scale-[0.98]">
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-red-600 shadow-sm"><Trash2 className="h-4 w-4" /></span>
                           <span className="min-w-0 flex-1">
                             <span className="block truncate text-sm font-bold leading-tight text-red-700">Delete Recruiter Account</span>
                             <span className="block text-xs text-red-500">Permanently delete this account</span>
@@ -6021,8 +6021,8 @@ export default function App() {
                           <ChevronRight className="h-4 w-4 shrink-0 text-red-400" />
                         </button>
                       )}
-                      <button type="button" onClick={requestUserLogout} className="flex w-full items-center gap-3 rounded-2xl border bg-white px-3 py-3 text-left transition hover:bg-red-50 active:scale-[0.98]">
-                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-600"><LogOut className="h-5 w-5" /></span>
+                      <button type="button" onClick={requestUserLogout} className="flex w-full items-center gap-2.5 rounded-xl border bg-white px-3 py-2.5 text-left transition hover:bg-red-50 active:scale-[0.98]">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-red-50 text-red-600"><LogOut className="h-4 w-4" /></span>
                         <span className="min-w-0 flex-1">
                           <span className="block text-sm font-bold leading-tight text-slate-700">Logout</span>
                           <span className="block text-xs text-slate-500">Sign out from this account</span>
@@ -6035,12 +6035,12 @@ export default function App() {
 
                 {shouldHideJobSeekerExperience ? (
                   <>
-                    <div className="mt-5 rounded-2xl border border-sky-100 bg-gradient-to-br from-sky-50 to-indigo-50 p-4">
-                      <p className="flex items-center gap-2 text-sm font-extrabold"><Building2 className="h-4 w-4 text-sky-600" /> Recruiter Access</p>
-                      <p className="mt-1 text-xs leading-relaxed text-slate-600">No subscription plan is needed for Recruiters. Post vacancies free for Admin approval and shortlist candidates from the Candidates List.</p>
+                    <div className="mt-4 rounded-xl border border-sky-100 bg-gradient-to-br from-sky-50 to-indigo-50 p-3">
+                      <p className="flex items-center gap-2 text-[13px] font-extrabold"><Building2 className="h-4 w-4 text-sky-600" /> Recruiter Access</p>
+                      <p className="mt-0.5 text-[11px] leading-relaxed text-slate-600">No subscription plan is needed for Recruiters. Post vacancies free for Admin approval and shortlist candidates from the Candidates List.</p>
                     </div>
-                    <div className="mt-4 grid gap-2">
-                      <button onClick={() => navigate('postjob')} className="flex items-center justify-center gap-2 rounded-xl bg-sky-600 px-4 py-3 text-sm font-extrabold text-white shadow hover:bg-sky-700">
+                    <div className="mt-3 grid gap-1.5">
+                      <button onClick={() => navigate('postjob')} className="flex items-center justify-center gap-2 rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-extrabold text-white shadow hover:bg-sky-700">
                         <Plus className="h-4 w-4" /> Post a Vacancy
                       </button>
                     </div>
@@ -6498,29 +6498,29 @@ export default function App() {
             )
           ) : (
             <>
-              <div className="rounded-3xl bg-gradient-to-r from-sky-600 to-indigo-600 p-6 text-white shadow-lg">
-                <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-                  <AccountAvatar name={currentUser.name} photo={currentUser.role === 'seeker' ? currentUser.profile?.profilePhoto : undefined} imgClassName="h-16 w-16 border-2 border-white shadow" fallbackClassName="flex h-16 w-16 bg-white text-xl text-sky-700 shadow" />
+              <div className="rounded-[22px] bg-gradient-to-r from-sky-600 to-indigo-600 p-4 text-white shadow-lg">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                  <AccountAvatar name={currentUser.name} photo={currentUser.role === 'seeker' ? currentUser.profile?.profilePhoto : undefined} imgClassName="h-12 w-12 border-2 border-white shadow" fallbackClassName="flex h-12 w-12 bg-white text-lg text-sky-700 shadow" />
                   <div className="min-w-0 flex-1">
                     <p className="text-[10px] font-extrabold tracking-widest text-sky-100">MY ACCOUNT</p>
-                    <h2 className="mt-1 truncate text-[26px] font-extrabold leading-tight">{currentUser.name}</h2>
-                    <p className="mt-1 text-sm font-semibold text-sky-50">{currentUser.role === 'recruiter' ? 'Recruiter Account' : 'Job Seeker Account'} • +91 {currentUser.mobile}</p>
+                    <h2 className="truncate text-xl font-extrabold leading-tight">{currentUser.name}</h2>
+                    <p className="text-[13px] font-semibold text-sky-50">{currentUser.role === 'recruiter' ? 'Recruiter Account' : 'Job Seeker Account'} • +91 {currentUser.mobile}</p>
                     <p className="truncate text-xs text-sky-100">{currentUser.email}</p>
                   </div>
                   <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-[11px] font-extrabold text-sky-700 shadow"><Pencil className="h-3.5 w-3.5" /> Tap pencil to edit</span>
                 </div>
               </div>
 
-              <div className="mt-5 grid gap-5 lg:grid-cols-[1.2fr_0.8fr]">
-                <div className="rounded-3xl border bg-white p-5 shadow-sm sm:p-6">
+              <div className="mt-4 grid gap-4 lg:grid-cols-[1.2fr_0.8fr]">
+                <div className="rounded-[22px] border bg-white p-4 shadow-sm">
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <h3 className="flex items-center gap-2 text-base font-extrabold"><User className="h-5 w-5 text-sky-600" /> Account Details</h3>
-                      <p className="mt-1 text-xs leading-relaxed text-slate-500">Use the pencil icon beside a column to edit that detail. Mobile number and account type stay locked for login safety.</p>
+                      <h3 className="flex items-center gap-2 text-sm font-extrabold"><User className="h-4 w-4 text-sky-600" /> Account Details</h3>
+                      <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">Use the pencil icon beside a column to edit that detail. Mobile number and account type stay locked for login safety.</p>
                     </div>
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-sky-50 text-sky-600"><Pencil className="h-5 w-5" /></span>
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-600"><Pencil className="h-4 w-4" /></span>
                   </div>
-                  <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  <div className="mt-3 grid gap-2 sm:grid-cols-2">
                     {renderEditableAccountField('name', 'Full Name', currentUser.name)}
                     {renderLockedAccountField('Mobile Number', `+91 ${currentUser.mobile}`, 'This is your login ID. Contact Admin/Support if your mobile number must change.')}
                     {renderEditableAccountField('email', 'Email ID', currentUser.email)}
@@ -6530,25 +6530,25 @@ export default function App() {
                   </div>
                 </div>
 
-                <div className="rounded-3xl border bg-white p-5 shadow-sm sm:p-6">
-                  <h3 className="flex items-center gap-2 text-base font-extrabold"><Settings className="h-5 w-5 text-sky-600" /> Account Actions</h3>
-                  <div className="mt-4 grid gap-2">
+                <div className="rounded-[22px] border bg-white p-4 shadow-sm">
+                  <h3 className="flex items-center gap-2 text-sm font-extrabold"><Settings className="h-4 w-4 text-sky-600" /> Account Actions</h3>
+                  <div className="mt-3 grid gap-1.5">
                     {currentUser.role === 'seeker' ? (
                       <>
-                        <button type="button" onClick={openSeekerProfile} className="flex w-full items-center gap-2.5 rounded-2xl bg-sky-600 px-4 py-3 text-left text-sm font-extrabold text-white shadow transition hover:bg-sky-700"><Pencil className="h-4 w-4" /><span className="flex-1">Edit Job Profile</span><span className="rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-extrabold">{seekerProfileProgress(currentUser.profile)}%</span></button>
-                        <button type="button" onClick={() => navigate('saved')} className="flex w-full items-center gap-2.5 rounded-2xl border px-4 py-3 text-left text-sm font-bold transition hover:bg-sky-50"><Bookmark className="h-4 w-4 text-sky-600" /><span className="flex-1">Saved Vacancies</span>{saved.size > 0 && <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-extrabold text-sky-700">{saved.size}</span>}</button>
-                        <button type="button" onClick={() => navigate('postjob')} className="flex w-full items-center gap-2.5 rounded-2xl border px-4 py-3 text-left text-sm font-bold transition hover:bg-sky-50"><Plus className="h-4 w-4 text-sky-600" /><span className="flex-1">Post a Vacancy</span><span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-extrabold text-sky-700">Admin approval</span></button>
-                        <button type="button" onClick={openDeletionRequest} className="flex w-full items-center gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-left text-sm font-bold text-amber-800 transition hover:bg-amber-100/70"><FileText className="h-4 w-4" /><span className="flex-1">{myDeletionRequest?.status === 'pending' ? 'Deletion Request Pending' : 'Request Account Deletion'}</span></button>
+                        <button type="button" onClick={openSeekerProfile} className="flex w-full items-center gap-2.5 rounded-xl bg-sky-600 px-3.5 py-2.5 text-left text-sm font-extrabold text-white shadow transition hover:bg-sky-700"><Pencil className="h-4 w-4" /><span className="flex-1">Edit Job Profile</span><span className="rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-extrabold">{seekerProfileProgress(currentUser.profile)}%</span></button>
+                        <button type="button" onClick={() => navigate('saved')} className="flex w-full items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-left text-sm font-bold transition hover:bg-sky-50"><Bookmark className="h-4 w-4 text-sky-600" /><span className="flex-1">Saved Vacancies</span>{saved.size > 0 && <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-extrabold text-sky-700">{saved.size}</span>}</button>
+                        <button type="button" onClick={() => navigate('postjob')} className="flex w-full items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-left text-sm font-bold transition hover:bg-sky-50"><Plus className="h-4 w-4 text-sky-600" /><span className="flex-1">Post a Vacancy</span><span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-extrabold text-sky-700">Admin approval</span></button>
+                        <button type="button" onClick={openDeletionRequest} className="flex w-full items-center gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-left text-sm font-bold text-amber-800 transition hover:bg-amber-100/70"><FileText className="h-4 w-4" /><span className="flex-1">{myDeletionRequest?.status === 'pending' ? 'Deletion Request Pending' : 'Request Account Deletion'}</span></button>
                       </>
                     ) : (
                       <>
-                        <button type="button" onClick={openCandidateProfiles} className="flex w-full items-center gap-2.5 rounded-2xl bg-sky-600 px-4 py-3 text-left text-sm font-extrabold text-white shadow transition hover:bg-sky-700"><Users className="h-4 w-4" /><span className="flex-1">Candidates List</span></button>
-                        <button type="button" onClick={() => navigate('postjob')} className="flex w-full items-center gap-2.5 rounded-2xl border px-4 py-3 text-left text-sm font-bold transition hover:bg-sky-50"><Plus className="h-4 w-4 text-sky-600" /><span className="flex-1">Post Vacancy</span><span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-extrabold text-sky-700">Admin approval</span></button>
-                        <button type="button" onClick={() => setShowDeleteAccountConfirm(true)} className="flex w-full items-center gap-2.5 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-left text-sm font-bold text-red-700 transition hover:bg-red-100/70"><Trash2 className="h-4 w-4" /><span className="flex-1">Delete Recruiter Account</span></button>
+                        <button type="button" onClick={openCandidateProfiles} className="flex w-full items-center gap-2.5 rounded-xl bg-sky-600 px-3.5 py-2.5 text-left text-sm font-extrabold text-white shadow transition hover:bg-sky-700"><Users className="h-4 w-4" /><span className="flex-1">Candidates List</span></button>
+                        <button type="button" onClick={() => navigate('postjob')} className="flex w-full items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-left text-sm font-bold transition hover:bg-sky-50"><Plus className="h-4 w-4 text-sky-600" /><span className="flex-1">Post Vacancy</span><span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-extrabold text-sky-700">Admin approval</span></button>
+                        <button type="button" onClick={() => setShowDeleteAccountConfirm(true)} className="flex w-full items-center gap-2.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-left text-sm font-bold text-red-700 transition hover:bg-red-100/70"><Trash2 className="h-4 w-4" /><span className="flex-1">Delete Recruiter Account</span></button>
                       </>
                     )}
-                    <button type="button" onClick={() => navigate('ai')} className="flex w-full items-center gap-2.5 rounded-2xl border px-4 py-3 text-left text-sm font-bold transition hover:bg-violet-50"><MessageCircle className="h-4 w-4 text-violet-600" /><span className="flex-1">AI Chat &amp; Support Tickets</span></button>
-                    <button type="button" onClick={requestUserLogout} className="flex w-full items-center gap-2.5 rounded-2xl border bg-slate-50 px-4 py-3 text-left text-sm font-bold text-slate-700 transition hover:bg-red-50 hover:text-red-700"><LogOut className="h-4 w-4" /><span className="flex-1">Logout</span></button>
+                    <button type="button" onClick={() => navigate('ai')} className="flex w-full items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-left text-sm font-bold transition hover:bg-violet-50"><MessageCircle className="h-4 w-4 text-violet-600" /><span className="flex-1">AI Chat &amp; Support Tickets</span></button>
+                    <button type="button" onClick={requestUserLogout} className="flex w-full items-center gap-2.5 rounded-xl border bg-slate-50 px-3.5 py-2.5 text-left text-sm font-bold text-slate-700 transition hover:bg-red-50 hover:text-red-700"><LogOut className="h-4 w-4" /><span className="flex-1">Logout</span></button>
                   </div>
                 </div>
               </div>
@@ -6877,10 +6877,10 @@ export default function App() {
               <span>493 vacancies verified this week • Managed by <b>M Divakar Reddy</b></span>
               <BadgeCheck className="h-4 w-4 text-emerald-600" />
             </div>
-            <h1 className="mt-4 text-[32px] font-extrabold leading-[0.95] tracking-tight sm:text-[44px]">
+            <h1 className="mt-3 text-[25px] font-extrabold leading-[1.02] tracking-tight sm:text-[40px]">
               India’s most <span className="bg-gradient-to-r from-sky-600 to-indigo-600 bg-clip-text text-transparent">trusted jobs network</span> for pharma vacancies from MR to NSM
             </h1>
-            <p className="mt-3 max-w-[640px] text-[15px] leading-relaxed text-slate-600">Verified vacancies for Trainee MR, Field MR, Senior MR, ASM, RSM, ZSM and NSM roles, with masked contact protection & subscription unlocks. Trusted by <b>50,000+ pharma professionals</b> across 700+ HQs and territories. Daily updates from Sun, Cipla, Mankind, Zydus, Alkem & more.</p>
+            <p className="mt-2 max-w-[640px] text-[13px] leading-relaxed text-slate-600">Verified vacancies for Trainee MR to NSM roles, with masked contact protection & subscription unlocks. Trusted by <b>50,000+ pharma professionals</b> across 700+ HQs. Daily updates from Sun, Cipla, Mankind, Zydus, Alkem & more.</p>
 
             {/* hero search */}
             <div className="mt-5 rounded-2xl border bg-white p-3 shadow-sm">
@@ -6934,26 +6934,26 @@ export default function App() {
             </div>
 
             {/* stats */}
-            <div className="mt-5 grid grid-cols-3 gap-3">
+            <div className="mt-4 grid grid-cols-3 gap-2">
               {[
-                { k: '50K+', v: 'Pharma professionals', icon: Users },
-                { k: '2,400+ Jobs', v: 'Verified & active', icon: BadgeCheck },
-                { k: '18K+ Placements', v: 'MR career support', icon: Star },
+                { k: '50K+', v: 'Pharma pros', icon: Users },
+                { k: '2,400+ Jobs', v: 'Verified', icon: BadgeCheck },
+                { k: '18K+', v: 'Placements', icon: Star },
               ].map(s => (
-                <div key={s.k} className="rounded-2xl border bg-white p-4">
-                  <s.icon className="h-5 w-5 text-sky-600" />
-                  <p className="mt-2 text-sm font-extrabold">{s.k}</p>
-                  <p className="text-xs text-slate-500">{s.v}</p>
+                <div key={s.k} className="rounded-xl border bg-white p-2.5">
+                  <s.icon className="h-4 w-4 text-sky-600" />
+                  <p className="mt-1.5 text-[13px] font-extrabold leading-tight">{s.k}</p>
+                  <p className="text-[9px] leading-tight text-slate-500">{s.v}</p>
                 </div>
               ))}
             </div>
 
             {/* trust logos */}
-            <div className="mt-5 flex flex-wrap items-center gap-2 rounded-2xl border bg-white px-4 py-3">
-              <span className="text-xs font-bold text-slate-500">Trusted by pharma professionals at:</span>
-              <div className="flex flex-wrap gap-1.5">
+            <div className="mt-3 flex flex-wrap items-center gap-1.5 rounded-xl border bg-white px-3 py-2.5">
+              <span className="text-[11px] font-bold text-slate-500">Trusted by pharma professionals at:</span>
+              <div className="flex flex-wrap gap-1">
                 {['Sun', 'Cipla', 'Mankind', 'Zydus', 'Torrent', 'Alkem', 'Lupin', 'Abbott'].map(c => (
-                  <span key={c} className="rounded-full border bg-slate-50 px-3 py-1 text-xs font-bold">{c}</span>
+                  <span key={c} className="rounded-full border bg-slate-50 px-2 py-0.5 text-[11px] font-bold">{c}</span>
                 ))}
               </div>
             </div>
@@ -7274,22 +7274,22 @@ export default function App() {
       {page === 'pricing' && !shouldHideJobSeekerExperience && (
       <section id="pricing" className="bg-[#f0f7ff]">
         <div className="mx-auto max-w-[1280px] px-4 py-8 sm:py-10">
-          <div className="overflow-hidden rounded-[30px] bg-gradient-to-br from-sky-800 via-sky-700 to-indigo-800 text-white shadow-xl">
-            <div className="p-6 sm:p-8">
+          <div className="overflow-hidden rounded-[24px] bg-gradient-to-br from-sky-800 via-sky-700 to-indigo-800 text-white shadow-xl">
+            <div className="p-4 sm:p-5">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="rounded-full bg-white px-3 py-1 text-[10px] font-extrabold tracking-[0.13em] text-sky-800">PLANS & BENEFITS</span>
                 <span className="rounded-full bg-white/20 px-3 py-1 text-[10px] font-extrabold tracking-[0.13em]">JOB SEEKERS ONLY</span>
-                <button type="button" onClick={() => navigate('payment')} className="ml-auto flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-extrabold text-sky-800 shadow transition hover:bg-sky-50"><CreditCard className="h-4 w-4" /> Payment &amp; My Plan</button>
+                <button type="button" onClick={() => navigate('payment')} className="ml-auto flex items-center gap-2 rounded-full bg-white px-3.5 py-1.5 text-xs font-extrabold text-sky-800 shadow transition hover:bg-sky-50"><CreditCard className="h-4 w-4" /> Payment &amp; My Plan</button>
               </div>
-              <div className="mt-5 grid gap-6 lg:grid-cols-[1.25fr_0.75fr] lg:items-end">
+              <div className="mt-3 grid gap-4 lg:grid-cols-[1.25fr_0.75fr] lg:items-end">
                 <div>
-                  <h2 className="text-[30px] font-extrabold leading-[1.08] sm:text-[38px]">Choose how fast you want to contact hiring managers.</h2>
-                  <p className="mt-3 max-w-2xl text-sm leading-relaxed text-sky-50">A plan controls <b>how many hiring contacts open daily</b> and whether you watch ads to reveal them. Free is enough to start. Paid plans save time with direct contact access during the full validity.</p>
+                  <h2 className="text-[21px] font-extrabold leading-[1.1] sm:text-[30px]">Choose how fast you want to contact hiring managers.</h2>
+                  <p className="mt-2 max-w-2xl text-[13px] leading-relaxed text-sky-50">A plan controls <b>how many hiring contacts open daily</b> and whether you watch ads to reveal them. Free is enough to start. Paid plans save time with direct contact access during the full validity.</p>
                 </div>
                 <div className="grid grid-cols-3 gap-2 text-center">
-                  <div className="rounded-2xl bg-white/15 px-2 py-3 backdrop-blur"><p className="text-[10px] font-extrabold tracking-widest text-sky-100">FREE</p><p className="mt-1 text-sm font-extrabold">3 + 7/day</p></div>
-                  <div className="rounded-2xl bg-white px-2 py-3 text-sky-900 shadow"><p className="truncate text-[10px] font-extrabold tracking-widest text-sky-700">{commerceSettings.plans.starter.name.toUpperCase()}</p><p className="mt-1 text-sm font-extrabold">{commerceSettings.plans.starter.unlimited ? 'Unlimited' : `${getPaidPlanLimit(commerceSettings.plans.starter)}/day`}</p></div>
-                  <div className="rounded-2xl bg-violet-500/35 px-2 py-3 backdrop-blur"><p className="truncate text-[10px] font-extrabold tracking-widest text-violet-100">{commerceSettings.plans.pro.name.toUpperCase()}</p><p className="mt-1 text-sm font-extrabold">{commerceSettings.plans.pro.unlimited ? 'Unlimited' : `${getPaidPlanLimit(commerceSettings.plans.pro)}/day`}</p></div>
+                  <div className="rounded-xl bg-white/15 px-2 py-2.5 backdrop-blur"><p className="text-[10px] font-extrabold tracking-widest text-sky-100">FREE</p><p className="mt-0.5 text-[13px] font-extrabold">3 + 7/day</p></div>
+                  <div className="rounded-xl bg-white px-2 py-2.5 text-sky-900 shadow"><p className="truncate text-[10px] font-extrabold tracking-widest text-sky-700">{commerceSettings.plans.starter.name.toUpperCase()}</p><p className="mt-0.5 text-[13px] font-extrabold">{commerceSettings.plans.starter.unlimited ? 'Unlimited' : `${getPaidPlanLimit(commerceSettings.plans.starter)}/day`}</p></div>
+                  <div className="rounded-xl bg-violet-500/35 px-2 py-2.5 backdrop-blur"><p className="truncate text-[10px] font-extrabold tracking-widest text-violet-100">{commerceSettings.plans.pro.name.toUpperCase()}</p><p className="mt-0.5 text-[13px] font-extrabold">{commerceSettings.plans.pro.unlimited ? 'Unlimited' : `${getPaidPlanLimit(commerceSettings.plans.pro)}/day`}</p></div>
                 </div>
               </div>
             </div>
@@ -7380,22 +7380,22 @@ export default function App() {
       {page === 'payment' && !shouldHideJobSeekerExperience && (
       <section id="payment" className="bg-[#f0f7ff]">
         <div className="mx-auto max-w-[1280px] px-4 py-8 sm:py-10">
-          <div className="overflow-hidden rounded-[30px] bg-gradient-to-br from-emerald-700 via-teal-700 to-sky-800 text-white shadow-xl">
-            <div className="p-6 sm:p-8">
+          <div className="overflow-hidden rounded-[24px] bg-gradient-to-br from-emerald-700 via-teal-700 to-sky-800 text-white shadow-xl">
+            <div className="p-4 sm:p-5">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="rounded-full bg-white px-3 py-1 text-[10px] font-extrabold tracking-[0.13em] text-emerald-800">PAYMENT &amp; MY PLAN</span>
                 <span className="rounded-full bg-white/20 px-3 py-1 text-[10px] font-extrabold tracking-[0.13em]">SEPARATE PAYMENT PAGE</span>
-                <button type="button" onClick={() => navigate('pricing')} className="ml-auto flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-extrabold text-emerald-800 shadow transition hover:bg-emerald-50"><Crown className="h-4 w-4" /> Plans &amp; Benefits</button>
+                <button type="button" onClick={() => navigate('pricing')} className="ml-auto flex items-center gap-2 rounded-full bg-white px-3.5 py-1.5 text-xs font-extrabold text-emerald-800 shadow transition hover:bg-emerald-50"><Crown className="h-4 w-4" /> Plans &amp; Benefits</button>
               </div>
-              <div className="mt-5 grid gap-6 lg:grid-cols-[1.2fr_0.8fr] lg:items-end">
+              <div className="mt-3 grid gap-4 lg:grid-cols-[1.2fr_0.8fr] lg:items-end">
                 <div>
-                  <h2 className="text-[30px] font-extrabold leading-[1.08] sm:text-[38px]">Payment steps, plan status and history — all in one place.</h2>
-                  <p className="mt-3 max-w-2xl text-sm leading-relaxed text-emerald-50">First choose a plan. For UPI/bank, check the <b>receiver name</b>, <b>exact amount</b> and <b>new expiry</b>, then enter the new UTR. For Google Play inside the Android app, activation happens after server verification — no UTR entry.</p>
+                  <h2 className="text-[21px] font-extrabold leading-[1.1] sm:text-[30px]">Payment steps, plan status and history — all in one place.</h2>
+                  <p className="mt-2 max-w-2xl text-[13px] leading-relaxed text-emerald-50">First choose a plan. For UPI/bank, check the <b>receiver name</b>, <b>exact amount</b> and <b>new expiry</b>, then enter the new UTR. For Google Play inside the Android app, activation happens after server verification — no UTR entry.</p>
                 </div>
                 <div className="grid grid-cols-3 gap-2 text-center">
-                  <div className="rounded-2xl bg-white px-2 py-3 text-emerald-900 shadow"><p className="text-[10px] font-extrabold tracking-widest text-emerald-700">RECEIVER</p><p className="mt-1 truncate text-xs font-extrabold">{commerceSettings.payment.receiverName}</p></div>
-                  <div className="rounded-2xl bg-white/15 px-2 py-3 backdrop-blur"><p className="text-[10px] font-extrabold tracking-widest text-emerald-100">METHODS READY</p><p className="mt-1 text-sm font-extrabold">{getAvailableCheckoutMethods(commerceSettings).length}</p></div>
-                  <div className="rounded-2xl bg-white/15 px-2 py-3 backdrop-blur"><p className="text-[10px] font-extrabold tracking-widest text-emerald-100">ACTIVATION</p><p className="mt-1 text-xs font-extrabold">Automatic</p></div>
+                  <div className="rounded-xl bg-white px-2 py-2.5 text-emerald-900 shadow"><p className="text-[10px] font-extrabold tracking-widest text-emerald-700">RECEIVER</p><p className="mt-0.5 truncate text-xs font-extrabold">{commerceSettings.payment.receiverName}</p></div>
+                  <div className="rounded-xl bg-white/15 px-2 py-2.5 backdrop-blur"><p className="text-[10px] font-extrabold tracking-widest text-emerald-100">METHODS READY</p><p className="mt-0.5 text-[13px] font-extrabold">{getAvailableCheckoutMethods(commerceSettings).length}</p></div>
+                  <div className="rounded-xl bg-white/15 px-2 py-2.5 backdrop-blur"><p className="text-[10px] font-extrabold tracking-widest text-emerald-100">ACTIVATION</p><p className="mt-0.5 text-xs font-extrabold">Automatic</p></div>
                 </div>
               </div>
             </div>
@@ -7637,8 +7637,8 @@ export default function App() {
                   <span className="rounded-full bg-sky-100 px-3 py-1 text-[10px] font-extrabold tracking-widest text-sky-700">SINCE 2026</span>
                   <span className="rounded-full bg-emerald-100 px-3 py-1 text-[10px] font-extrabold tracking-widest text-emerald-700">NO RECRUITER PLAN NEEDED</span>
                 </div>
-                <h3 className="mt-3 text-[24px] font-extrabold leading-tight">Candidates List</h3>
-                <p className="mt-1 text-sm leading-relaxed text-slate-600">This list shows only basic shortlist details. Tap any candidate row to slide open the full anonymous profile with experience, company, package, HQ and skills.</p>
+                <h3 className="mt-2 text-xl font-extrabold leading-tight">Candidates List</h3>
+                <p className="mt-1 text-[13px] leading-relaxed text-slate-600">This list shows only basic shortlist details. Tap any candidate row to slide open the full anonymous profile with experience, company, package, HQ and skills.</p>
               </div>
               <div className="flex shrink-0 items-start gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-800">
                 <EyeOff className="mt-0.5 h-5 w-5 shrink-0" />
@@ -7655,24 +7655,24 @@ export default function App() {
               </div>
             ) : (
               <>
-                <div className="mt-5 grid gap-3 sm:grid-cols-3">
-                  <div className="rounded-2xl border bg-white p-4"><p className="text-[11px] font-extrabold tracking-wide text-slate-400">PROFILES SHOWN</p><p className="mt-1 text-2xl font-extrabold">{filteredCandidateProfiles.length}</p><p className="text-xs text-slate-500">After filters</p></div>
-                  <div className="rounded-2xl border bg-white p-4"><p className="text-[11px] font-extrabold tracking-wide text-slate-400">REGISTERED CANDIDATES</p><p className="mt-1 text-2xl font-extrabold">{registeredCandidateProfiles.length}</p><p className="text-xs text-slate-500">Completed seeker profiles</p></div>
-                  <div className="rounded-2xl border bg-white p-4"><p className="text-[11px] font-extrabold tracking-wide text-slate-400">FRESHER PROFILES</p><p className="mt-1 text-2xl font-extrabold">{candidateProfiles.filter(c => c.profile.experienceType === 'fresher').length}</p><p className="text-xs text-slate-500">Ready for Trainee & Field MR roles</p></div>
+                <div className="mt-4 grid grid-cols-3 gap-2">
+                  <div className="rounded-xl border bg-white p-2.5"><p className="text-[9px] font-extrabold tracking-wide text-slate-400">PROFILES SHOWN</p><p className="mt-0.5 text-lg font-extrabold leading-none">{filteredCandidateProfiles.length}</p><p className="mt-0.5 text-[9px] leading-tight text-slate-500">After filters</p></div>
+                  <div className="rounded-xl border bg-white p-2.5"><p className="text-[9px] font-extrabold tracking-wide text-slate-400">REGISTERED</p><p className="mt-0.5 text-lg font-extrabold leading-none">{registeredCandidateProfiles.length}</p><p className="mt-0.5 text-[9px] leading-tight text-slate-500">Completed profiles</p></div>
+                  <div className="rounded-xl border bg-white p-2.5"><p className="text-[9px] font-extrabold tracking-wide text-slate-400">FRESHERS</p><p className="mt-0.5 text-lg font-extrabold leading-none">{candidateProfiles.filter(c => c.profile.experienceType === 'fresher').length}</p><p className="mt-0.5 text-[9px] leading-tight text-slate-500">Trainee &amp; Field MR</p></div>
                 </div>
 
-                <div className="mt-4 grid gap-2 rounded-2xl border bg-white p-3 md:grid-cols-[1.3fr_0.8fr_0.8fr_0.8fr]">
-                  <div className="flex items-center gap-2 rounded-xl border bg-slate-50 px-3 py-2.5">
+                <div className="mt-3 grid grid-cols-2 gap-2 rounded-2xl border bg-white p-2.5 md:grid-cols-[1.3fr_0.8fr_0.8fr_0.8fr]">
+                  <div className="col-span-2 flex items-center gap-2 rounded-xl border bg-slate-50 px-3 py-2 md:col-span-1">
                     <Search className="h-4 w-4 shrink-0 text-slate-400" />
-                    <input value={candidateSearch} onChange={e => setCandidateSearch(e.target.value)} placeholder="Search company, HQ, qualification, skill..." className="w-full bg-transparent text-sm outline-none" />
+                    <input value={candidateSearch} onChange={e => setCandidateSearch(e.target.value)} placeholder="Search company, HQ, qualification, skill..." className="w-full min-w-0 bg-transparent text-sm outline-none" />
                   </div>
-                  <select value={candidateRoleFilter} onChange={e => setCandidateRoleFilter(e.target.value)} className="rounded-xl border bg-white px-3 py-2.5 text-sm font-semibold outline-none focus:border-sky-500">
+                  <select value={candidateRoleFilter} onChange={e => setCandidateRoleFilter(e.target.value)} className="w-full min-w-0 rounded-xl border bg-white px-2.5 py-2 text-[13px] font-semibold outline-none focus:border-sky-500">
                     {ROLES.map(roleName => <option key={roleName} value={roleName}>{getRoleLabel(roleName)}</option>)}
                   </select>
-                  <select value={candidateExperienceFilter} onChange={e => setCandidateExperienceFilter(e.target.value)} className="rounded-xl border bg-white px-3 py-2.5 text-sm font-semibold outline-none focus:border-sky-500">
+                  <select value={candidateExperienceFilter} onChange={e => setCandidateExperienceFilter(e.target.value)} className="w-full min-w-0 rounded-xl border bg-white px-2.5 py-2 text-[13px] font-semibold outline-none focus:border-sky-500">
                     {['All Candidates', 'Freshers', 'Experienced'].map(expType => <option key={expType} value={expType}>{expType}</option>)}
                   </select>
-                  <select value={candidateStateFilter} onChange={e => setCandidateStateFilter(e.target.value)} className="rounded-xl border bg-white px-3 py-2.5 text-sm font-semibold outline-none focus:border-sky-500">
+                  <select value={candidateStateFilter} onChange={e => setCandidateStateFilter(e.target.value)} className="w-full min-w-0 rounded-xl border bg-white px-2.5 py-2 text-[13px] font-semibold outline-none focus:border-sky-500">
                     {candidateStates.map(st => <option key={st} value={st}>{st}</option>)}
                   </select>
                 </div>
@@ -7708,24 +7708,24 @@ export default function App() {
       {page === 'recruiters' && (
       <section id="recruiters" className="border-y bg-white">
         <div className="mx-auto max-w-[1280px] px-4 py-10">
-          <div className="mb-6 flex flex-col items-center gap-4 rounded-3xl bg-gradient-to-r from-sky-600 to-indigo-600 p-6 text-center text-white shadow-xl sm:flex-row sm:text-left">
+          <div className="mb-5 flex flex-col items-center gap-3 rounded-[22px] bg-gradient-to-r from-sky-600 to-indigo-600 p-4 text-center text-white shadow-xl sm:flex-row sm:text-left">
             <div className="flex-1">
-              <p className="text-[22px] font-extrabold leading-tight">Hiring Pharma Field-Force Talent?</p>
-              <p className="mt-1 text-sm opacity-90">Post FREE for Trainee MR to NSM roles, reach 50K+ pharma professionals, and shortlist anonymous Job Seeker profiles by experience, company, package, role & HQ. Vacancies go LIVE after Admin verification.</p>
+              <p className="text-lg font-extrabold leading-tight">Hiring Pharma Field-Force Talent?</p>
+              <p className="mt-1 text-[13px] leading-relaxed opacity-90">Post FREE for Trainee MR to NSM roles, reach 50K+ pharma professionals, and shortlist anonymous Job Seeker profiles. Vacancies go LIVE after Admin verification.</p>
             </div>
-            <button onClick={() => navigate('postjob')} className="flex shrink-0 items-center gap-2 rounded-full bg-amber-400 px-8 py-4 text-lg font-extrabold text-slate-900 shadow-lg transition hover:bg-amber-300 active:scale-95">
-              <Plus className="h-6 w-6" /> Post Vacancy
+            <button onClick={() => navigate('postjob')} className="flex shrink-0 items-center gap-2 rounded-full bg-amber-400 px-6 py-3 text-sm font-extrabold text-slate-900 shadow-lg transition hover:bg-amber-300 active:scale-95">
+              <Plus className="h-5 w-5" /> Post Vacancy
             </button>
           </div>
-          <div className="mb-6 flex flex-col gap-4 rounded-3xl border border-sky-100 bg-[#f8fbff] p-5 shadow-sm sm:p-6 lg:flex-row lg:items-center">
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-slate-900 text-white shadow"><Users className="h-6 w-6" /></span>
+          <div className="mb-5 flex flex-col gap-3 rounded-[22px] border border-sky-100 bg-[#f8fbff] p-4 shadow-sm sm:p-4 lg:flex-row lg:items-center">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-white shadow"><Users className="h-5 w-5" /></span>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded-full bg-slate-900 px-3 py-1 text-[10px] font-extrabold tracking-widest text-white">RECRUITER ONLY</span>
-                <span className="flex items-center gap-1 rounded-full bg-emerald-50 px-3 py-1 text-[10px] font-extrabold tracking-wide text-emerald-700"><EyeOff className="h-3 w-3" /> Name • Mobile • Email hidden</span>
+                <span className="rounded-full bg-slate-900 px-2.5 py-1 text-[10px] font-extrabold tracking-widest text-white">RECRUITER ONLY</span>
+                <span className="flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-extrabold tracking-wide text-emerald-700"><EyeOff className="h-3 w-3" /> Name • Mobile • Email hidden</span>
               </div>
-              <h3 className="mt-2 text-[22px] font-extrabold leading-tight">Candidates List</h3>
-              <p className="mt-1 text-sm leading-relaxed text-slate-600">Candidate profiles are not shown on this page. Open <b>Candidates List</b> from the menu, then tap a candidate to slide open the full anonymous details.</p>
+              <h3 className="mt-1.5 text-lg font-extrabold leading-tight">Candidates List</h3>
+              <p className="text-[13px] leading-relaxed text-slate-600">Candidate profiles are not shown on this page. Open <b>Candidates List</b> from the menu, then tap a candidate to slide open the full anonymous details.</p>
             </div>
             {canViewCandidateProfiles ? (
               <button onClick={openCandidateProfiles} className="flex shrink-0 items-center justify-center gap-2 rounded-full bg-slate-900 px-6 py-3 text-sm font-extrabold text-white shadow hover:bg-slate-800"><Users className="h-4 w-4" /> Open Candidates List</button>
@@ -7760,24 +7760,24 @@ export default function App() {
               </div>
             </div>
 
-            <div className="rounded-2xl border bg-white p-6">
-              <h3 className="text-lg font-extrabold">Recruiter Dashboard</h3>
-              <p className="text-sm text-slate-500">For pharma companies & stockist managers. Post once, reach 50k+ pharma professionals instantly.</p>
-              <div className="mt-4 space-y-3">
-                <div className="flex items-center justify-between rounded-xl border bg-slate-50 px-4 py-3">
-                  <div><p className="text-sm font-bold">Post New Vacancy</p><p className="text-xs text-slate-500">Takes 2 mins • Goes LIVE after Admin approval</p></div>
-                  <button onClick={() => navigate('postjob')} className="flex items-center gap-1.5 rounded-full bg-sky-600 px-5 py-2.5 text-sm font-extrabold text-white shadow transition hover:bg-sky-700"><Plus className="h-4 w-4" /> Post Job</button>
+            <div className="rounded-[22px] border bg-white p-4">
+              <h3 className="text-base font-extrabold">Recruiter Dashboard</h3>
+              <p className="text-[13px] text-slate-500">For pharma companies & stockist managers. Post once, reach 50k+ pharma professionals instantly.</p>
+              <div className="mt-3 space-y-2">
+                <div className="flex items-center justify-between gap-2 rounded-xl border bg-slate-50 px-3 py-2.5">
+                  <div className="min-w-0"><p className="text-[13px] font-bold">Post New Vacancy</p><p className="text-[11px] text-slate-500">Takes 2 mins • LIVE after Admin approval</p></div>
+                  <button onClick={() => navigate('postjob')} className="flex shrink-0 items-center gap-1.5 rounded-full bg-sky-600 px-4 py-2 text-[13px] font-extrabold text-white shadow transition hover:bg-sky-700"><Plus className="h-4 w-4" /> Post Job</button>
                 </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="rounded-xl border p-4"><p className="text-xs font-bold text-slate-500">Active Posts</p><p className="mt-1 text-2xl font-extrabold">{jobs.length}</p><p className="text-xs text-emerald-600">↑ 3 this week</p></div>
-                  <div className="rounded-xl border p-4"><p className="text-xs font-bold text-slate-500">Candidate Privacy</p><p className="mt-1 text-2xl font-extrabold">100%</p><p className="text-xs text-sky-600">Name • Mobile • Email hidden</p></div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="rounded-xl border p-2.5"><p className="text-[10px] font-bold text-slate-500">Active Posts</p><p className="mt-0.5 text-lg font-extrabold leading-none">{jobs.length}</p><p className="mt-0.5 text-[10px] text-emerald-600">↑ 3 this week</p></div>
+                  <div className="rounded-xl border p-2.5"><p className="text-[10px] font-bold text-slate-500">Candidate Privacy</p><p className="mt-0.5 text-lg font-extrabold leading-none">100%</p><p className="mt-0.5 text-[10px] leading-tight text-sky-600">Name • Mobile • Email hidden</p></div>
                 </div>
-                <div className="rounded-xl border border-sky-100 bg-sky-50/70 p-4">
+                <div className="rounded-xl border border-sky-100 bg-sky-50/70 p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="flex items-center gap-1.5 text-sm font-extrabold"><Users className="h-4 w-4 text-sky-600" /> Candidates List</p>
+                    <p className="flex items-center gap-1.5 text-[13px] font-extrabold"><Users className="h-4 w-4 text-sky-600" /> Candidates List</p>
                     <span className="rounded-full bg-white px-2.5 py-1 text-[10px] font-extrabold text-sky-700 shadow-sm">MENU ONLY</span>
                   </div>
-                  <p className="mt-2 text-xs leading-relaxed text-slate-600">Profiles are kept inside the Candidates List page. Select a candidate there to slide open the full anonymous details.</p>
+                  <p className="mt-1.5 text-[11px] leading-relaxed text-slate-600">Profiles are kept inside the Candidates List page. Select a candidate there to slide open the full anonymous details.</p>
                   {canViewCandidateProfiles ? (
                     <button onClick={openCandidateProfiles} className="mt-3 flex w-full items-center justify-center gap-2 rounded-full bg-slate-900 py-2.5 text-sm font-extrabold text-white hover:bg-slate-800"><Users className="h-4 w-4" /> Open Candidates List</button>
                   ) : (
@@ -7819,17 +7819,17 @@ export default function App() {
       )}
       {/* POST A VACANCY PAGE — Recruiters submit, Admin approves before LIVE */}
       {page === 'postjob' && (
-        <section className="mx-auto max-w-[1280px] px-4 py-10">
+        <section className="mx-auto max-w-[1280px] px-4 py-6">
           <div className="mx-auto max-w-3xl">
             <div className="text-center">
-              <span className="rounded-full bg-sky-600 px-3 py-1 text-xs font-bold text-white">FOR JOB SEEKERS &amp; RECRUITERS</span>
-              <h2 className="mt-3 text-[26px] font-extrabold leading-tight">Post a Vacancy</h2>
-              <p className="mx-auto mt-1 max-w-xl text-sm leading-relaxed text-slate-600">Free to submit. Your vacancy goes <b>LIVE only after verification &amp; approval by M Divakar Reddy (Admin)</b> — usually within 2 hours. After approval, your name appears small as <b>Posted by</b> in the job details.</p>
+              <span className="rounded-full bg-sky-600 px-3 py-1 text-[11px] font-bold text-white">FOR JOB SEEKERS &amp; RECRUITERS</span>
+              <h2 className="mt-2 text-[22px] font-extrabold leading-tight">Post a Vacancy</h2>
+              <p className="mx-auto mt-1 max-w-xl text-[13px] leading-relaxed text-slate-600">Free to submit. Your vacancy goes <b>LIVE only after verification &amp; approval by M Divakar Reddy (Admin)</b> — usually within 2 hours. After approval, your name appears small as <b>Posted by</b> in the job details.</p>
             </div>
-            <div className="mt-5 grid grid-cols-3 gap-2 text-center">
-              <div className="rounded-2xl border bg-white p-3"><p className="text-lg font-extrabold text-sky-600">1</p><p className="text-xs font-bold">Fill the Form</p><p className="text-[11px] text-slate-500">Takes 2 minutes</p></div>
-              <div className="rounded-2xl border bg-white p-3"><p className="text-lg font-extrabold text-amber-500">2</p><p className="text-xs font-bold">Admin Verifies</p><p className="text-[11px] text-slate-500">Divakar Reddy calls you</p></div>
-              <div className="rounded-2xl border bg-white p-3"><p className="text-lg font-extrabold text-emerald-600">3</p><p className="text-xs font-bold">Goes LIVE ✅</p><p className="text-[11px] text-slate-500">Visible to 50K+ professionals</p></div>
+            <div className="mt-4 grid grid-cols-3 gap-2 text-center">
+              <div className="rounded-xl border bg-white p-2.5"><p className="text-base font-extrabold text-sky-600">1</p><p className="text-[11px] font-bold leading-tight">Fill the Form</p><p className="text-[10px] text-slate-500">Takes 2 minutes</p></div>
+              <div className="rounded-xl border bg-white p-2.5"><p className="text-base font-extrabold text-amber-500">2</p><p className="text-[11px] font-bold leading-tight">Admin Verifies</p><p className="text-[10px] text-slate-500">Divakar Reddy calls you</p></div>
+              <div className="rounded-xl border bg-white p-2.5"><p className="text-base font-extrabold text-emerald-600">3</p><p className="text-[11px] font-bold leading-tight">Goes LIVE ✅</p><p className="text-[10px] text-slate-500">Visible to 50K+ professionals</p></div>
             </div>
 
             {recruiterSubmitted ? (
@@ -7855,7 +7855,7 @@ export default function App() {
                   <div><label className="mb-1 block text-xs font-bold text-slate-600">Job Title</label><input value={recruiterJob.title} onChange={e => setRecruiterJob({ ...recruiterJob, title: e.target.value })} placeholder="Medical Representative" className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500" /></div>
                   <div><label className="mb-1 block text-xs font-bold text-slate-600">Division</label><input value={recruiterJob.division} onChange={e => setRecruiterJob({ ...recruiterJob, division: e.target.value })} placeholder="e.g. Cardio Diabetic" className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500" /></div>
                   <div><label className="mb-1 block text-xs font-bold text-slate-600">Role</label><select value={recruiterJob.type} onChange={e => setRecruiterJob({ ...recruiterJob, type: e.target.value as Job['type'] })} className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500">{JOB_ROLES.map(roleName => <option key={roleName} value={roleName}>{getRoleLabel(roleName)}</option>)}</select></div>
-                  <div><label className="mb-1 block text-xs font-bold text-slate-600">State</label><select value={recruiterJob.state} onChange={e => setRecruiterJob({ ...recruiterJob, state: e.target.value })} className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500">{LOCATIONS.slice(1).map(s => <option key={s} value={s}>{s}</option>)}</select></div>
+                  <div><label className="mb-1 block text-xs font-bold text-slate-600">State</label><select value={recruiterJob.state} onChange={e => setRecruiterJob({ ...recruiterJob, state: e.target.value })} className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500">{LOCATIONS.map(s => <option key={s} value={s}>{s}</option>)}</select></div>
                   <div><label className="mb-1 block text-xs font-bold text-slate-600">City (HQ)</label><input value={recruiterJob.city} onChange={e => setRecruiterJob({ ...recruiterJob, city: e.target.value })} placeholder="e.g. Hyderabad" className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500" /></div>
                   <div><label className="mb-1 block text-xs font-bold text-slate-600">HQ Area (optional)</label><input value={recruiterJob.area} onChange={e => setRecruiterJob({ ...recruiterJob, area: e.target.value })} placeholder="e.g. Ameerpet → Hyderabad - Ameerpet" className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500" /></div>
                   <div><label className="mb-1 block text-xs font-bold text-slate-600">Experience Required</label><select value={recruiterJob.exp} onChange={e => setRecruiterJob({ ...recruiterJob, exp: e.target.value })} className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500">{VACANCY_EXPERIENCE_OPTIONS.map(expOption => <option key={expOption} value={expOption}>{expOption}</option>)}</select></div>
@@ -8276,7 +8276,7 @@ export default function App() {
                     <div><label className="mb-1 block text-xs font-bold text-slate-600">Job Title</label><input value={newJob.title} onChange={e => setNewJob({ ...newJob, title: e.target.value })} placeholder="Medical Representative" className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500" /></div>
                     <div><label className="mb-1 block text-xs font-bold text-slate-600">Division</label><input value={newJob.division} onChange={e => setNewJob({ ...newJob, division: e.target.value })} placeholder="e.g. Cardio Diabetic" className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500" /></div>
                     <div><label className="mb-1 block text-xs font-bold text-slate-600">Role</label><select value={newJob.type} onChange={e => setNewJob({ ...newJob, type: e.target.value as Job['type'] })} className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500">{JOB_ROLES.map(roleName => <option key={roleName} value={roleName}>{getRoleLabel(roleName)}</option>)}</select></div>
-                    <div><label className="mb-1 block text-xs font-bold text-slate-600">State</label><select value={newJob.state} onChange={e => setNewJob({ ...newJob, state: e.target.value })} className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500">{LOCATIONS.slice(1).map(s => <option key={s} value={s}>{s}</option>)}</select></div>
+                    <div><label className="mb-1 block text-xs font-bold text-slate-600">State</label><select value={newJob.state} onChange={e => setNewJob({ ...newJob, state: e.target.value })} className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500">{LOCATIONS.map(s => <option key={s} value={s}>{s}</option>)}</select></div>
                     <div><label className="mb-1 block text-xs font-bold text-slate-600">City</label><input value={newJob.city} onChange={e => setNewJob({ ...newJob, city: e.target.value })} placeholder="e.g. Hyderabad" className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500" /></div>
                     <div><label className="mb-1 block text-xs font-bold text-slate-600">HQ Area (optional)</label><input value={newJob.area} onChange={e => setNewJob({ ...newJob, area: e.target.value })} placeholder="e.g. Ameerpet → HQ becomes Hyderabad - Ameerpet" className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500" /></div>
                     <div><label className="mb-1 block text-xs font-bold text-slate-600">Experience</label><select value={newJob.exp} onChange={e => setNewJob({ ...newJob, exp: e.target.value })} className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500">{VACANCY_EXPERIENCE_OPTIONS.map(expOption => <option key={expOption} value={expOption}>{expOption}</option>)}</select></div>
