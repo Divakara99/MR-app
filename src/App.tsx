@@ -960,28 +960,30 @@ const getAccountDestination = (account: Account): AppPage => {
   if (account.role === 'recruiter') return 'recruiters'
   return isSeekerProfileComplete(account.profile) ? 'home' : 'profile'
 }
-const getInitialPage = (): AppPage => {
-  const account = loadSessionAccount()
-  return account ? getAccountDestination(account) : 'welcome'
-}
-// Remember the last in-app page per browser tab so a refresh returns to the
-// exact page after the Supabase Auth session is verified. Pre-login screens
-// (welcome/auth) and the Admin panel are never stored or restored from here.
+// Remember the last in-app page so a refresh OR a full app reopen returns to
+// the exact page the user was on (localStorage survives WebView restarts).
+// The Admin panel is never stored or restored from here.
 const APP_PAGES: AppPage[] = ['welcome', 'auth', 'home', 'jobs', 'pricing', 'payment', 'recruiters', 'candidates', 'ai', 'saved', 'admin', 'postjob', 'profile', 'account', 'legal']
 const LAST_PAGE_KEY = 'mr-last-page-v1'
 const readLastPage = (): AppPage | null => {
   try {
-    const value = sessionStorage.getItem(LAST_PAGE_KEY)
+    const value = localStorage.getItem(LAST_PAGE_KEY)
     if (!value || !APP_PAGES.includes(value as AppPage)) return null
-    if (value === 'welcome' || value === 'auth' || value === 'admin') return null
+    if (value === 'admin') return null
     return value as AppPage
   } catch { return null }
 }
 const writeLastPage = (p: AppPage) => {
-  if (p === 'welcome' || p === 'auth' || p === 'admin') return
-  try { sessionStorage.setItem(LAST_PAGE_KEY, p) } catch { /* ignore */ }
+  if (p === 'admin') return
+  try { localStorage.setItem(LAST_PAGE_KEY, p) } catch { /* ignore */ }
 }
-const clearLastPage = () => { try { sessionStorage.removeItem(LAST_PAGE_KEY) } catch { /* ignore */ } }
+const clearLastPage = () => { try { localStorage.removeItem(LAST_PAGE_KEY) } catch { /* ignore */ } }
+const getInitialPage = (): AppPage => {
+  // Refresh / app reopen returns to the exact page the user was on. Every
+  // page renders a guest or login-required fallback when the Supabase Auth
+  // session is gone, so restoring is always safe (admin is never stored).
+  return readLastPage() ?? 'welcome'
+}
 const normalizeSeekerProfile = (profile?: Record<string, unknown> | null): SeekerProfile | undefined => {
   if (!profile || Object.keys(profile).length === 0) return undefined
   return { ...EMPTY_SEEKER_PROFILE, ...(profile as Partial<SeekerProfile>) }
@@ -2487,8 +2489,11 @@ export default function App() {
       return
     }
     if (!options?.silent) setToast(isNewAccount ? `Account created ✅ Welcome, ${account.name}!` : `Welcome back, ${account.name}! You will stay logged in until you logout ✅`)
-    // Refresh (silent session restore) goes back to the exact page the user was on.
-    navigate((options?.silent ? readLastPage() : null) ?? destinationForRole(account.role), { resetHistory: true })
+    // Refresh (silent session restore) goes back to the exact page the user
+    // was on — but never onto the pre-login welcome/auth screens.
+    const restoredPage = options?.silent ? readLastPage() : null
+    const silentDestination = restoredPage && restoredPage !== 'welcome' && restoredPage !== 'auth' ? restoredPage : destinationForRole(account.role)
+    navigate(silentDestination, { resetHistory: true })
   }
   const fetchOrCreateAuthProfiles = async (user: SupabaseUser, preferredRole?: EntryRole | null): Promise<Account[]> => {
     const profiles = await fetchAuthProfilesForCurrentUser()
@@ -6109,9 +6114,8 @@ export default function App() {
 
       {/* WELCOME / MAIN SCREEN — first screen when app opens */}
       {page === 'welcome' && (
-        <section className="flex min-h-[100dvh] items-center justify-center bg-gradient-to-b from-sky-700 via-sky-600 to-indigo-800 px-4 py-10">
-          <div className="w-full max-w-md">
-            <div className="rounded-[28px] bg-white p-6 shadow-2xl sm:p-8">
+        <section className="flex min-h-[100dvh] items-center justify-center bg-white px-4 py-6">
+          <div className="w-full max-w-lg">
               <div className="brand-title-card flex w-full items-center gap-2.5 rounded-[22px] border p-2.5 text-left min-[420px]:gap-3 min-[420px]:p-3 sm:gap-4 sm:p-4">
                 <button onClick={() => handleSecretTap()} aria-label="Pharma Jobs Sales" className="block shrink-0 select-none transition active:scale-95">
                   <img src="/icon-192.png" alt="Pharma Jobs Sales — The MR to NSM Jobs Network" className="h-14 w-14 rounded-[22%] bg-white ring-1 ring-sky-100 object-cover shadow-lg min-[420px]:h-16 min-[420px]:w-16 sm:h-[72px] sm:w-[72px]" />
@@ -6126,38 +6130,38 @@ export default function App() {
                 </div>
               </div>
 
-              <p className="mt-6 text-center text-sm font-extrabold">Continue as</p>
+              <p className="mt-4 text-center text-xs font-extrabold uppercase tracking-wide text-slate-500">Continue as</p>
               {/* Two separate role choices. Tap to select and reveal Login /
                   Register; tap the selected role again to unselect it. */}
-              <div className="mt-3 space-y-4" role="group" aria-label="Continue as">
-                <button type="button" aria-pressed={welcomeSelectedRole === 'seeker'} onClick={() => handleWelcomeRoleSelect('seeker')} className={`flex w-full items-center gap-3 rounded-2xl border-2 p-4 text-left transition-all duration-300 active:scale-[0.99] ${welcomeSelectedRole === 'seeker' ? 'border-sky-600 bg-sky-600 text-white shadow-lg' : 'border-slate-200 bg-white text-slate-900 hover:border-sky-300 hover:bg-sky-50'}`}>
-                  <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors duration-300 ${welcomeSelectedRole === 'seeker' ? 'bg-white/20 text-white' : 'bg-sky-100 text-sky-700'}`}><User className="h-5 w-5" /></span>
+              <div className="mt-2.5 space-y-2.5" role="group" aria-label="Continue as">
+                <button type="button" aria-pressed={welcomeSelectedRole === 'seeker'} onClick={() => handleWelcomeRoleSelect('seeker')} className={`flex w-full items-center gap-2.5 rounded-xl border-2 p-2.5 text-left transition-all duration-300 active:scale-[0.99] ${welcomeSelectedRole === 'seeker' ? 'border-sky-600 bg-sky-600 text-white shadow-lg' : 'border-slate-200 bg-white text-slate-900 hover:border-sky-300 hover:bg-sky-50'}`}>
+                  <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors duration-300 ${welcomeSelectedRole === 'seeker' ? 'bg-white/20 text-white' : 'bg-sky-100 text-sky-700'}`}><User className="h-4 w-4" /></span>
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[15px] font-extrabold leading-tight">I am Job seeker</span>
-                    <span className={`mt-0.5 block text-[11px] font-extrabold uppercase tracking-wide transition-colors duration-300 ${welcomeSelectedRole === 'seeker' ? 'text-sky-50' : 'text-sky-700'}`}>MR, ASM, RSM, ZSM, NSM</span>
+                    <span className="block text-[13px] font-extrabold leading-tight">I am Job seeker</span>
+                    <span className={`mt-0.5 block text-[10px] font-extrabold uppercase tracking-wide transition-colors duration-300 ${welcomeSelectedRole === 'seeker' ? 'text-sky-50' : 'text-sky-700'}`}>MR, ASM, RSM, ZSM, NSM</span>
                   </span>
                   {welcomeSelectedRole === 'seeker' ? (
-                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-sky-700 shadow" aria-label="Selected"><Check className="h-4 w-4" /></span>
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white text-sky-700 shadow" aria-label="Selected"><Check className="h-3.5 w-3.5" /></span>
                   ) : (
-                    <ChevronRight className="h-5 w-5 shrink-0 text-slate-400" />
+                    <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
                   )}
                 </button>
-                <button type="button" aria-pressed={welcomeSelectedRole === 'recruiter'} onClick={() => handleWelcomeRoleSelect('recruiter')} className={`flex w-full items-center gap-3 rounded-2xl border-2 p-4 text-left transition-all duration-300 active:scale-[0.99] ${welcomeSelectedRole === 'recruiter' ? 'border-sky-600 bg-sky-600 text-white shadow-lg' : 'border-slate-200 bg-white text-slate-900 hover:border-sky-300 hover:bg-sky-50'}`}>
-                  <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors duration-300 ${welcomeSelectedRole === 'recruiter' ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-600'}`}><Building2 className="h-5 w-5" /></span>
+                <button type="button" aria-pressed={welcomeSelectedRole === 'recruiter'} onClick={() => handleWelcomeRoleSelect('recruiter')} className={`flex w-full items-center gap-2.5 rounded-xl border-2 p-2.5 text-left transition-all duration-300 active:scale-[0.99] ${welcomeSelectedRole === 'recruiter' ? 'border-sky-600 bg-sky-600 text-white shadow-lg' : 'border-slate-200 bg-white text-slate-900 hover:border-sky-300 hover:bg-sky-50'}`}>
+                  <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors duration-300 ${welcomeSelectedRole === 'recruiter' ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-600'}`}><Building2 className="h-4 w-4" /></span>
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[15px] font-extrabold leading-tight">I am a Recruiter</span>
-                    <span className={`mt-0.5 block text-[11px] font-extrabold tracking-wide transition-colors duration-300 ${welcomeSelectedRole === 'recruiter' ? 'text-sky-50' : 'text-amber-700'}`}>Build Winning Pharma Teams. Faster.</span>
+                    <span className="block text-[13px] font-extrabold leading-tight">I am a Recruiter</span>
+                    <span className={`mt-0.5 block text-[10px] font-extrabold tracking-wide transition-colors duration-300 ${welcomeSelectedRole === 'recruiter' ? 'text-sky-50' : 'text-amber-700'}`}>Build Winning Pharma Teams. Faster.</span>
                   </span>
                   {welcomeSelectedRole === 'recruiter' ? (
-                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-sky-700 shadow" aria-label="Selected"><Check className="h-4 w-4" /></span>
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white text-sky-700 shadow" aria-label="Selected"><Check className="h-3.5 w-3.5" /></span>
                   ) : (
-                    <ChevronRight className="h-5 w-5 shrink-0 text-slate-400" />
+                    <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
                   )}
                 </button>
               </div>
 
               {/* Fixed-height slot: hiding Login/Register must not move the content below. */}
-              <div className="mt-4 h-12 shrink-0">
+              <div className="mt-3 h-11 shrink-0">
                 <AnimatePresence initial={false}>
                   {welcomeSelectedRole && (
                     <motion.button
@@ -6168,7 +6172,7 @@ export default function App() {
                       exit={{ opacity: 0, y: 8 }}
                       transition={{ duration: 0.22, ease: 'easeOut' }}
                       onClick={() => enterAs(welcomeSelectedRole)}
-                      className="flex h-full w-full items-center justify-center gap-2 rounded-full bg-slate-900 px-5 py-3.5 text-sm font-extrabold text-white shadow-lg transition hover:bg-slate-800 active:scale-[0.99]"
+                      className="flex h-full w-full items-center justify-center gap-2 rounded-full bg-slate-900 px-5 py-3 text-[13px] font-extrabold text-white shadow-lg transition hover:bg-slate-800 active:scale-[0.99]"
                     >
                       <LogIn className="h-4 w-4 shrink-0" />
                       <span>{welcomeSelectedRole === 'recruiter' ? 'Recruiter' : 'Job Seeker'} Login / Register</span>
@@ -6178,32 +6182,31 @@ export default function App() {
                 </AnimatePresence>
               </div>
 
-              {/* Clear separator and double gap: the Founder card stands alone. */}
-              <div className="my-10 flex items-center gap-3" aria-hidden="true">
+              {/* Clear separator: the Founder card stands alone. */}
+              <div className="my-4 flex items-center gap-3" aria-hidden="true">
                 <span className="h-px flex-1 bg-slate-200" />
                 <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-sky-300" />
                 <span className="h-px flex-1 bg-slate-200" />
               </div>
 
-              <div className="flex items-center gap-2.5 rounded-2xl border border-sky-200 bg-gradient-to-br from-sky-50 to-indigo-50 px-3 py-2.5 text-left shadow-sm">
+              <div className="flex items-center gap-2 rounded-xl border border-sky-200 bg-gradient-to-br from-sky-50 to-indigo-50 px-2.5 py-2 text-left shadow-sm">
                 <button onClick={() => handleSecretTap()} aria-label="M Divakar Reddy — Founder" className="shrink-0 select-none transition active:scale-95">
-                  <img src="/divakar-reddy-circle-200.jpg" alt="M Divakar Reddy — Founder" className="h-11 w-11 aspect-square rounded-full object-cover object-center border-2 border-white shadow" />
+                  <img src="/divakar-reddy-circle-200.jpg" alt="M Divakar Reddy — Founder" className="h-9 w-9 aspect-square rounded-full object-cover object-center border-2 border-white shadow" />
                 </button>
                 <div className="min-w-0 flex-1">
-                  <p className="flex items-center gap-1 text-[13px] font-extrabold leading-none"><span className="truncate">M Divakar Reddy</span> <BadgeCheck className="h-3.5 w-3.5 shrink-0 text-sky-600" /></p>
-                  <p className="mt-1 truncate text-[10px] font-bold leading-none text-sky-700">Managed by • App Founder — Pharma Jobs Sales</p>
-                  <p className="mt-1 line-clamp-2 text-[10px] leading-[1.2] text-slate-600">9+ Years Pharma Experience • Ex-Employee (Business Development Manager), Wallace Pharmaceuticals Pvt. Ltd.</p>
+                  <p className="flex items-center gap-1 text-[12px] font-extrabold leading-none"><span className="truncate">M Divakar Reddy</span> <BadgeCheck className="h-3 w-3 shrink-0 text-sky-600" /></p>
+                  <p className="mt-1 truncate text-[9px] font-bold leading-none text-sky-700">Managed by • App Founder — Pharma Jobs Sales</p>
+                  <p className="mt-1 line-clamp-2 text-[9px] leading-[1.2] text-slate-600">9+ Years Pharma Experience • Ex-Employee (Business Development Manager), Wallace Pharmaceuticals Pvt. Ltd.</p>
                 </div>
               </div>
 
-              <p className="mt-10 flex items-center justify-center gap-1.5 text-center text-[11px] font-medium text-slate-400"><ShieldCheck className="h-3.5 w-3.5 text-emerald-500" /> Stay logged in until logout • Google or mobile/email login</p>
-              <div className="mt-3 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] font-extrabold text-sky-700">
+              <p className="mt-5 flex items-center justify-center gap-1.5 text-center text-[11px] font-medium text-slate-400"><ShieldCheck className="h-3.5 w-3.5 text-emerald-500" /> Stay logged in until logout • Google or mobile/email login</p>
+              <div className="mt-2.5 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] font-extrabold text-sky-700">
                 <button type="button" onClick={() => openLegal('privacy')} className="hover:text-sky-900 hover:underline">Privacy Policy</button><span className="text-slate-300">•</span>
                 <button type="button" onClick={() => openLegal('terms')} className="hover:text-sky-900 hover:underline">Terms &amp; Privacy</button><span className="text-slate-300">•</span>
                 <button type="button" onClick={() => openLegal('support')} className="hover:text-sky-900 hover:underline">Contact Support</button>
               </div>
-            </div>
-            <p className="mt-4 text-center text-[11px] font-bold text-white">© 2026 Pharma Jobs Sales • Since 2026 • Managed by M Divakar Reddy</p>
+            <p className="mt-3 text-center text-[11px] font-bold text-slate-400">© 2026 Pharma Jobs Sales • Since 2026 • Managed by M Divakar Reddy</p>
           </div>
         </section>
       )}
@@ -6211,9 +6214,8 @@ export default function App() {
           mobile + email + password; after that: mobile OR email + password.
           Admin intentionally keeps its separate existing login flow. */}
       {page === 'auth' && (
-        <section className="flex min-h-[100dvh] items-center justify-center bg-gradient-to-b from-sky-700 via-sky-600 to-indigo-800 px-4 py-10">
-          <div className="w-full max-w-md">
-            <div className="rounded-[28px] bg-white p-6 shadow-2xl sm:p-8">
+        <section className="flex min-h-[100dvh] items-center justify-center bg-white px-4 py-6">
+          <div className="w-full max-w-lg">
               <button type="button" onClick={handlePageBack} aria-label="Go back" title="Go back" className="flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-800 shadow-sm transition hover:bg-slate-50 active:scale-95"><ArrowLeft className="h-5 w-5" strokeWidth={2.5} /></button>
               <div className="mt-3">
                 <div className="brand-title-card flex items-center gap-2.5 rounded-[20px] border p-2.5 text-left min-[420px]:gap-3 min-[420px]:p-3">
@@ -6469,8 +6471,7 @@ export default function App() {
 
 
               <p className="mt-4 text-center text-[11px] font-semibold text-slate-400">By continuing, you agree to our <button type="button" onClick={() => openLegal('terms')} className="font-extrabold text-sky-700 hover:underline">Terms</button> &amp; <button type="button" onClick={() => openLegal('privacy')} className="font-extrabold text-sky-700 hover:underline">Privacy Policy</button>.</p>
-            </div>
-            <p className="mt-4 text-center text-[11px] font-bold text-white">Pharma Jobs Sales • Since 2026 • Managed by M Divakar Reddy</p>
+            <p className="mt-3 text-center text-[11px] font-bold text-slate-400">Pharma Jobs Sales • Since 2026 • Managed by M Divakar Reddy</p>
           </div>
         </section>
       )}
