@@ -1,0 +1,191 @@
+name: Build Shell AAB (AdMob v1.1)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Set up Android SDK
+        run: |
+          set -euo pipefail
+          SDK="$HOME/android_sdk"
+          mkdir -p "$SDK/cmdline-tools"
+          if [ ! -x "$SDK/cmdline-tools/latest/bin/sdkmanager" ]; then
+            echo "::notice::Downloading Android cmdline-tools"
+            curl -fsSL -o /tmp/cmdtools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+            rm -rf /tmp/cmdtools && mkdir -p /tmp/cmdtools
+            unzip -q /tmp/cmdtools.zip -d /tmp/cmdtools
+            rm -rf "$SDK/cmdline-tools/latest"
+            mv /tmp/cmdtools/cmdline-tools "$SDK/cmdline-tools/latest"
+          fi
+          SDKMAN="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -e "$SDK/tools" ]; then ln -s "$SDK/cmdline-tools" "$SDK/tools"; fi
+          echo "y" | "$SDKMAN" --sdk_root="$SDK" --licenses > /dev/null 2>&1 || true
+          echo "y" | "$SDKMAN" --sdk_root="$SDK" \
+            "platform-tools" "platforms;android-36" \
+            "build-tools;36.1.0" "build-tools;36.0.0" > /dev/null 2>&1 || true
+          echo "SDK contents:" && ls "$SDK"
+          if [ ! -d "$SDK/platforms/android-36" ]; then
+            echo "::error::platforms;android-36 failed to install"
+            exit 1
+          fi
+          echo "ANDROID_SDK_PATH=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+
+      - name: Read keystore state
+        id: state
+        run: |
+          RID=$(cat .github/aab-keystore-run-id 2>/dev/null || true)
+          echo "run_id=$RID" >> "$GITHUB_OUTPUT"
+          echo "Recorded keystore run: ${RID:-none}"
+
+      - name: Restore keystore from recorded run
+        id: restore
+        env:
+          STATE_RUN: ${{ steps.state.outputs.run_id }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          trap 'echo "::error::restore failed at line ${LINENO} (exit $?)"' ERR
+          if [ -z "$STATE_RUN" ]; then
+            echo "::notice::No keystore pointer yet — will generate a fresh key"
+            exit 0
+          fi
+          ART_ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$STATE_RUN/artifacts" --jq '.artifacts[] | select(.name=="keystore-backup") | .id' | head -n1 || true)
+          echo "::notice::ART_ID=${ART_ID:-EMPTY}"
+          if [ -z "$ART_ID" ]; then
+            echo "::error::Keystore pointer run $STATE_RUN has no keystore-backup artifact. Restore android.keystore from your saved backup download — do NOT regenerate (it would break Google Play signing)."
+            exit 1
+          fi
+          if ! gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ART_ID/zip" -o /tmp/keystore.zip 2>/tmp/gherr.txt; then
+            echo "::warning::gh zip failed: $(tr '\n' ' ' < /tmp/gherr.txt | head -c 400)"
+            CODE=$(curl -sS -L -o /tmp/keystore.zip -w '%{http_code}' \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$ART_ID/zip" || echo 000)
+            echo "::notice::curl http=$CODE bytes=$(wc -c < /tmp/keystore.zip 2>/dev/null || echo 0)"
+            if [ "$CODE" != "200" ]; then
+              echo "::error::zip download failed: $(head -c 300 /tmp/keystore.zip 2>/dev/null | tr '\n' ' ')"
+              exit 1
+            fi
+          fi
+          echo "::notice::zip bytes=$(wc -c < /tmp/keystore.zip)"
+          rm -rf restored-keystore && mkdir -p restored-keystore
+          unzip -q /tmp/keystore.zip -d restored-keystore
+          echo "::notice::unzipped: $(ls restored-keystore | tr '\n' ' ')"
+          test -f restored-keystore/android.keystore
+          test -f restored-keystore/KEYSTORE_PASSWORD.txt
+          echo "::notice::Keystore restored from artifact $ART_ID (run $STATE_RUN)"
+
+      - name: Prepare signing key
+        id: keystore
+        env:
+          STATE_RUN: ${{ steps.state.outputs.run_id }}
+        run: |
+          set -euo pipefail
+          trap 'echo "::error::Prepare signing key failed at line ${LINENO}"' ERR
+          if [ -f restored-keystore/android.keystore ] && [ -f restored-keystore/KEYSTORE_PASSWORD.txt ]; then
+            cp restored-keystore/android.keystore android.keystore
+            cp restored-keystore/KEYSTORE_PASSWORD.txt KEYSTORE_PASSWORD.txt
+            echo "restored=true" >> "$GITHUB_OUTPUT"
+            echo "generated=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Keystore restored from run ${STATE_RUN}"
+          elif [ -n "$STATE_RUN" ]; then
+            echo "::error::Keystore state points to run ${STATE_RUN} but its artifact could not be downloaded (expired or missing). Restore android.keystore from the saved keystore-backup download before rebuilding — do NOT regenerate, that would break Google Play signing."
+            exit 1
+          else
+            PW=$(openssl rand -hex 12)
+            KT="$(command -v keytool || true)"
+            if [ -z "$KT" ] && [ -n "${JAVA_HOME:-}" ] && [ -x "$JAVA_HOME/bin/keytool" ]; then
+              KT="$JAVA_HOME/bin/keytool"
+            fi
+            if [ -z "$KT" ]; then
+              echo "::error::keytool not found on PATH or in JAVA_HOME/bin"
+              exit 1
+            fi
+            "$KT" -genkeypair -keystore android.keystore -alias android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$PW" -keypass "$PW" \
+              -dname "CN=Pharma Jobs Sales, O=Pharma Jobs Sales, L=Bengaluru, ST=Karnataka, C=IN"
+            printf '%s' "$PW" > KEYSTORE_PASSWORD.txt
+            echo "restored=false" >> "$GITHUB_OUTPUT"
+            echo "generated=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::Fresh keystore generated for this run"
+          fi
+          echo "password=$(cat KEYSTORE_PASSWORD.txt)" >> "$GITHUB_OUTPUT"
+
+      - name: Build shell AAB
+        env:
+          KEYSTORE_PATH: ${{ github.workspace }}/android.keystore
+          KEYSTORE_PASSWORD: ${{ steps.keystore.outputs.password }}
+        run: |
+          set -euo pipefail
+          if ! gradle -p shell bundleRelease --no-daemon > shell-build.log 2>&1; then
+            echo "::error::gradle bundleRelease failed"
+            grep -E "What went wrong|error:|FAILURE:" shell-build.log | head -40 | while IFS= read -r line; do
+              echo "::error::GRADLE: $line"
+            done
+            tail -n 80 shell-build.log | while IFS= read -r line; do
+              echo "::error::GRADLE-TAIL: $line"
+            done
+            exit 1
+          fi
+          tail -n 5 shell-build.log
+          test -f shell/app/build/outputs/bundle/release/app-release.aab
+          cp shell/app/build/outputs/bundle/release/app-release.aab shell-release-bundle.aab
+          echo "::notice::shell-release-bundle.aab ready ($(wc -c < shell-release-bundle.aab) bytes)"
+
+      - name: Upload AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: shell-release-bundle
+          path: shell-release-bundle.aab
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Publish keystore backup
+        if: always() && steps.keystore.outputs.generated == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: keystore-backup
+          path: |
+            android.keystore
+            KEYSTORE_PASSWORD.txt
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Record fresh key in relay (only when a new keystore-backup is uploaded)
+        if: always() && steps.keystore.outputs.generated == 'true'
+        run: |
+          set -euo pipefail
+          RID="${{ github.run_id }}"
+          if [ "$(cat .github/aab-keystore-run-id 2>/dev/null || true)" = "$RID" ]; then
+            echo "pointer already current"
+            exit 0
+          fi
+          mkdir -p .github
+          printf '%s\n' "$RID" > .github/aab-keystore-run-id
+          git config user.name "aab-build-bot"
+          git config user.email "aab-build-bot@users.noreply.github.com"
+          git add .github/aab-keystore-run-id
+          git commit -m "chore: point keystore relay at run $RID"
+          git push
+          echo "Keystore pointer updated to run $RID"
