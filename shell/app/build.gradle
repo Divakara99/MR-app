@@ -24,6 +24,16 @@ android {
                 admobAppId: System.getenv("ADMOB_APP_ID")
                         ?: "ca-app-pub-1111111111111111~2222222222"
         ]
+        // Update gate: the exact web build (version.json version on
+        // pharmajobssales.in) this APK was pinned to by CI. The app only
+        // loads the site while the live version matches — any web change
+        // makes old builds show "Update available" instead of new content.
+        buildConfigField "String", "APP_WEB_VERSION",
+                "\"${System.getenv("WEB_VERSION") ?: "unknown"}\""
+    }
+
+    buildFeatures {
+        buildConfig true
     }
 
     signingConfigs {

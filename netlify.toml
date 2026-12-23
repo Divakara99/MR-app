@@ -35,6 +35,13 @@
   [headers.values]
     Cache-Control = "no-cache, no-store, must-revalidate"
 
+# The native app's update gate compares this file with its built-in version —
+# it must never be served from cache.
+[[headers]]
+  for = "/version.json"
+  [headers.values]
+    Cache-Control = "no-cache, no-store, must-revalidate"
+
 [[headers]]
   for = "/registerSW.js"
   [headers.values]

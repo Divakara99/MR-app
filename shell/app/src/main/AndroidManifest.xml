@@ -26,6 +26,16 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Android App Links: Google OAuth returns (and shared
+                 pharmajobssales.in links) open inside this app so the login
+                 session always lands in the app's WebView. Verified against
+                 the live /.well-known/assetlinks.json for this package. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="pharmajobssales.in" />
+            </intent-filter>
         </activity>
     </application>
 </manifest>

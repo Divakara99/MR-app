@@ -27,3 +27,24 @@ it with the production IDs for the fresh AdMob app created for package
 
 - Ads declaration: **Yes**
 - Advertising ID: **Yes** (GMA collects the AAID) + Data safety row update
+
+## Update gate (changes reach users only via Play updates)
+
+The app is content-pinned so a web deploy never silently changes what installed
+users see:
+
+1. Every web build writes `dist/version.json` (`scripts/write-version.mjs`,
+   version = deploy commit SHA; Netlify serves it `no-cache`).
+2. `build-shell-aab.yml` fetches the live `version.json` before Gradle and
+   bakes it into the APK as `BuildConfig.APP_WEB_VERSION` (`WEB_VERSION` env).
+3. On every cold start `MainActivity` fetches `version.json` (5 s timeout,
+   fail-open when offline) and compares:
+   - **match** → loads `https://pharmajobssales.in`
+   - **mismatch** → loads the bundled `assets/update.html` — a branded
+     "Update available" screen with an **Update on Play Store** button
+     (`https://play.google.com/store/apps/details?id=in.pharmajobssales.app`)
+
+Google OAuth returns are captured via an Android App Links intent-filter
+(`autoVerify`, host `pharmajobssales.in`) so the login session always lands
+inside the app's WebView instead of the external browser. The fingerprints in
+`/.well-known/assetlinks.json` already cover this package.
