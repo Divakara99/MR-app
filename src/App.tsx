@@ -6229,8 +6229,8 @@ export default function App() {
 
       {/* WELCOME / MAIN SCREEN — first screen when app opens */}
       {page === 'welcome' && (
-        <section className="flex min-h-[100dvh] items-center justify-center bg-white px-4 py-6">
-          <div className="w-full max-w-lg">
+        <section className="flex min-h-[100dvh] flex-col bg-white px-4 py-5">
+          <div className="mx-auto flex w-full max-w-lg flex-1 flex-col">
               <div className="brand-title-card flex w-full items-center gap-2.5 rounded-[22px] border p-2.5 text-left min-[420px]:gap-3 min-[420px]:p-3 sm:gap-4 sm:p-4">
                 <button onClick={() => handleSecretTap()} aria-label="Pharma Jobs Sales" className="block shrink-0 select-none transition active:scale-95">
                   <img src="/icon-192.png" alt="Pharma Jobs Sales — The MR to NSM Jobs Network" className="h-14 w-14 rounded-[22%] bg-white ring-1 ring-sky-100 object-cover shadow-lg min-[420px]:h-16 min-[420px]:w-16 sm:h-[72px] sm:w-[72px]" />
@@ -6261,18 +6261,13 @@ export default function App() {
                     <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
                   )}
                 </button>
-                <button type="button" aria-pressed={welcomeSelectedRole === 'recruiter'} onClick={() => handleWelcomeRoleSelect('recruiter')} className={`flex w-full items-center gap-2.5 rounded-xl border-2 p-2.5 text-left transition-all duration-300 active:scale-[0.99] ${welcomeSelectedRole === 'recruiter' ? 'border-sky-600 bg-sky-600 text-white shadow-lg' : 'border-slate-200 bg-white text-slate-900 hover:border-sky-300 hover:bg-sky-50'}`}>
-                  <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors duration-300 ${welcomeSelectedRole === 'recruiter' ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-600'}`}><Building2 className="h-4 w-4" /></span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[13px] font-extrabold leading-tight">I am a Recruiter</span>
-                    <span className={`mt-0.5 block text-[10px] font-extrabold tracking-wide transition-colors duration-300 ${welcomeSelectedRole === 'recruiter' ? 'text-sky-50' : 'text-amber-700'}`}>Build Winning Pharma Teams. Faster.</span>
-                  </span>
-                  {welcomeSelectedRole === 'recruiter' ? (
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white text-sky-700 shadow" aria-label="Selected"><Check className="h-3.5 w-3.5" /></span>
-                  ) : (
-                    <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
-                  )}
-                </button>
+                <div className="flex">
+                  <button type="button" aria-pressed={welcomeSelectedRole === 'recruiter'} onClick={() => handleWelcomeRoleSelect('recruiter')} className={`inline-flex items-center gap-1.5 rounded-full border-2 px-4 py-2 text-[12px] font-extrabold transition-all duration-300 active:scale-[0.98] ${welcomeSelectedRole === 'recruiter' ? 'border-sky-600 bg-sky-600 text-white shadow' : 'border-slate-200 bg-white text-slate-600 hover:border-sky-300 hover:bg-sky-50'}`}>
+                    <Building2 className="h-3.5 w-3.5" />
+                    I am a Recruiter
+                    {welcomeSelectedRole === 'recruiter' && <Check className="h-3.5 w-3.5" />}
+                  </button>
+                </div>
               </div>
 
               {/* Fixed-height slot: hiding Login/Register must not move the content below. */}
@@ -6297,8 +6292,10 @@ export default function App() {
                 </AnimatePresence>
               </div>
 
-              {/* Clear separator: the Founder card stands alone. */}
-              <div className="my-4 flex items-center gap-3" aria-hidden="true">
+              {/* Middle slack: extra screen height collects between the role
+                  choices and the Founder card — never as top/bottom gaps. */}
+              <div className="min-h-6 flex-1" aria-hidden="true" />
+              <div className="mb-1 flex items-center gap-3" aria-hidden="true">
                 <span className="h-px flex-1 bg-slate-200" />
                 <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-sky-300" />
                 <span className="h-px flex-1 bg-slate-200" />
@@ -6315,7 +6312,7 @@ export default function App() {
                 </div>
               </div>
 
-              <p className="mt-5 flex items-center justify-center gap-1.5 text-center text-[11px] font-medium text-slate-400"><ShieldCheck className="h-3.5 w-3.5 text-emerald-500" /> Stay logged in until logout • Google or mobile/email login</p>
+              <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-[11px] font-medium text-slate-400"><ShieldCheck className="h-3.5 w-3.5 text-emerald-500" /> Stay logged in until logout • Google or mobile/email login</p>
               <div className="mt-2.5 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] font-extrabold text-sky-700">
                 <button type="button" onClick={() => openLegal('privacy')} className="hover:text-sky-900 hover:underline">Privacy Policy</button><span className="text-slate-300">•</span>
                 <button type="button" onClick={() => openLegal('terms')} className="hover:text-sky-900 hover:underline">Terms &amp; Privacy</button><span className="text-slate-300">•</span>
