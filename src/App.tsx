@@ -573,7 +573,10 @@ const EMPTY_SEEKER_PROFILE: SeekerProfile = {
 }
 const seekerProfileRequiredValues = (profile?: SeekerProfile): string[] => {
   if (!profile) return ['']
-  const common = [profile.experienceType, profile.desiredRole, profile.qualification, profile.expectedPackage, profile.state, profile.city, profile.currentHq, profile.noticePeriod, profile.twoWheeler]
+  // Expected package, current HQ / work location and notice period are
+  // optional by the founder's direction — they never block profile
+  // completion or Apply Now.
+  const common = [profile.experienceType, profile.desiredRole, profile.qualification, profile.state, profile.city, profile.twoWheeler]
   return profile.experienceType === 'fresher'
     ? [...common, profile.passingYear]
     : [...common, profile.totalExperience, profile.currentCompany, profile.currentRole, profile.currentPackage]
@@ -583,7 +586,7 @@ const isSeekerProfileComplete = (profile?: SeekerProfile) => {
   if (!seekerProfileRequiredValues(profile).every(v => v.trim().length > 0)) return false
   if (profile.experienceType === 'fresher') {
     const year = Number(profile.passingYear)
-    return /^\d{4}$/.test(profile.passingYear.trim()) && year >= 1990 && year <= 2026 && (profile.desiredRole === 'Trainee MR' || profile.desiredRole === 'Field MR')
+    return /^\d{4}$/.test(profile.passingYear.trim()) && year >= 1990 && year <= 2026
   }
   return true
 }
@@ -3439,7 +3442,6 @@ export default function App() {
   const updateSeekerProfileField = (field: keyof SeekerProfile, value: string) => {
     setSeekerProfileForm(prev => {
       const next = { ...prev, [field]: value } as SeekerProfile
-      if (field === 'experienceType' && value === 'fresher' && (next.desiredRole === 'ASM' || next.desiredRole === 'RSM')) next.desiredRole = 'Trainee MR'
       return next
     })
     setSeekerProfileError('')
@@ -3570,6 +3572,11 @@ export default function App() {
     navigate('recruiters')
     return true
   }
+  // Qualification select value: a stored free-text qualification (saved via
+  // the "Other" manual entry) displays as "Other" with the text in the box.
+  const seekerQualSelectValue = seekerProfileForm.qualification === 'Other' || (seekerProfileForm.qualification !== '' && !SEEKER_QUALIFICATIONS.includes(seekerProfileForm.qualification))
+    ? 'Other'
+    : seekerProfileForm.qualification
   const handleSaveSeekerProfile = async () => {
     if (!currentUser || currentUser.role !== 'seeker' || profileSaving) return
     const clean = (value: string) => value.trim().replace(/\s+/g, ' ')
@@ -3593,11 +3600,11 @@ export default function App() {
       updatedAt: new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }),
     }
     if (!profile.qualification) { setSeekerProfileError('Please select your qualification.'); return }
+    if (profile.qualification === 'Other') { setSeekerProfileError('Please type your qualification in the box below the select.'); return }
     if (!profile.desiredRole) { setSeekerProfileError('Please select the role you are looking for.'); return }
     if (profile.experienceType === 'fresher') {
       const year = Number(profile.passingYear)
       if (!/^\d{4}$/.test(profile.passingYear) || year < 1990 || year > 2026) { setSeekerProfileError('Freshers: please enter a correct passing year, for example 2025 or 2026.'); return }
-      if (profile.desiredRole !== 'Trainee MR' && profile.desiredRole !== 'Field MR') { setSeekerProfileError('Freshers can apply for Trainee MR or Field MR roles. Senior MR, ASM, RSM, ZSM and NSM roles require experience.'); return }
       profile.totalExperience = 'Fresher (0 years)'
       profile.currentCompany = 'Fresher — No current company'
       profile.currentRole = 'Fresher'
@@ -3609,11 +3616,8 @@ export default function App() {
       if (profile.currentPackage.length < 3) { setSeekerProfileError('Experienced candidates: please enter your current package, for example ₹4.5 LPA.'); return }
       profile.passingYear = ''
     }
-    if (profile.expectedPackage.length < 3) { setSeekerProfileError('Please enter your expected package, for example ₹4.0 - 4.5 LPA.'); return }
     if (!profile.state) { setSeekerProfileError('Please select your current state.'); return }
     if (profile.city.length < 2) { setSeekerProfileError('Please enter your current city.'); return }
-    if (profile.currentHq.length < 2) { setSeekerProfileError('Please enter your current HQ / work location.'); return }
-    if (!profile.noticePeriod) { setSeekerProfileError('Please select your notice period / joining availability.'); return }
     if (!profile.twoWheeler) { setSeekerProfileError('Please confirm whether you have a two-wheeler.'); return }
     setProfileSaving(true)
     try {
@@ -6244,7 +6248,7 @@ export default function App() {
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-amber-400 text-slate-900"><AlertTriangle className="h-5 w-5" /></span>
             <div className="min-w-0 flex-1">
               <p className="text-sm font-extrabold text-amber-900">Complete your required Job Seeker profile ({seekerProfileProgress(currentUser.profile)}%)</p>
-              <p className="mt-0.5 text-xs leading-relaxed text-amber-800">Freshers and experienced pharma professionals must fill role, experience, qualification, package and HQ details before applying.</p>
+              <p className="mt-0.5 text-xs leading-relaxed text-amber-800">Freshers and experienced pharma professionals must fill role, experience and qualification details before applying. Package, HQ and notice period are optional.</p>
             </div>
             <button onClick={openSeekerProfile} className="flex shrink-0 items-center justify-center gap-2 rounded-full bg-slate-900 px-5 py-2.5 text-sm font-bold text-white"><User className="h-4 w-4" /> Complete Profile</button>
           </div>
@@ -6756,12 +6760,12 @@ export default function App() {
                         {renderSeekerProfileEditRow('currentPackage', 'Current Package', accountSeekerProfile.currentPackage, true)}
                       </>
                     )}
-                    {renderSeekerProfileEditRow('expectedPackage', 'Expected Package', accountSeekerProfile.expectedPackage, true)}
+                    {renderSeekerProfileEditRow('expectedPackage', 'Expected Package', accountSeekerProfile.expectedPackage)}
                     {renderSeekerProfileEditRow('state', 'Current State', accountSeekerProfile.state, true)}
                     {renderSeekerProfileEditRow('city', 'Current City', accountSeekerProfile.city, true)}
-                    {renderSeekerProfileEditRow('currentHq', 'Current HQ', accountSeekerProfile.currentHq, true)}
+                    {renderSeekerProfileEditRow('currentHq', 'Current HQ', accountSeekerProfile.currentHq)}
                     {renderSeekerProfileEditRow('preferredHq', 'Preferred HQ', accountSeekerProfile.preferredHq)}
-                    {renderSeekerProfileEditRow('noticePeriod', 'Notice Period / Joining', accountSeekerProfile.noticePeriod, true)}
+                    {renderSeekerProfileEditRow('noticePeriod', 'Notice Period / Joining', accountSeekerProfile.noticePeriod)}
                     {renderSeekerProfileEditRow('twoWheeler', 'Two-Wheeler', accountSeekerProfile.twoWheeler, true)}
                     {renderSeekerProfileEditRow('skills', 'Skills', accountSeekerProfile.skills)}
                     {renderSeekerProfileEditRow('profilePhoto', 'Profile Photo', accountSeekerProfile.profilePhoto ? 'Photo added' : undefined)}
@@ -6884,15 +6888,18 @@ export default function App() {
                   <div className="mt-3 grid gap-3 sm:grid-cols-2">
                     <div>
                       <label className="mb-1 flex items-center justify-between gap-2 text-xs font-bold text-slate-600"><span>Qualification *</span><Pencil className="h-3.5 w-3.5 shrink-0 text-sky-500" /></label>
-                      <select data-profile-field="qualification" value={seekerProfileForm.qualification} onChange={e => updateSeekerProfileField('qualification', e.target.value)} className={`w-full rounded-xl border bg-white px-3 py-3 text-sm outline-none focus:border-sky-500 ${profileEditField === 'qualification' ? 'border-sky-500 ring-4 ring-sky-100' : ''}`}>
+                      <select data-profile-field="qualification" value={seekerQualSelectValue} onChange={e => updateSeekerProfileField('qualification', e.target.value)} className={`w-full rounded-xl border bg-white px-3 py-3 text-sm outline-none focus:border-sky-500 ${profileEditField === 'qualification' ? 'border-sky-500 ring-4 ring-sky-100' : ''}`}>
                         <option value="">Select qualification</option>
                         {SEEKER_QUALIFICATIONS.map(q => <option key={q} value={q}>{q}</option>)}
                       </select>
+                      {seekerQualSelectValue === 'Other' && (
+                        <input data-profile-field="qualificationOther" value={seekerProfileForm.qualification === 'Other' ? '' : seekerProfileForm.qualification} onChange={e => updateSeekerProfileField('qualification', e.target.value)} placeholder="Please specify your qualification" className={`mt-2 w-full rounded-xl border bg-white px-3 py-3 text-sm outline-none focus:border-sky-500 ${profileEditField === 'qualification' ? 'border-sky-500 ring-4 ring-sky-100' : ''}`} />
+                      )}
                     </div>
                     <div>
                       <label className="mb-1 flex items-center justify-between gap-2 text-xs font-bold text-slate-600"><span>Role You Are Looking For *</span><Pencil className="h-3.5 w-3.5 shrink-0 text-sky-500" /></label>
                       <select data-profile-field="desiredRole" value={seekerProfileForm.desiredRole} onChange={e => updateSeekerProfileField('desiredRole', e.target.value)} className={`w-full rounded-xl border bg-white px-3 py-3 text-sm outline-none focus:border-sky-500 ${profileEditField === 'desiredRole' ? 'border-sky-500 ring-4 ring-sky-100' : ''}`}>
-                        {(seekerProfileForm.experienceType === 'fresher' ? ['Trainee MR', 'Field MR'] : JOB_ROLES).map(roleName => <option key={roleName} value={roleName}>{getRoleLabel(roleName)}</option>)}
+                        {JOB_ROLES.map(roleName => <option key={roleName} value={roleName}>{getRoleLabel(roleName)}</option>)}
                       </select>
                     </div>
 
@@ -6930,7 +6937,7 @@ export default function App() {
                     )}
 
                     <div>
-                      <label className="mb-1 flex items-center justify-between gap-2 text-xs font-bold text-slate-600"><span>Expected Package *</span><Pencil className="h-3.5 w-3.5 shrink-0 text-sky-500" /></label>
+                      <label className="mb-1 flex items-center justify-between gap-2 text-xs font-bold text-slate-600"><span>Expected Package (Optional)</span><Pencil className="h-3.5 w-3.5 shrink-0 text-sky-500" /></label>
                       <input data-profile-field="expectedPackage" value={seekerProfileForm.expectedPackage} onChange={e => updateSeekerProfileField('expectedPackage', e.target.value)} placeholder="e.g. ₹4.0 - 4.5 LPA" className={`w-full rounded-xl border bg-white px-3 py-3 text-sm outline-none focus:border-sky-500 ${profileEditField === 'expectedPackage' ? 'border-sky-500 ring-4 ring-sky-100' : ''}`} />
                     </div>
                     <div>
@@ -6945,7 +6952,7 @@ export default function App() {
                       <input data-profile-field="city" value={seekerProfileForm.city} onChange={e => updateSeekerProfileField('city', e.target.value)} placeholder="e.g. Hyderabad" className={`w-full rounded-xl border bg-white px-3 py-3 text-sm outline-none focus:border-sky-500 ${profileEditField === 'city' ? 'border-sky-500 ring-4 ring-sky-100' : ''}`} />
                     </div>
                     <div>
-                      <label className="mb-1 flex items-center justify-between gap-2 text-xs font-bold text-slate-600"><span>Current HQ / Work Location *</span><Pencil className="h-3.5 w-3.5 shrink-0 text-sky-500" /></label>
+                      <label className="mb-1 flex items-center justify-between gap-2 text-xs font-bold text-slate-600"><span>Current HQ / Work Location (Optional)</span><Pencil className="h-3.5 w-3.5 shrink-0 text-sky-500" /></label>
                       <input data-profile-field="currentHq" value={seekerProfileForm.currentHq} onChange={e => updateSeekerProfileField('currentHq', e.target.value)} placeholder="e.g. Hyderabad - Ameerpet" className={`w-full rounded-xl border bg-white px-3 py-3 text-sm outline-none focus:border-sky-500 ${profileEditField === 'currentHq' ? 'border-sky-500 ring-4 ring-sky-100' : ''}`} />
                     </div>
                     <div>
@@ -6953,7 +6960,7 @@ export default function App() {
                       <input data-profile-field="preferredHq" value={seekerProfileForm.preferredHq} onChange={e => updateSeekerProfileField('preferredHq', e.target.value)} placeholder="e.g. Hyderabad / Bengaluru" className={`w-full rounded-xl border bg-white px-3 py-3 text-sm outline-none focus:border-sky-500 ${profileEditField === 'preferredHq' ? 'border-sky-500 ring-4 ring-sky-100' : ''}`} />
                     </div>
                     <div>
-                      <label className="mb-1 flex items-center justify-between gap-2 text-xs font-bold text-slate-600"><span>Notice Period / Joining *</span><Pencil className="h-3.5 w-3.5 shrink-0 text-sky-500" /></label>
+                      <label className="mb-1 flex items-center justify-between gap-2 text-xs font-bold text-slate-600"><span>Notice Period / Joining (Optional)</span><Pencil className="h-3.5 w-3.5 shrink-0 text-sky-500" /></label>
                       <select data-profile-field="noticePeriod" value={seekerProfileForm.noticePeriod} onChange={e => updateSeekerProfileField('noticePeriod', e.target.value)} className={`w-full rounded-xl border bg-white px-3 py-3 text-sm outline-none focus:border-sky-500 ${profileEditField === 'noticePeriod' ? 'border-sky-500 ring-4 ring-sky-100' : ''}`}>
                         <option value="">Select availability</option>
                         {['Immediate', '15 days', '30 days', '45 days', '60 days'].map(np => <option key={np} value={np}>{np}</option>)}
