@@ -2525,21 +2525,18 @@ export default function App() {
       setSeekerProfileForm(account.profile ?? EMPTY_SEEKER_PROFILE)
       setSeekerProfileError('')
       if (!options?.silent) setToast(isNewAccount ? `Account created ✅ Welcome, ${account.name}! Complete your required job profile to apply.` : `Welcome back, ${account.name}! Please complete your required job profile to apply.`)
-      // Silent restore: a refresh stays on the restored page. A fresh app
-      // open goes straight to this seeker's own profile page — once logged
-      // in, Welcome is never shown again until logout.
-      if (!options?.silent || !isPageRefresh()) navigate('profile', { resetHistory: true })
+      // Logged-in seekers always land on their own first place — the profile
+      // page — never Welcome and never the last-work screen (any load type).
+      navigate('profile', { resetHistory: true })
       return
     }
     if (!options?.silent) setToast(isNewAccount ? `Account created ✅ Welcome, ${account.name}!` : `Welcome back, ${account.name}! You will stay logged in until you logout ✅`)
-    // Silent session restore: a refresh stays on the page it was restored
-    // to. A fresh app open goes straight to the user's own page (home for
-    // Job Seeker, recruiters view for Recruiter) — once logged in, Welcome
-    // is never shown again until logout. Guests still boot to Welcome, and
-    // half-finished logins (no app account yet) never get jumped anywhere.
-    if (!options?.silent || !isPageRefresh()) {
-      navigate(destinationForRole(account.role), { resetHistory: true })
-    }
+    // Logged-in users always land on their own first page (home for Job
+    // Seeker, recruiters view for Recruiter) — never Welcome and never the
+    // last-work stopped screen, on any load type. Guests still boot to
+    // Welcome, and half-finished logins (no app account yet) never get
+    // jumped anywhere.
+    navigate(destinationForRole(account.role), { resetHistory: true })
   }
   const fetchOrCreateAuthProfiles = async (user: SupabaseUser, preferredRole?: EntryRole | null): Promise<Account[]> => {
     const profiles = await fetchAuthProfilesForCurrentUser()
@@ -6882,7 +6879,12 @@ export default function App() {
               </div>
 
               <div className="mx-auto mt-5 max-w-3xl">
-                <form onSubmit={e => { e.preventDefault(); handleSaveSeekerProfile() }} className="rounded-3xl border bg-white p-5 shadow-sm sm:p-6">
+                <form onSubmit={e => { e.preventDefault(); handleSaveSeekerProfile() }} className="relative rounded-3xl border bg-white p-5 shadow-sm sm:p-6">
+                  {showAddFieldsOption && (
+                    <button type="button" onClick={openAddFieldsPopup} className="absolute right-3 top-3 z-10 flex items-center gap-1 rounded-full border-2 border-sky-300 bg-white px-3 py-1.5 text-[11px] font-extrabold text-sky-700 shadow-sm transition hover:bg-sky-50 active:scale-95 sm:right-4 sm:top-4">
+                      <Plus className="h-3.5 w-3.5" /> Add Fields
+                    </button>
+                  )}
                   <div className="rounded-2xl border border-sky-100 bg-sky-50 p-4">
                     <p className="flex items-center gap-2 text-xs font-extrabold tracking-widest text-sky-700"><LockKeyhole className="h-4 w-4" /> ACCOUNT DETAILS</p>
                     <div className="mt-3 grid gap-2 text-sm sm:grid-cols-3">
@@ -6938,18 +6940,10 @@ export default function App() {
                   </div>
 
                   <p className="mt-6 flex items-center justify-between gap-2 text-sm font-extrabold"><span>1. Are you a Fresher or Experienced? *</span><Pencil className="h-4 w-4 shrink-0 text-sky-500" /></p>
-                  <div className="mt-2 grid grid-cols-2 gap-2">
-                    <button type="button" data-profile-field="experienceType" onClick={() => updateSeekerProfileField('experienceType', 'fresher')} className={`rounded-2xl border-2 p-4 text-left transition ${seekerProfileForm.experienceType === 'fresher' ? 'border-emerald-500 bg-emerald-50' : 'border-slate-200 bg-white hover:bg-slate-50'} ${profileEditField === 'experienceType' ? 'ring-4 ring-sky-100' : ''}`}>
-                      <GraduationCap className={`h-6 w-6 ${seekerProfileForm.experienceType === 'fresher' ? 'text-emerald-600' : 'text-slate-400'}`} />
-                      <span className="mt-2 block text-sm font-extrabold">Fresher</span>
-                      <span className="block text-xs text-slate-500">No pharma field-force experience</span>
-                    </button>
-                    <button type="button" data-profile-field="experienceType" onClick={() => updateSeekerProfileField('experienceType', 'experienced')} className={`rounded-2xl border-2 p-4 text-left transition ${seekerProfileForm.experienceType === 'experienced' ? 'border-violet-500 bg-violet-50' : 'border-slate-200 bg-white hover:bg-slate-50'} ${profileEditField === 'experienceType' ? 'ring-4 ring-sky-100' : ''}`}>
-                      <Briefcase className={`h-6 w-6 ${seekerProfileForm.experienceType === 'experienced' ? 'text-violet-600' : 'text-slate-400'}`} />
-                      <span className="mt-2 block text-sm font-extrabold">Experienced</span>
-                      <span className="block text-xs text-slate-500">Currently / previously working</span>
-                    </button>
-                  </div>
+                  <select data-profile-field="experienceType" value={seekerProfileForm.experienceType} onChange={e => updateSeekerProfileField('experienceType', e.target.value)} className={`mt-2 w-full rounded-xl border bg-white px-3 py-3 text-sm outline-none focus:border-sky-500 ${profileEditField === 'experienceType' ? 'border-sky-500 ring-4 ring-sky-100' : ''}`}>
+                    <option value="fresher">Fresher — No pharma field-force experience</option>
+                    <option value="experienced">Experienced — Currently / previously working</option>
+                  </select>
 
                   <p className="mt-6 text-sm font-extrabold">2. Required job details</p>
                   <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -7003,13 +6997,6 @@ export default function App() {
                       </>
                     )}
 
-                    {showAddFieldsOption && (
-                      <div className="sm:col-span-2">
-                        <button type="button" onClick={openAddFieldsPopup} className="flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-sky-300 bg-sky-50 px-4 py-3 text-sm font-extrabold text-sky-700 transition hover:bg-sky-100 active:scale-[0.99]">
-                          <Plus className="h-4 w-4 shrink-0" /> Add Fields — Package, HQ, Notice (optional)
-                        </button>
-                      </div>
-                    )}
                     {optionalProfileFieldVisible('expectedPackage') && (
                     <div>
                       <label className="mb-1 flex items-center justify-between gap-2 text-xs font-bold text-slate-600"><span>Expected Package (Optional)</span><Pencil className="h-3.5 w-3.5 shrink-0 text-sky-500" /></label>
