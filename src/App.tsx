@@ -247,6 +247,15 @@ type SyncRecord = { id: string }
 // Vacancies are real only: no seeded jobs are bundled with the app.
 
 const LOCATIONS = ['All India', 'Telangana', 'Karnataka', 'Andhra Pradesh', 'Tamil Nadu', 'Maharashtra', 'Gujarat', 'Uttar Pradesh', 'Madhya Pradesh', 'West Bengal', 'Delhi']
+// Full States-of-India list for the Job Seeker profile "Current State"
+// popup picker (tick mark, only one). Delhi kept so previously saved
+// profiles still display and can be re-picked.
+const PROFILE_STATES: string[] = [
+  'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chhattisgarh', 'Delhi', 'Goa', 'Gujarat',
+  'Haryana', 'Himachal Pradesh', 'Jharkhand', 'Karnataka', 'Kerala', 'Madhya Pradesh', 'Maharashtra',
+  'Manipur', 'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha', 'Punjab', 'Rajasthan', 'Sikkim',
+  'Tamil Nadu', 'Telangana', 'Tripura', 'Uttar Pradesh', 'Uttarakhand', 'West Bengal',
+]
 const EXP_OPTIONS = ['All Experience', 'Fresher', 'Below 6 months', 'Above 6 months'] as const
 const JOB_ROLES = ['Trainee MR', 'Field MR', 'Senior MR', 'ASM', 'RSM', 'ZSM', 'NSM'] as const
 const ROLES = ['All Roles', ...JOB_ROLES] as const
@@ -1313,6 +1322,7 @@ export default function App() {
   const [addedOptionalProfileFields, setAddedOptionalProfileFields] = useState<(keyof SeekerProfile)[]>([])
   const [showAddFieldsPopup, setShowAddFieldsPopup] = useState(false)
   const [fieldsToAdd, setFieldsToAdd] = useState<(keyof SeekerProfile)[]>([])
+  const [showStatePickerPopup, setShowStatePickerPopup] = useState(false)
   const [profileEditField, setProfileEditField] = useState<keyof SeekerProfile | ''>('')
   const [accountEditField, setAccountEditField] = useState<'name' | 'email' | ''>('')
   const [accountEditValue, setAccountEditValue] = useState('')
@@ -3328,6 +3338,7 @@ export default function App() {
     setAddedOptionalProfileFields([])
     setShowAddFieldsPopup(false)
     setFieldsToAdd([])
+    setShowStatePickerPopup(false)
     setShowMobileMenu(false)
     setShowAccountMenu(false)
     navigate('profile')
@@ -6813,6 +6824,30 @@ export default function App() {
         </section>
       )}
       {/* JOB SEEKER PROFILE — required job data; Recruiters see it anonymously */}
+      {/* STATE PICKER POPUP — full States of India list, tick mark, only one */}
+      <AnimatePresence>
+        {showStatePickerPopup && (
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4" onClick={() => setShowStatePickerPopup(false)}>
+            <motion.div initial={{ scale: 0.95, y: 10 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.95, y: 10 }} onClick={e => e.stopPropagation()} className="flex max-h-[86vh] w-full max-w-[440px] flex-col rounded-3xl bg-white p-6 shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="state-picker-title">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-sky-50 text-sky-600"><MapPin className="h-7 w-7" /></div>
+              <h3 id="state-picker-title" className="mt-3 text-center text-xl font-extrabold">Select State</h3>
+              <p className="mt-1 text-center text-xs leading-relaxed text-slate-500">States of India — tap one state. Only one can be ticked.</p>
+              <div className="mt-4 min-h-0 flex-1 space-y-2 overflow-y-auto pr-1" role="listbox" aria-label="States of India">
+                {PROFILE_STATES.map(st => {
+                  const selected = seekerProfileForm.state === st
+                  return (
+                    <button key={st} type="button" role="option" aria-selected={selected} onClick={() => { updateSeekerProfileField('state', st); window.setTimeout(() => setShowStatePickerPopup(false), 220) }} className={`flex w-full items-center gap-3 rounded-xl border-2 p-3 text-left transition active:scale-[0.99] ${selected ? 'border-sky-600 bg-sky-600 text-white shadow' : 'border-slate-200 bg-white text-slate-800 hover:border-sky-300 hover:bg-sky-50'}`}>
+                      <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 ${selected ? 'border-white bg-white/20 text-white' : 'border-slate-300 bg-white'}`}>{selected && <Check className="h-4 w-4" />}</span>
+                      <span className="min-w-0 flex-1 text-sm font-extrabold">{st}</span>
+                    </button>
+                  )
+                })}
+              </div>
+              <button type="button" onClick={() => setShowStatePickerPopup(false)} className="mt-4 w-full rounded-full border py-2.5 text-sm font-bold">Close</button>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
       {/* ADD FIELDS POPUP — pick which hidden optional fields to add to the profile form */}
       <AnimatePresence>
         {showAddFieldsPopup && (
@@ -7005,10 +7040,10 @@ export default function App() {
                     )}
                     <div>
                       <label className="mb-1 flex items-center justify-between gap-2 text-xs font-bold text-slate-600"><span>Current State *</span><Pencil className="h-3.5 w-3.5 shrink-0 text-sky-500" /></label>
-                      <select data-profile-field="state" value={seekerProfileForm.state} onChange={e => updateSeekerProfileField('state', e.target.value)} className={`w-full rounded-xl border bg-white px-3 py-3 text-sm outline-none focus:border-sky-500 ${profileEditField === 'state' ? 'border-sky-500 ring-4 ring-sky-100' : ''}`}>
-                        <option value="">Select state</option>
-                        {LOCATIONS.slice(1).map(st => <option key={st} value={st}>{st}</option>)}
-                      </select>
+                      <button type="button" data-profile-field="state" onClick={() => setShowStatePickerPopup(true)} className={`flex w-full items-center justify-between gap-2 rounded-xl border bg-white px-3 py-3 text-left text-sm outline-none ${profileEditField === 'state' ? 'border-sky-500 ring-4 ring-sky-100' : 'border-slate-200'}`}>
+                        <span className={`min-w-0 truncate ${seekerProfileForm.state ? 'font-semibold text-slate-900' : 'text-slate-400'}`}>{seekerProfileForm.state || 'Select state'}</span>
+                        <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" />
+                      </button>
                     </div>
                     <div>
                       <label className="mb-1 flex items-center justify-between gap-2 text-xs font-bold text-slate-600"><span>Current City *</span><Pencil className="h-3.5 w-3.5 shrink-0 text-sky-500" /></label>
