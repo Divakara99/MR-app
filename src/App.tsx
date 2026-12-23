@@ -552,9 +552,16 @@ const loadInitialJobs = (): Job[] => {
   } catch { return [] }
 }
 const SEEKER_QUALIFICATIONS = ['B.Pharm', 'M.Pharm', 'D.Pharm', 'Pharm.D', 'B.Sc', 'M.Sc', 'B.Sc + MBA', 'Any Graduate', 'Other']
-// Hidden by default in the profile entry — revealed only via "Add Fields"
-// (or when they already hold a value). Never required for completion.
+// Hidden by default in the profile entry — revealed only through the
+// "Add Fields" popup (user picks what to add) or when they already hold a
+// value. Never required for completion.
 const OPTIONAL_SEEKER_PROFILE_FIELDS: (keyof SeekerProfile)[] = ['expectedPackage', 'currentHq', 'preferredHq', 'noticePeriod']
+const OPTIONAL_PROFILE_FIELD_LABELS: Partial<Record<keyof SeekerProfile, string>> = {
+  expectedPackage: 'Expected Package',
+  currentHq: 'Current HQ / Work Location',
+  preferredHq: 'Preferred HQ',
+  noticePeriod: 'Notice Period / Joining',
+}
 const SEEKER_EXPERIENCE_OPTIONS = ['0-6 months', '6 months - 1 year', '1-2 years', '2-4 years', '4-7 years', '7-10 years', '10-15 years', '15+ years']
 const EMPTY_SEEKER_PROFILE: SeekerProfile = {
   experienceType: 'fresher',
@@ -1303,7 +1310,9 @@ export default function App() {
   const resumeInputRef = useRef<HTMLInputElement>(null)
   const [seekerProfileError, setSeekerProfileError] = useState('')
   const [profileSaving, setProfileSaving] = useState(false)
-  const [showOptionalProfileFields, setShowOptionalProfileFields] = useState(false)
+  const [addedOptionalProfileFields, setAddedOptionalProfileFields] = useState<(keyof SeekerProfile)[]>([])
+  const [showAddFieldsPopup, setShowAddFieldsPopup] = useState(false)
+  const [fieldsToAdd, setFieldsToAdd] = useState<(keyof SeekerProfile)[]>([])
   const [profileEditField, setProfileEditField] = useState<keyof SeekerProfile | ''>('')
   const [accountEditField, setAccountEditField] = useState<'name' | 'email' | ''>('')
   const [accountEditValue, setAccountEditValue] = useState('')
@@ -3319,14 +3328,16 @@ export default function App() {
     setSeekerProfileForm(currentUser.profile ?? EMPTY_SEEKER_PROFILE)
     setSeekerProfileError('')
     setProfileEditField('')
-    setShowOptionalProfileFields(false)
+    setAddedOptionalProfileFields([])
+    setShowAddFieldsPopup(false)
+    setFieldsToAdd([])
     setShowMobileMenu(false)
     setShowAccountMenu(false)
     navigate('profile')
   }
   const openSeekerProfileField = (field: keyof SeekerProfile) => {
     if (!currentUser || currentUser.role !== 'seeker') return
-    if (OPTIONAL_SEEKER_PROFILE_FIELDS.includes(field)) setShowOptionalProfileFields(true)
+    if (OPTIONAL_SEEKER_PROFILE_FIELDS.includes(field)) setAddedOptionalProfileFields(prev => prev.includes(field) ? prev : [...prev, field])
     setSeekerProfileForm(currentUser.profile ?? EMPTY_SEEKER_PROFILE)
     setSeekerProfileError('')
     setProfileEditField(field)
@@ -3586,14 +3597,22 @@ export default function App() {
     : seekerProfileForm.qualification
   // Optional profile fields stay hidden until "Add Fields" is tapped; a field
   // that already holds a value always shows so it can be reviewed/edited.
-  const optionalProfileFieldVisible = (field: keyof SeekerProfile) => showOptionalProfileFields || Boolean(String(seekerProfileForm[field] ?? '').trim())
-  const showAddFieldsOption = !showOptionalProfileFields && OPTIONAL_SEEKER_PROFILE_FIELDS.some(f => !String(seekerProfileForm[f] ?? '').trim())
-  const handleAddOptionalFields = () => {
-    const firstHidden = OPTIONAL_SEEKER_PROFILE_FIELDS.find(f => !String(seekerProfileForm[f] ?? '').trim()) ?? 'expectedPackage'
-    setShowOptionalProfileFields(true)
+  const optionalProfileFieldVisible = (field: keyof SeekerProfile) => Boolean(String(seekerProfileForm[field] ?? '').trim()) || addedOptionalProfileFields.includes(field)
+  const hiddenOptionalProfileFields = OPTIONAL_SEEKER_PROFILE_FIELDS.filter(f => !optionalProfileFieldVisible(f))
+  const showAddFieldsOption = hiddenOptionalProfileFields.length > 0
+  const openAddFieldsPopup = () => {
+    setFieldsToAdd([])
+    setShowAddFieldsPopup(true)
+  }
+  const confirmAddFields = () => {
+    if (!fieldsToAdd.length) return
+    const firstAdded = OPTIONAL_SEEKER_PROFILE_FIELDS.find(f => fieldsToAdd.includes(f)) ?? fieldsToAdd[0]
+    setAddedOptionalProfileFields(prev => Array.from(new Set([...prev, ...fieldsToAdd])))
+    setShowAddFieldsPopup(false)
+    setFieldsToAdd([])
     window.setTimeout(() => {
-      document.querySelector(`[data-profile-field="${firstHidden}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
-    }, 80)
+      document.querySelector(`[data-profile-field="${firstAdded}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    }, 120)
   }
   const handleSaveSeekerProfile = async () => {
     if (!currentUser || currentUser.role !== 'seeker' || profileSaving) return
@@ -6797,6 +6816,36 @@ export default function App() {
         </section>
       )}
       {/* JOB SEEKER PROFILE — required job data; Recruiters see it anonymously */}
+      {/* ADD FIELDS POPUP — pick which hidden optional fields to add to the profile form */}
+      <AnimatePresence>
+        {showAddFieldsPopup && (
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4" onClick={() => setShowAddFieldsPopup(false)}>
+            <motion.div initial={{ scale: 0.95, y: 10 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.95, y: 10 }} onClick={e => e.stopPropagation()} className="max-h-[92vh] w-full max-w-[440px] overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="add-fields-title">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-sky-50 text-sky-600"><Plus className="h-7 w-7" /></div>
+              <h3 id="add-fields-title" className="mt-3 text-center text-xl font-extrabold">Add Fields</h3>
+              <p className="mt-1 text-center text-xs leading-relaxed text-slate-500">Select the optional fields you want. Only the fields you pick will appear in your profile form.</p>
+              <div className="mt-4 space-y-2" role="group" aria-label="Hidden optional profile fields">
+                {hiddenOptionalProfileFields.map(field => {
+                  const selected = fieldsToAdd.includes(field)
+                  return (
+                    <button key={field} type="button" aria-pressed={selected} onClick={() => setFieldsToAdd(prev => selected ? prev.filter(f => f !== field) : [...prev, field])} className={`flex w-full items-center gap-3 rounded-xl border-2 p-3 text-left transition active:scale-[0.99] ${selected ? 'border-sky-600 bg-sky-600 text-white shadow-lg' : 'border-slate-200 bg-white text-slate-800 hover:border-sky-300 hover:bg-sky-50'}`}>
+                      <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border-2 ${selected ? 'border-white bg-white/20 text-white' : 'border-slate-300 bg-white'}`}>{selected && <Check className="h-4 w-4" />}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-extrabold">{OPTIONAL_PROFILE_FIELD_LABELS[field] ?? String(field)}</span>
+                        <span className={`mt-0.5 block text-[10px] font-bold uppercase tracking-wide ${selected ? 'text-sky-100' : 'text-slate-400'}`}>Optional</span>
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+              <div className="mt-5 flex gap-2">
+                <button type="button" onClick={() => { setShowAddFieldsPopup(false); setFieldsToAdd([]) }} className="flex-1 rounded-full border py-2.5 text-sm font-bold">Cancel</button>
+                <button type="button" onClick={confirmAddFields} disabled={!fieldsToAdd.length} className="flex-1 rounded-full bg-slate-900 py-2.5 text-sm font-bold text-white disabled:opacity-40">Add Selected{fieldsToAdd.length ? ` (${fieldsToAdd.length})` : ''}</button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
       {page === 'profile' && (
         <section className="mx-auto max-w-[1120px] px-4 pb-8 pt-2">
           {!currentUser || !hasAuthenticated ? (
@@ -6956,7 +7005,7 @@ export default function App() {
 
                     {showAddFieldsOption && (
                       <div className="sm:col-span-2">
-                        <button type="button" onClick={handleAddOptionalFields} className="flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-sky-300 bg-sky-50 px-4 py-3 text-sm font-extrabold text-sky-700 transition hover:bg-sky-100 active:scale-[0.99]">
+                        <button type="button" onClick={openAddFieldsPopup} className="flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-sky-300 bg-sky-50 px-4 py-3 text-sm font-extrabold text-sky-700 transition hover:bg-sky-100 active:scale-[0.99]">
                           <Plus className="h-4 w-4 shrink-0" /> Add Fields — Package, HQ, Notice (optional)
                         </button>
                       </div>
