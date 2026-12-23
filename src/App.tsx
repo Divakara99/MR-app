@@ -960,8 +960,10 @@ const getAccountDestination = (account: Account): AppPage => {
   if (account.role === 'recruiter') return 'recruiters'
   return isSeekerProfileComplete(account.profile) ? 'home' : 'profile'
 }
-// Remember the last in-app page so a refresh OR a full app reopen returns to
-// the exact page the user was on (localStorage survives WebView restarts).
+// Remember the last in-app page so a refresh returns to the exact page the
+// user was on (localStorage survives WebView restarts). A fresh app open —
+// launcher icon, reopen after closing the app, or a restored OAuth return —
+// always starts from Welcome instead of resuming the last closing place.
 // The Admin panel is never stored or restored from here.
 const APP_PAGES: AppPage[] = ['welcome', 'auth', 'home', 'jobs', 'pricing', 'payment', 'recruiters', 'candidates', 'ai', 'saved', 'admin', 'postjob', 'profile', 'account', 'legal']
 const LAST_PAGE_KEY = 'mr-last-page-v1'
@@ -978,10 +980,21 @@ const writeLastPage = (p: AppPage) => {
   try { localStorage.setItem(LAST_PAGE_KEY, p) } catch { /* ignore */ }
 }
 const clearLastPage = () => { try { localStorage.removeItem(LAST_PAGE_KEY) } catch { /* ignore */ } }
+const isPageRefresh = (): boolean => {
+  try {
+    const [nav] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[]
+    return nav?.type === 'reload'
+  } catch { return false }
+}
 const getInitialPage = (): AppPage => {
-  // Refresh / app reopen returns to the exact page the user was on. Every
-  // page renders a guest or login-required fallback when the Supabase Auth
-  // session is gone, so restoring is always safe (admin is never stored).
+  // Only an explicit refresh (pull-to-refresh / F5) restores the last page.
+  // Every other load — app icon launch, reopen after closing the app, a
+  // restored task, or an OAuth return — starts from Welcome, so the app
+  // never continues from the last closing place. Cleared app data has no
+  // stored page and boots to Welcome either way. Every page renders a guest
+  // or login-required fallback when the Supabase Auth session is gone, so
+  // starting at Welcome is always safe (admin is never stored).
+  if (!isPageRefresh()) return 'welcome'
   return readLastPage() ?? 'welcome'
 }
 const normalizeSeekerProfile = (profile?: Record<string, unknown> | null): SeekerProfile | undefined => {
