@@ -2509,23 +2509,19 @@ export default function App() {
       setSeekerProfileForm(account.profile ?? EMPTY_SEEKER_PROFILE)
       setSeekerProfileError('')
       if (!options?.silent) setToast(isNewAccount ? `Account created ✅ Welcome, ${account.name}! Complete your required job profile to apply.` : `Welcome back, ${account.name}! Please complete your required job profile to apply.`)
-      if (!(options?.silent && page === 'profile')) navigate('profile', { resetHistory: true })
+      // Silent restore never navigates: a refresh stays on the restored page
+      // and a fresh app open stays on Welcome — the profile page renders its
+      // own login-required fallback when the user opens it.
+      if (!options?.silent) navigate('profile', { resetHistory: true })
       return
     }
     if (!options?.silent) setToast(isNewAccount ? `Account created ✅ Welcome, ${account.name}!` : `Welcome back, ${account.name}! You will stay logged in until you logout ✅`)
-    // Refresh (silent session restore): the boot flow already restored the
-    // last page — stay on it with no navigation jump, unless it is a
-    // pre-login screen or a page this role can no longer view.
-    const restoredPage = options?.silent ? readLastPage() : null
-    const safeRestored = restoredPage && restoredPage !== 'welcome' && restoredPage !== 'auth' ? restoredPage : null
-    const mustLeaveCurrentPage =
-      page === 'welcome' || page === 'auth' ||
-      (account.role === 'recruiter' && ['home', 'jobs', 'pricing', 'payment', 'saved', 'profile'].includes(page)) ||
-      (account.role === 'seeker' && page === 'candidates')
-    if (options?.silent && !mustLeaveCurrentPage && safeRestored) {
-      // Already showing the restored page — stay put (no jump, no scroll reset).
-    } else {
-      navigate((options?.silent && mustLeaveCurrentPage ? null : safeRestored) ?? destinationForRole(account.role), { resetHistory: true })
+    // Silent session restore never navigates: a refresh stays on the page it
+    // was restored to, and a fresh app open stays on Welcome (the boot start
+    // page). The app never jumps into home/profile/auth on its own — only a
+    // real login action (or an explicit tap) navigates.
+    if (!options?.silent) {
+      navigate(destinationForRole(account.role), { resetHistory: true })
     }
   }
   const fetchOrCreateAuthProfiles = async (user: SupabaseUser, preferredRole?: EntryRole | null): Promise<Account[]> => {
@@ -2695,7 +2691,10 @@ export default function App() {
         setAuthSessionUser(null)
         await clearGoogleAuthReturn()
         setAuthError('Admin does not use Google login. Please use the separate Admin Login with Admin ID/email and password.')
-        navigate('admin', { resetHistory: true })
+        // Boot-time (silent) session checks never navigate: a fresh app open
+        // stays on Welcome and a refresh stays where it was.
+        if (!options?.silent) navigate('admin', { resetHistory: true })
+        else setToast('Admin does not use Google login. Please use the separate Admin Login with Admin ID/email and password.')
         return
       }
 
@@ -2722,7 +2721,8 @@ export default function App() {
               setAuthStep('mobile')
               markAuthFieldTouched('identifier')
               showAuthFieldError('identifier', 'Job Seeker login is blocked because this mobile number has a Recruiter account. Delete the Recruiter account first, or login as Recruiter.')
-              navigate('auth', { resetHistory: true })
+              if (!options?.silent) navigate('auth', { resetHistory: true })
+              else setToast('Job Seeker login is blocked because this mobile number has a Recruiter account. Delete the Recruiter account first, or login as Recruiter.')
               return
             }
           }
@@ -2748,8 +2748,15 @@ export default function App() {
       setAuthStep('register')
       clearAuthErrors()
       resetAuthTouched()
-      navigate('auth', { resetHistory: true })
-      setToast('Google email verified ✅ Add your mobile number to complete this account profile.')
+      // Boot-time (silent) session checks never navigate away from the boot
+      // page: a fresh app open stays on Welcome (the user taps Job Seeker →
+      // Login/Register to continue this one-time Google profile setup) and a
+      // refresh stays on the restored page. Only a real Google return
+      // (SIGNED_IN) opens the completion form directly.
+      if (!options?.silent) {
+        navigate('auth', { resetHistory: true })
+        setToast('Google email verified ✅ Add your mobile number to complete this account profile.')
+      }
     } catch (error) {
       await supabase?.auth.signOut().catch(() => undefined)
       setAuthSessionUser(null)
@@ -2758,7 +2765,8 @@ export default function App() {
       setAuthStep('mobile')
       const mapped = mapAuthError(error, 'Google login could not be completed. Please try again, or login with your mobile number/email and password.', 'identifier')
       setAuthError(mapped.message)
-      navigate('auth', { resetHistory: true })
+      if (!options?.silent) navigate('auth', { resetHistory: true })
+      else setToast(mapped.message)
     } finally {
       googleAuthProcessingRef.current = false
       setGoogleAuthLoading(false)
@@ -4557,6 +4565,9 @@ export default function App() {
     const hashParams = new URLSearchParams(window.location.hash.startsWith('#') ? window.location.hash.slice(1) : '')
     const oauthError = searchParams.get('error_description') || searchParams.get('error') || hashParams.get('error_description') || hashParams.get('error')
     if (oauthError) {
+      // Consume the error params immediately so a restored app task can never
+      // replay this failure on the next open — the boot page stays Welcome.
+      try { window.history.replaceState(null, '', window.location.pathname) } catch { /* ignore */ }
       void clearGoogleAuthReturn()
       if (recoveryTargetAtLoad === 'admin') {
         setShowAdminForgot(true)
