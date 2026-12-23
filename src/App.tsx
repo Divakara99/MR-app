@@ -5076,6 +5076,10 @@ export default function App() {
       ? 'Fresher'
       : [profile?.totalExperience, profile?.currentRole ? `at ${profile.currentRole}` : '', profile?.currentCompany].filter(Boolean).join(' ') || '—'
     const locationLine = [profile?.city, profile?.state].filter(Boolean).join(', ') || '—'
+    // Every filled profile field travels with the application; private
+    // uploads (photo/resume) never do — the recruiter can ask for them.
+    const filled = (label: string, value?: string) =>
+      value && value.trim() ? `• ${label}: ${value.trim()}` : undefined
     return [
       `Hi ${job.contactPerson || 'Hiring Team'},`,
       '',
@@ -5088,12 +5092,20 @@ export default function App() {
       `• Applied role: ${getRoleLabel(job.type)}`,
       `• Qualification: ${profile?.qualification || '—'}`,
       `• Experience: ${experienceLine}`,
-      profile?.desiredRole ? `• Preferred role: ${profile.desiredRole}` : undefined,
+      filled('Passing year', profile?.passingYear),
+      filled('Preferred role', profile?.desiredRole),
       `• Expected CTC: ${profile?.expectedPackage || '—'}`,
+      filled('Current package', profile?.currentPackage),
+      filled('Notice period', profile?.noticePeriod),
+      filled('Current HQ', profile?.currentHq),
+      filled('Preferred HQ', profile?.preferredHq),
+      filled('Two-wheeler', profile?.twoWheeler),
+      filled('Skills', profile?.skills),
       `• Location: ${locationLine}`,
       '',
       'Please consider my application. Thank you.',
-      `— ${currentUser?.name || 'Candidate'} (via Pharma Jobs Sales)`,
+      `— ${currentUser?.name || 'Candidate'}`,
+      'Applied via Pharma Jobs Sales — The MR to NSM Jobs Network',
     ].filter(line => line !== undefined).join('\n')
   }
   // After the sponsored ad, hand the application to WhatsApp (job has a
@@ -5118,7 +5130,7 @@ export default function App() {
         return
       }
       if (job.email) {
-        const subject = `Application for ${job.title} — ${companyLabel}`
+        const subject = `Job application: ${currentUser?.name || 'Candidate'} — ${job.title} at ${companyLabel}`
         window.location.href = `mailto:${job.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(message)}`
         setToast('Opening Gmail — your application is filled. Tap Send ✅')
         return
@@ -5160,6 +5172,14 @@ export default function App() {
       return
     }
     if (isAdmin) { finishApply(job); return }
+    // Apply carries the candidate's filled profile to the recruiter — a
+    // guest has no profile, so sign in first (mandatory Job Seeker profile
+    // before Apply).
+    if (!currentUser || currentUser.role !== 'seeker') {
+      setToast('Login with your Job Seeker account to apply — your filled profile goes with the application.')
+      navigate('auth')
+      return
+    }
     // New rule: Apply Now plays one sponsored ad for Free, Starter and Pro users.
     setApplyAdProgress(0)
     setApplyAdJob(job)
