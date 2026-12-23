@@ -15,19 +15,30 @@ import android.webkit.WebViewClient;
 
 import com.google.android.gms.ads.MobileAds;
 
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+
 /**
- * Pharma Jobs Sales v1.1 — native Android shell.
+ * Pharma Jobs Sales v1.1 — native Android shell (pure Play Store app).
  *
  * Loads https://pharmajobssales.in inside a WebView so the app is a pure
- * Android application (no "Running in Chrome" TWA bar) while the product
- * keeps updating over the web. Google Mobile Ads is initialised natively and
- * registered with the WebView so AdMob banner/interstitial units render in
- * the page content.
+ * Android application (no "Running in Chrome" TWA bar). Content is pinned:
+ * the update gate only loads the site while it matches the web build this
+ * APK was pinned to — any web change makes the app show "Update available"
+ * (Play Store) instead of silently serving the new content to old versions.
+ * Google OAuth returns are captured through Android App Links so the session
+ * always lands inside the app, never in the external browser.
  */
 public class MainActivity extends Activity {
 
     private static final String HOME_ORIGIN = "https://pharmajobssales.in";
     private static final String HOME_HOST = "pharmajobssales.in";
+    private static final String VERSION_URL = HOME_ORIGIN + "/version.json";
     private static final int FILE_CHOOSER_REQUEST = 1001;
 
     private WebView webView;
@@ -109,15 +120,79 @@ public class MainActivity extends Activity {
             }
         });
 
-        if (savedInstanceState != null) {
+        Uri launchData = getIntent() != null ? getIntent().getData() : null;
+        if (launchData != null && HOME_HOST.equals(launchData.getHost())) {
+            // Launched by an App Link — the Google OAuth return (or a shared
+            // pharmajobssales.in link). Load it straight into the app's
+            // WebView so the session lands inside the app, never in the
+            // external browser.
+            webView.loadUrl(launchData.toString());
+        } else if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState);
         } else {
-            webView.loadUrl(HOME_ORIGIN + "/");
+            startVersionGate();
         }
 
         // Enables AdMob ads requested by the page (adsbygoogle tags) to be
         // served inside this WebView. Requires play-services-ads >= 20.6.0.
         MobileAds.registerWebView(webView);
+    }
+
+    /**
+     * Update gate — the core of "changes only reach users via a Play Store
+     * update". The app loads the site only while pharmajobssales.in is still
+     * on the exact web build this APK was pinned to at build time. When the
+     * site ships a newer build, old app versions show the bundled
+     * "Update available" screen with a Play Store button instead of the new
+     * content. If the version check itself fails (offline), the site is
+     * loaded anyway — an offline device cannot display it either way.
+     */
+    private void startVersionGate() {
+        new Thread(() -> {
+            final String live = fetchLiveVersion();
+            runOnUiThread(() -> {
+                if (isFinishing() || webView == null) return;
+                if (live != null && !live.isEmpty() && !live.equals(BuildConfig.APP_WEB_VERSION)) {
+                    webView.loadUrl("file:///android_asset/update.html");
+                } else {
+                    webView.loadUrl(HOME_ORIGIN + "/");
+                }
+            });
+        }, "version-gate").start();
+    }
+
+    private String fetchLiveVersion() {
+        HttpURLConnection connection = null;
+        try {
+            URL url = new URL(VERSION_URL + "?t=" + System.currentTimeMillis());
+            connection = (HttpURLConnection) url.openConnection();
+            connection.setConnectTimeout(5000);
+            connection.setReadTimeout(5000);
+            connection.setRequestProperty("Cache-Control", "no-cache");
+            connection.setRequestProperty("User-Agent", "PharmaJobsSalesApp/1.1");
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8))) {
+                StringBuilder body = new StringBuilder();
+                String line;
+                while ((line = reader.readLine()) != null) body.append(line);
+                return new JSONObject(body.toString()).optString("version", "");
+            }
+        } catch (Exception e) {
+            return null;
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        Uri data = intent.getData();
+        if (data != null && HOME_HOST.equals(data.getHost()) && webView != null) {
+            // App Link return while the app is already running — the Google
+            // OAuth callback. Keep the session inside the app's WebView.
+            webView.loadUrl(data.toString());
+        }
     }
 
     @Override
