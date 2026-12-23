@@ -11,7 +11,8 @@
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 
-        <!-- AdMob App ID (placeholder until the production IDs are wired). -->
+        <!-- AdMob App ID — Google's official test ID until the production
+             IDs of the fresh AdMob app are wired in app/build.gradle. -->
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
             android:value="${admobAppId}" />
