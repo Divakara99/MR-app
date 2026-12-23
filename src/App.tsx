@@ -552,6 +552,9 @@ const loadInitialJobs = (): Job[] => {
   } catch { return [] }
 }
 const SEEKER_QUALIFICATIONS = ['B.Pharm', 'M.Pharm', 'D.Pharm', 'Pharm.D', 'B.Sc', 'M.Sc', 'B.Sc + MBA', 'Any Graduate', 'Other']
+// Hidden by default in the profile entry — revealed only via "Add Fields"
+// (or when they already hold a value). Never required for completion.
+const OPTIONAL_SEEKER_PROFILE_FIELDS: (keyof SeekerProfile)[] = ['expectedPackage', 'currentHq', 'preferredHq', 'noticePeriod']
 const SEEKER_EXPERIENCE_OPTIONS = ['0-6 months', '6 months - 1 year', '1-2 years', '2-4 years', '4-7 years', '7-10 years', '10-15 years', '15+ years']
 const EMPTY_SEEKER_PROFILE: SeekerProfile = {
   experienceType: 'fresher',
@@ -1300,6 +1303,7 @@ export default function App() {
   const resumeInputRef = useRef<HTMLInputElement>(null)
   const [seekerProfileError, setSeekerProfileError] = useState('')
   const [profileSaving, setProfileSaving] = useState(false)
+  const [showOptionalProfileFields, setShowOptionalProfileFields] = useState(false)
   const [profileEditField, setProfileEditField] = useState<keyof SeekerProfile | ''>('')
   const [accountEditField, setAccountEditField] = useState<'name' | 'email' | ''>('')
   const [accountEditValue, setAccountEditValue] = useState('')
@@ -2512,18 +2516,19 @@ export default function App() {
       setSeekerProfileForm(account.profile ?? EMPTY_SEEKER_PROFILE)
       setSeekerProfileError('')
       if (!options?.silent) setToast(isNewAccount ? `Account created ✅ Welcome, ${account.name}! Complete your required job profile to apply.` : `Welcome back, ${account.name}! Please complete your required job profile to apply.`)
-      // Silent restore never navigates: a refresh stays on the restored page
-      // and a fresh app open stays on Welcome — the profile page renders its
-      // own login-required fallback when the user opens it.
-      if (!options?.silent) navigate('profile', { resetHistory: true })
+      // Silent restore: a refresh stays on the restored page. A fresh app
+      // open goes straight to this seeker's own profile page — once logged
+      // in, Welcome is never shown again until logout.
+      if (!options?.silent || !isPageRefresh()) navigate('profile', { resetHistory: true })
       return
     }
     if (!options?.silent) setToast(isNewAccount ? `Account created ✅ Welcome, ${account.name}!` : `Welcome back, ${account.name}! You will stay logged in until you logout ✅`)
-    // Silent session restore never navigates: a refresh stays on the page it
-    // was restored to, and a fresh app open stays on Welcome (the boot start
-    // page). The app never jumps into home/profile/auth on its own — only a
-    // real login action (or an explicit tap) navigates.
-    if (!options?.silent) {
+    // Silent session restore: a refresh stays on the page it was restored
+    // to. A fresh app open goes straight to the user's own page (home for
+    // Job Seeker, recruiters view for Recruiter) — once logged in, Welcome
+    // is never shown again until logout. Guests still boot to Welcome, and
+    // half-finished logins (no app account yet) never get jumped anywhere.
+    if (!options?.silent || !isPageRefresh()) {
       navigate(destinationForRole(account.role), { resetHistory: true })
     }
   }
@@ -3314,12 +3319,14 @@ export default function App() {
     setSeekerProfileForm(currentUser.profile ?? EMPTY_SEEKER_PROFILE)
     setSeekerProfileError('')
     setProfileEditField('')
+    setShowOptionalProfileFields(false)
     setShowMobileMenu(false)
     setShowAccountMenu(false)
     navigate('profile')
   }
   const openSeekerProfileField = (field: keyof SeekerProfile) => {
     if (!currentUser || currentUser.role !== 'seeker') return
+    if (OPTIONAL_SEEKER_PROFILE_FIELDS.includes(field)) setShowOptionalProfileFields(true)
     setSeekerProfileForm(currentUser.profile ?? EMPTY_SEEKER_PROFILE)
     setSeekerProfileError('')
     setProfileEditField(field)
@@ -3577,6 +3584,17 @@ export default function App() {
   const seekerQualSelectValue = seekerProfileForm.qualification === 'Other' || (seekerProfileForm.qualification !== '' && !SEEKER_QUALIFICATIONS.includes(seekerProfileForm.qualification))
     ? 'Other'
     : seekerProfileForm.qualification
+  // Optional profile fields stay hidden until "Add Fields" is tapped; a field
+  // that already holds a value always shows so it can be reviewed/edited.
+  const optionalProfileFieldVisible = (field: keyof SeekerProfile) => showOptionalProfileFields || Boolean(String(seekerProfileForm[field] ?? '').trim())
+  const showAddFieldsOption = !showOptionalProfileFields && OPTIONAL_SEEKER_PROFILE_FIELDS.some(f => !String(seekerProfileForm[f] ?? '').trim())
+  const handleAddOptionalFields = () => {
+    const firstHidden = OPTIONAL_SEEKER_PROFILE_FIELDS.find(f => !String(seekerProfileForm[f] ?? '').trim()) ?? 'expectedPackage'
+    setShowOptionalProfileFields(true)
+    window.setTimeout(() => {
+      document.querySelector(`[data-profile-field="${firstHidden}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    }, 80)
+  }
   const handleSaveSeekerProfile = async () => {
     if (!currentUser || currentUser.role !== 'seeker' || profileSaving) return
     const clean = (value: string) => value.trim().replace(/\s+/g, ' ')
@@ -6760,12 +6778,12 @@ export default function App() {
                         {renderSeekerProfileEditRow('currentPackage', 'Current Package', accountSeekerProfile.currentPackage, true)}
                       </>
                     )}
-                    {renderSeekerProfileEditRow('expectedPackage', 'Expected Package', accountSeekerProfile.expectedPackage)}
+                    {accountSeekerProfile.expectedPackage && renderSeekerProfileEditRow('expectedPackage', 'Expected Package', accountSeekerProfile.expectedPackage)}
                     {renderSeekerProfileEditRow('state', 'Current State', accountSeekerProfile.state, true)}
                     {renderSeekerProfileEditRow('city', 'Current City', accountSeekerProfile.city, true)}
-                    {renderSeekerProfileEditRow('currentHq', 'Current HQ', accountSeekerProfile.currentHq)}
-                    {renderSeekerProfileEditRow('preferredHq', 'Preferred HQ', accountSeekerProfile.preferredHq)}
-                    {renderSeekerProfileEditRow('noticePeriod', 'Notice Period / Joining', accountSeekerProfile.noticePeriod)}
+                    {accountSeekerProfile.currentHq && renderSeekerProfileEditRow('currentHq', 'Current HQ', accountSeekerProfile.currentHq)}
+                    {accountSeekerProfile.preferredHq && renderSeekerProfileEditRow('preferredHq', 'Preferred HQ', accountSeekerProfile.preferredHq)}
+                    {accountSeekerProfile.noticePeriod && renderSeekerProfileEditRow('noticePeriod', 'Notice Period / Joining', accountSeekerProfile.noticePeriod)}
                     {renderSeekerProfileEditRow('twoWheeler', 'Two-Wheeler', accountSeekerProfile.twoWheeler, true)}
                     {renderSeekerProfileEditRow('skills', 'Skills', accountSeekerProfile.skills)}
                     {renderSeekerProfileEditRow('profilePhoto', 'Profile Photo', accountSeekerProfile.profilePhoto ? 'Photo added' : undefined)}
@@ -6936,10 +6954,19 @@ export default function App() {
                       </>
                     )}
 
+                    {showAddFieldsOption && (
+                      <div className="sm:col-span-2">
+                        <button type="button" onClick={handleAddOptionalFields} className="flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-sky-300 bg-sky-50 px-4 py-3 text-sm font-extrabold text-sky-700 transition hover:bg-sky-100 active:scale-[0.99]">
+                          <Plus className="h-4 w-4 shrink-0" /> Add Fields — Package, HQ, Notice (optional)
+                        </button>
+                      </div>
+                    )}
+                    {optionalProfileFieldVisible('expectedPackage') && (
                     <div>
                       <label className="mb-1 flex items-center justify-between gap-2 text-xs font-bold text-slate-600"><span>Expected Package (Optional)</span><Pencil className="h-3.5 w-3.5 shrink-0 text-sky-500" /></label>
                       <input data-profile-field="expectedPackage" value={seekerProfileForm.expectedPackage} onChange={e => updateSeekerProfileField('expectedPackage', e.target.value)} placeholder="e.g. ₹4.0 - 4.5 LPA" className={`w-full rounded-xl border bg-white px-3 py-3 text-sm outline-none focus:border-sky-500 ${profileEditField === 'expectedPackage' ? 'border-sky-500 ring-4 ring-sky-100' : ''}`} />
                     </div>
+                    )}
                     <div>
                       <label className="mb-1 flex items-center justify-between gap-2 text-xs font-bold text-slate-600"><span>Current State *</span><Pencil className="h-3.5 w-3.5 shrink-0 text-sky-500" /></label>
                       <select data-profile-field="state" value={seekerProfileForm.state} onChange={e => updateSeekerProfileField('state', e.target.value)} className={`w-full rounded-xl border bg-white px-3 py-3 text-sm outline-none focus:border-sky-500 ${profileEditField === 'state' ? 'border-sky-500 ring-4 ring-sky-100' : ''}`}>
@@ -6951,14 +6978,19 @@ export default function App() {
                       <label className="mb-1 flex items-center justify-between gap-2 text-xs font-bold text-slate-600"><span>Current City *</span><Pencil className="h-3.5 w-3.5 shrink-0 text-sky-500" /></label>
                       <input data-profile-field="city" value={seekerProfileForm.city} onChange={e => updateSeekerProfileField('city', e.target.value)} placeholder="e.g. Hyderabad" className={`w-full rounded-xl border bg-white px-3 py-3 text-sm outline-none focus:border-sky-500 ${profileEditField === 'city' ? 'border-sky-500 ring-4 ring-sky-100' : ''}`} />
                     </div>
+                    {optionalProfileFieldVisible('currentHq') && (
                     <div>
                       <label className="mb-1 flex items-center justify-between gap-2 text-xs font-bold text-slate-600"><span>Current HQ / Work Location (Optional)</span><Pencil className="h-3.5 w-3.5 shrink-0 text-sky-500" /></label>
                       <input data-profile-field="currentHq" value={seekerProfileForm.currentHq} onChange={e => updateSeekerProfileField('currentHq', e.target.value)} placeholder="e.g. Hyderabad - Ameerpet" className={`w-full rounded-xl border bg-white px-3 py-3 text-sm outline-none focus:border-sky-500 ${profileEditField === 'currentHq' ? 'border-sky-500 ring-4 ring-sky-100' : ''}`} />
                     </div>
+                    )}
+                    {optionalProfileFieldVisible('preferredHq') && (
                     <div>
                       <label className="mb-1 flex items-center justify-between gap-2 text-xs font-bold text-slate-600"><span>Preferred HQ (Optional)</span><Pencil className="h-3.5 w-3.5 shrink-0 text-sky-500" /></label>
                       <input data-profile-field="preferredHq" value={seekerProfileForm.preferredHq} onChange={e => updateSeekerProfileField('preferredHq', e.target.value)} placeholder="e.g. Hyderabad / Bengaluru" className={`w-full rounded-xl border bg-white px-3 py-3 text-sm outline-none focus:border-sky-500 ${profileEditField === 'preferredHq' ? 'border-sky-500 ring-4 ring-sky-100' : ''}`} />
                     </div>
+                    )}
+                    {optionalProfileFieldVisible('noticePeriod') && (
                     <div>
                       <label className="mb-1 flex items-center justify-between gap-2 text-xs font-bold text-slate-600"><span>Notice Period / Joining (Optional)</span><Pencil className="h-3.5 w-3.5 shrink-0 text-sky-500" /></label>
                       <select data-profile-field="noticePeriod" value={seekerProfileForm.noticePeriod} onChange={e => updateSeekerProfileField('noticePeriod', e.target.value)} className={`w-full rounded-xl border bg-white px-3 py-3 text-sm outline-none focus:border-sky-500 ${profileEditField === 'noticePeriod' ? 'border-sky-500 ring-4 ring-sky-100' : ''}`}>
@@ -6966,6 +6998,7 @@ export default function App() {
                         {['Immediate', '15 days', '30 days', '45 days', '60 days'].map(np => <option key={np} value={np}>{np}</option>)}
                       </select>
                     </div>
+                    )}
                     <div>
                       <label className="mb-1 flex items-center justify-between gap-2 text-xs font-bold text-slate-600"><span>Two-Wheeler Available? *</span><Pencil className="h-3.5 w-3.5 shrink-0 text-sky-500" /></label>
                       <select data-profile-field="twoWheeler" value={seekerProfileForm.twoWheeler} onChange={e => updateSeekerProfileField('twoWheeler', e.target.value)} className={`w-full rounded-xl border bg-white px-3 py-3 text-sm outline-none focus:border-sky-500 ${profileEditField === 'twoWheeler' ? 'border-sky-500 ring-4 ring-sky-100' : ''}`}>
