@@ -5,7 +5,9 @@ Google Mobile Ads SDK attached. Replaces the TWA package on Google Play
 (same applicationId `in.pharmajobssales.app`, same keystore), so:
 
 - No more "Running in Chrome" bar — it is a regular native app.
-- AdMob banner/interstitial ads become possible (`MobileAds.registerWebView`).
+- Native AdMob ads (adaptive banner at the bottom + one interstitial per
+  app session) — the website itself carries **no ad code** (no AdSense), so
+  browsers visiting pharmajobssales.in stay ad-free.
 - Web deploys still update the product instantly (content loads from the site).
 
 ## Build
@@ -13,15 +15,31 @@ Google Mobile Ads SDK attached. Replaces the TWA package on Google Play
 Cloud only (repo has no local Java/Android SDK): the
 `.github/workflows/build-shell-aab.yml` workflow builds `shell-release-bundle`.
 
-## AdMob IDs
+## AdMob IDs (pure AdMob — no AdSense)
 
-`app/build.gradle` ships a **format-valid placeholder** App ID
-(`ca-app-pub-1111111111111111~2222222222`). Before any store release replace
-it with the production IDs for the fresh AdMob app created for package
+Ads are rendered **natively by the app**: an adaptive banner pinned to the
+bottom of every screen and **one interstitial per app session** (armed ~1.5 s
+after the first site page loads; never on the update screen). The web page
+carries **no ad code at all**, so browsers visiting pharmajobssales.in stay
+ad-free.
+
+`app/build.gradle` defaults to Google's **official test IDs** (App ID
+`ca-app-pub-3940256099942544~3347511713`, banner `…/6300978111`, interstitial
+`…/1033173712`) so any build shows clearly-labeled test ads instead of
+invalid-ID errors. Before a store release, swap the three defaults for the
+production IDs of the **fresh** AdMob app created for package
 `in.pharmajobssales.app` — **never reuse another app's AdMob IDs**:
 
-1. `ADMOB_APP_ID` env (workflow) or the `manifestPlaceholders` default → AdMob **App ID** (`ca-app-pub-…~…`).
-2. Web ad slots (next step) → **Banner unit ID** + **Interstitial unit ID**.
+1. **App ID** (`ca-app-pub-…~…`) → `manifestPlaceholders.admobAppId`
+   (meta-data `com.google.android.gms.ads.APPLICATION_ID`).
+2. **Banner unit** (created as `shell-banner`) → `ADMOB_BANNER_UNIT_ID`
+   BuildConfig field.
+3. **Interstitial unit** (created as `shell-interstitial`) →
+   `ADMOB_INTERSTITIAL_UNIT_ID` BuildConfig field.
+
+`ADMOB_APP_ID` / `ADMOB_BANNER_UNIT_ID` / `ADMOB_INTERSTITIAL_UNIT_ID` env
+vars override the defaults when set — no GitHub secret needed (the IDs ship
+inside every APK anyway, they are not secrets).
 
 ## Play Console (flip when v1.1 ships)
 

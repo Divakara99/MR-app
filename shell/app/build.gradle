@@ -17,13 +17,22 @@ android {
                 ? Integer.parseInt(System.getenv("GITHUB_RUN_NUMBER"))
                 : 17
         versionName "1.1.0"
-        // AdMob App ID: injected by CI via the ADMOB_APP_ID env var, or
-        // replace the format-valid placeholder below with the production
-        // ca-app-pub-XXXXXXXXXXXXXXXX~YYYYYYYYYY before a store release.
-        manifestPlaceholders += [
-                admobAppId: System.getenv("ADMOB_APP_ID")
-                        ?: "ca-app-pub-1111111111111111~2222222222"
-        ]
+        // AdMob IDs. Defaults are Google's OFFICIAL TEST IDs (app
+        // ca-app-pub-3940256099942544~3347511713, banner …/6300978111,
+        // interstitial …/1033173712) so a build without overrides shows
+        // clearly-labeled test ads instead of invalid-ID errors. Before a
+        // store release, swap the three defaults for the production IDs of
+        // the FRESH AdMob app for package in.pharmajobssales.app — never
+        // reuse another app's AdMob IDs. ADMOB_* env vars override when set.
+        def admobAppId = System.getenv("ADMOB_APP_ID")
+                ?: "ca-app-pub-3940256099942544~3347511713"
+        def admobBannerUnit = System.getenv("ADMOB_BANNER_UNIT_ID")
+                ?: "ca-app-pub-3940256099942544/6300978111"
+        def admobInterstitialUnit = System.getenv("ADMOB_INTERSTITIAL_UNIT_ID")
+                ?: "ca-app-pub-3940256099942544/1033173712"
+        manifestPlaceholders += [admobAppId: admobAppId]
+        buildConfigField "String", "ADMOB_BANNER_UNIT_ID", '"' + admobBannerUnit + '"'
+        buildConfigField "String", "ADMOB_INTERSTITIAL_UNIT_ID", '"' + admobInterstitialUnit + '"'
         // Update gate: the exact web build (version.json version on
         // pharmajobssales.in) this APK was pinned to by CI. The app only
         // loads the site while the live version matches — any web change

@@ -5,15 +5,25 @@ import android.app.Activity;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
-import android.view.ViewGroup;
+import android.util.DisplayMetrics;
+import android.view.View;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.LinearLayout;
 
+import com.google.android.gms.ads.AdError;
+import com.google.android.gms.ads.AdRequest;
+import com.google.android.gms.ads.AdSize;
+import com.google.android.gms.ads.AdView;
+import com.google.android.gms.ads.FullScreenContentCallback;
+import com.google.android.gms.ads.LoadAdError;
 import com.google.android.gms.ads.MobileAds;
+import com.google.android.gms.ads.interstitial.InterstitialAd;
+import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback;
 
 import org.json.JSONObject;
 
@@ -42,7 +52,12 @@ public class MainActivity extends Activity {
     private static final int FILE_CHOOSER_REQUEST = 1001;
 
     private WebView webView;
+    private AdView bannerView;
     private ValueCallback<Uri[]> filePathCallback;
+    private InterstitialAd interstitialAd;
+    private boolean siteFirstPageLoaded = false;
+    private boolean interstitialRequested = false;
+    private boolean interstitialShown = false;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -51,10 +66,27 @@ public class MainActivity extends Activity {
 
         MobileAds.initialize(this);
 
+        // Layout: the site on top, a native AdMob banner pinned to the
+        // bottom (shrink-to-fit — nothing is ever covered by the ad).
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+
         webView = new WebView(this);
-        webView.setLayoutParams(new ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        setContentView(webView);
+        webView.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        root.addView(webView);
+
+        DisplayMetrics display = getResources().getDisplayMetrics();
+        int bannerWidthDp = Math.max(320, Math.round(display.widthPixels / display.density));
+        bannerView = new AdView(this);
+        bannerView.setAdSize(AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(this, bannerWidthDp));
+        bannerView.setAdUnitId(BuildConfig.ADMOB_BANNER_UNIT_ID);
+        root.addView(bannerView, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        setContentView(root);
+        bannerView.loadAd(new AdRequest.Builder().build());
+        loadInterstitial();
 
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -87,6 +119,21 @@ public class MainActivity extends Activity {
                     // No installed app handles this scheme — ignore.
                 }
                 return true;
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                if (!siteFirstPageLoaded && url != null && url.startsWith(HOME_ORIGIN)) {
+                    // The gate passed and the site is up — arm one
+                    // interstitial per app session, shortly after the page
+                    // is usable. The update screen (file://) never arms it.
+                    siteFirstPageLoaded = true;
+                    view.postDelayed(() -> {
+                        interstitialRequested = true;
+                        showInterstitialIfReady();
+                    }, 1500);
+                }
             }
         });
 
@@ -133,8 +180,9 @@ public class MainActivity extends Activity {
             startVersionGate();
         }
 
-        // Enables AdMob ads requested by the page (adsbygoogle tags) to be
-        // served inside this WebView. Requires play-services-ads >= 20.6.0.
+        // Keeps the GMA SDK aware of this WebView. The ads themselves are
+        // served natively (bottom banner + one interstitial per session);
+        // the page carries no ad code, so browsers stay ad-free.
         MobileAds.registerWebView(webView);
     }
 
@@ -153,6 +201,8 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 if (isFinishing() || webView == null) return;
                 if (live != null && !live.isEmpty() && !live.equals(BuildConfig.APP_WEB_VERSION)) {
+                    // Update screen — no site, so no ad either.
+                    if (bannerView != null) bannerView.setVisibility(View.GONE);
                     webView.loadUrl("file:///android_asset/update.html");
                 } else {
                     webView.loadUrl(HOME_ORIGIN + "/");
@@ -181,6 +231,48 @@ public class MainActivity extends Activity {
         } finally {
             if (connection != null) connection.disconnect();
         }
+    }
+
+    /**
+     * Interstitial — one per app session, armed ~1.5 s after the first
+     * site page finishes loading (never on the update screen). Loaded at
+     * startup so the ad is ready by the time the delay elapses.
+     */
+    private void loadInterstitial() {
+        InterstitialAd.load(this, BuildConfig.ADMOB_INTERSTITIAL_UNIT_ID,
+                new AdRequest.Builder().build(),
+                new InterstitialAdLoadCallback() {
+                    @Override
+                    public void onAdLoaded(InterstitialAd ad) {
+                        interstitialAd = ad;
+                        showInterstitialIfReady();
+                    }
+
+                    @Override
+                    public void onAdFailedToLoad(LoadAdError error) {
+                        interstitialAd = null;
+                    }
+                });
+    }
+
+    private void showInterstitialIfReady() {
+        if (!interstitialRequested || interstitialShown || interstitialAd == null) return;
+        if (isFinishing() || !hasWindowFocus()) return;
+        interstitialShown = true;
+        InterstitialAd ad = interstitialAd;
+        interstitialAd = null;
+        ad.setFullScreenContentCallback(new FullScreenContentCallback() {
+            @Override
+            public void onAdDismissedFullScreenContent() {
+                // One interstitial per session — nothing to reload.
+            }
+
+            @Override
+            public void onAdFailedToShowFullScreenContent(AdError error) {
+                // Nothing shows this session; the next cold start reloads.
+            }
+        });
+        ad.show(this);
     }
 
     @Override
@@ -212,6 +304,18 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onPause() {
+        if (bannerView != null) bannerView.pause();
+        super.onPause();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (bannerView != null) bannerView.resume();
+    }
+
+    @Override
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
         if (webView != null) {
@@ -230,6 +334,10 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (bannerView != null) {
+            bannerView.destroy();
+            bannerView = null;
+        }
         if (webView != null) {
             webView.destroy();
             webView = null;
