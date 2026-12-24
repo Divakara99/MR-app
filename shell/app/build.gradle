@@ -11,11 +11,14 @@ android {
         minSdk 24
         targetSdk 36
         // Play requires monotonically increasing versionCodes on the same
-        // signing key. The cloud workflow seeds this from GITHUB_RUN_NUMBER,
-        // continuing the TWA sequence (same keystore K3, same package).
-        versionCode System.getenv("GITHUB_RUN_NUMBER") != null
-                ? Integer.parseInt(System.getenv("GITHUB_RUN_NUMBER"))
-                : 17
+        // signing key. The cloud workflow seeds APP_VERSION_CODE = 1000 +
+        // GITHUB_RUN_NUMBER (the shell workflow's own counter) so every
+        // build clears the closed-testing track's existing TWA codes
+        // (…16/17) and keeps rising. Fallback is for local builds only.
+        // Same keystore K3, same package — installs as an upgrade.
+        versionCode System.getenv("APP_VERSION_CODE") != null
+                ? Integer.parseInt(System.getenv("APP_VERSION_CODE"))
+                : 1004
         versionName "1.1.0"
         // Production AdMob IDs — the FRESH AdMob app created for package
         // in.pharmajobssales.app (never reuse another app's AdMob IDs).

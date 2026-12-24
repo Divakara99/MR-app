@@ -149,6 +149,12 @@ jobs:
           KEYSTORE_PASSWORD: ${{ steps.keystore.outputs.password }}
         run: |
           set -euo pipefail
+          # Version code must exceed everything already on the closed-testing
+          # track (TWA releases reached 16/17 while the shell workflow's own
+          # counter was still at 1–4). Seed 1000 + run number → 1005, 1006…
+          # Keep the 1000 offset in sync with shell/app/build.gradle.
+          export APP_VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))
+          echo "::notice::versionCode=$APP_VERSION_CODE (1000 + shell workflow run number)"
           if ! gradle -p shell bundleRelease --no-daemon > shell-build.log 2>&1; then
             echo "::error::gradle bundleRelease failed"
             grep -E "What went wrong|error:|FAILURE:" shell-build.log | head -40 | while IFS= read -r line; do
