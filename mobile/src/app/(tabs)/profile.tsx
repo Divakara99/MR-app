@@ -144,6 +144,9 @@ export default function ProfileScreen() {
         <Text style={styles.sectionLabel}>APP</Text>
         <View style={styles.group}>
           <Row glyph="📱" label="App version" value={`v${appVersion}`} />
+          <Row glyph="✨" label="AI Assistant" onPress={() => router.push('/ai')} />
+          <Row glyph="👑" label="Plans & Benefits" onPress={() => router.push('/plans')} />
+          <Row glyph="💳" label="Payment & My Plan" onPress={() => router.push('/payment')} />
           <Row glyph="🔗" label="Share App" onPress={() => void shareApp()} />
           <Row glyph="🔒" label="Privacy Policy" onPress={openPrivacy} />
         </View>

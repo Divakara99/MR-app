@@ -36,17 +36,17 @@ const MENU: { section: string; items: MenuEntry[] }[] = [
     items: [
       { key: 'users', glyph: '👥', label: 'Users List', route: '/admin/users' },
       { key: 'purchases', glyph: '🧾', label: 'Purchase List', route: '/admin/purchases' },
-      { key: 'payments', glyph: '💳', label: 'Payment List' },
+      { key: 'payments', glyph: '💳', label: 'Payment List', route: '/admin/payments' },
     ],
   },
   {
     section: 'SETTINGS & SUPPORT',
     items: [
-      { key: 'plan-settings', glyph: '📋', label: 'Plan Settings' },
-      { key: 'payment-settings', glyph: '💰', label: 'Payment Settings' },
-      { key: 'accounts', glyph: '🧩', label: 'Account Requests' },
-      { key: 'support', glyph: '🎫', label: 'Support Tickets' },
-      { key: 'settings', glyph: '⚙️', label: 'Settings' },
+      { key: 'plan-settings', glyph: '📋', label: 'Plan Settings', route: '/admin/plan-settings' },
+      { key: 'payment-settings', glyph: '💰', label: 'Payment Settings', route: '/admin/payment-settings' },
+      { key: 'accounts', glyph: '🧩', label: 'Account Requests', route: '/admin/accounts' },
+      { key: 'support', glyph: '🎫', label: 'Support Tickets', route: '/admin/support' },
+      { key: 'settings', glyph: '⚙️', label: 'Settings', route: '/admin/settings' },
     ],
   },
 ];
@@ -90,11 +90,6 @@ export default function AdminDashboard() {
 
   const openItem = (item: MenuEntry) => {
     if (item.route) router.push(item.route as never);
-    else
-      Alert.alert(
-        `${item.label}`,
-        'This Admin tool opens in the next build of the app — the dashboard, vacancies, users and purchases are live already.',
-      );
   };
 
   return (
@@ -163,7 +158,6 @@ export default function AdminDashboard() {
                     <Text style={[styles.menuLabel, !ready && styles.menuLabelSoon]} numberOfLines={2}>
                       {item.label}
                     </Text>
-                    {!ready && <Text style={styles.soonTag}>NEXT BUILD</Text>}
                   </TouchableOpacity>
                 );
               })}

@@ -14,6 +14,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { useAuth } from '@/context/auth';
 import { colors, PRIVACY_POLICY_URL, radius } from '@/lib/theme';
@@ -29,6 +30,8 @@ export default function SignInScreen() {
   const [mode, setMode] = useState<Mode>('in');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [name, setName] = useState('');
+  const [mobile, setMobile] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -64,19 +67,76 @@ export default function SignInScreen() {
       Alert.alert('Create Account', message);
       return;
     }
+    if (mode === 'up') {
+      const cleanName = name.trim().replace(/\s+/g, ' ');
+      const digits = mobile.replace(/[^0-9]/g, '').slice(-10);
+      if (cleanName.length < 3) {
+        const message = 'Enter your full name (at least 3 characters).';
+        setError(message);
+        Alert.alert('Create Account', message);
+        return;
+      }
+      if (digits.length !== 10) {
+        const message = 'Enter a correct 10-digit Indian mobile number.';
+        setError(message);
+        Alert.alert('Create Account', message);
+        return;
+      }
+    }
 
     setBusy(true);
     try {
       if (mode === 'in') {
         await signIn(email, password);
+        // Link any registration details captured before email confirmation.
+        try {
+          const raw = await AsyncStorage.getItem('pjs_pending_profile');
+          if (raw) {
+            const pending = JSON.parse(raw) as {
+              role: string;
+              name: string;
+              mobile: string;
+              email: string;
+            };
+            if (pending.email.toLowerCase() === email.trim().toLowerCase()) {
+              await supabase.rpc('upsert_auth_profile', {
+                p_role: pending.role,
+                p_name: pending.name,
+                p_mobile: pending.mobile,
+                p_email: pending.email,
+              });
+              await AsyncStorage.removeItem('pjs_pending_profile');
+            }
+          }
+        } catch {
+          // Best effort — Profile completion can retry later.
+        }
       } else {
         const result = await signUp(email, password);
+        const profile = {
+          role: entryRole.toLowerCase(),
+          name: name.trim().replace(/\s+/g, ' '),
+          mobile: mobile.replace(/[^0-9]/g, '').slice(-10),
+          email: email.trim().toLowerCase(),
+        };
         if (result === 'pending') {
+          await AsyncStorage.setItem('pjs_pending_profile', JSON.stringify(profile));
           Alert.alert(
             'Confirm your email',
             'We sent a confirmation link to your email. Confirm it, then sign in.',
           );
           setMode('in');
+        } else {
+          try {
+            await supabase.rpc('upsert_auth_profile', {
+              p_role: profile.role,
+              p_name: profile.name,
+              p_mobile: profile.mobile,
+              p_email: profile.email,
+            });
+          } catch {
+            // Best effort — account exists; profile link retries on next sign-in.
+          }
         }
       }
     } catch (caught) {
@@ -146,6 +206,32 @@ export default function SignInScreen() {
                 </Text>
               </TouchableOpacity>
             </View>
+
+            {mode === 'up' ? (
+              <>
+                <Text style={styles.label}>Full Name</Text>
+                <TextInput
+                  style={styles.input}
+                  value={name}
+                  onChangeText={setName}
+                  placeholder="Your real name"
+                  placeholderTextColor="#94A3B8"
+                  autoCorrect={false}
+                  editable={!busy}
+                />
+                <Text style={styles.label}>Mobile (10-digit)</Text>
+                <TextInput
+                  style={styles.input}
+                  value={mobile}
+                  onChangeText={setMobile}
+                  placeholder="9876543210"
+                  placeholderTextColor="#94A3B8"
+                  keyboardType="phone-pad"
+                  maxLength={12}
+                  editable={!busy}
+                />
+              </>
+            ) : null}
 
             <Text style={styles.label}>Email</Text>
             <TextInput

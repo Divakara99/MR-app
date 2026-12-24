@@ -46,8 +46,16 @@ export default function TabsLayout() {
         options={{ title: 'Saved', tabBarIcon: tabIcon('🔖') }}
       />
       <Tabs.Screen
+        name="ai"
+        options={{ title: 'AI Chat', tabBarIcon: tabIcon('✨') }}
+      />
+      <Tabs.Screen
+        name="plans"
+        options={{ title: 'Plans', tabBarIcon: tabIcon('👑') }}
+      />
+      <Tabs.Screen
         name="profile"
-        options={{ title: 'Profile', tabBarIcon: tabIcon('👤') }}
+        options={{ title: 'Account', tabBarIcon: tabIcon('👤') }}
       />
     </Tabs>
   );
