@@ -199,6 +199,30 @@ public class MainActivity extends Activity {
             public void showRewarded() {
                 runOnUiThread(() -> showNativeRewarded());
             }
+
+            /** Installed-app version for the menu footer: "v1.1.0 (1006)". */
+            @JavascriptInterface
+            public String getAppVersion() {
+                return "v" + BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")";
+            }
+
+            /** Update gate's "Check again" — re-runs the pin compare. On a
+             *  match the site loads exactly like a passing cold start. */
+            @JavascriptInterface
+            public void checkUpdate() {
+                new Thread(() -> {
+                    final String live = fetchLiveVersion();
+                    runOnUiThread(() -> {
+                        if (webView == null || isFinishing()) return;
+                        if (live != null && !live.isEmpty() && live.equals(BuildConfig.APP_WEB_VERSION)) {
+                            if (bannerView != null) bannerView.setVisibility(View.VISIBLE);
+                            webView.loadUrl(HOME_ORIGIN + "/");
+                        } else if (webView != null) {
+                            webView.evaluateJavascript("window.__gateResult&&window.__gateResult(false)", null);
+                        }
+                    });
+                }, "version-gate-check").start();
+            }
         }, "PharmaJobsAds");
     }
 
