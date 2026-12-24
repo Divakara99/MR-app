@@ -18,5 +18,5 @@
     "noImplicitAny": false,
     "strict": false
   },
-  "exclude": ["node_modules", "dist", "supabase/functions"]
+  "exclude": ["node_modules", "dist", "supabase/functions", "mobile"]
 }

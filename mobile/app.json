@@ -1,0 +1,38 @@
+{
+  "expo": {
+    "name": "Pharma Jobs Sales",
+    "slug": "pharmajobssales",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "scheme": "pharmajobssales",
+    "userInterfaceStyle": "light",
+    "android": {
+      "package": "in.pharmajobssales.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#0A4D8C",
+        "foregroundImage": "./assets/images/android-icon-foreground.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "output": "server",
+      "favicon": "./assets/images/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#0A4D8C",
+          "image": "./assets/images/splash-icon.png",
+          "imageWidth": 140
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    }
+  }
+}
