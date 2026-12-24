@@ -14,6 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/context/auth';
 import { checkIsAdmin } from '@/lib/admin';
+import { supabase } from '@/lib/supabase';
 import {
   APP_VERSION,
   PLAY_STORE_URL,
@@ -54,6 +55,7 @@ export default function ProfileScreen() {
   const { session, signOut } = useAuth();
   const [busy, setBusy] = useState(false);
   const [isAdminUser, setIsAdminUser] = useState(false);
+  const [memberRole, setMemberRole] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -64,6 +66,16 @@ export default function ProfileScreen() {
     } else {
       setIsAdminUser(false);
     }
+    void supabase
+      .rpc('list_auth_profiles_for_current_user')
+      .then(
+        ({ data }) => {
+          if (active && Array.isArray(data) && data.length > 0) {
+            setMemberRole((data[0] as { role: string }).role ?? '');
+          }
+        },
+        () => undefined,
+      );
     return () => {
       active = false;
     };
@@ -160,8 +172,26 @@ export default function ProfileScreen() {
           </>
         )}
 
+        <Text style={styles.sectionLabel}>SERVICES</Text>
+        <View style={styles.group}>
+          <Row glyph="➕" label="Post a Vacancy" onPress={() => router.push('/post-vacancy')} />
+          <Row glyph="🏢" label="For Recruiters" onPress={() => router.push('/recruiters')} />
+          {memberRole === 'recruiter' || isAdminUser ? (
+            <Row glyph="👥" label="Candidates List" onPress={() => router.push('/candidates')} />
+          ) : null}
+          <Row glyph="⚖️" label="Legal & Support" onPress={() => router.push('/legal')} />
+        </View>
+
         <Text style={styles.sectionLabel}>ACCOUNT</Text>
         <View style={styles.group}>
+          {memberRole === 'seeker' ? (
+            <Row
+              glyph="🗑️"
+              label="Delete Job Seeker Account"
+              onPress={() => router.push('/delete-account')}
+              danger
+            />
+          ) : null}
           <Row
             glyph="↩️"
             label={busy ? 'Signing out…' : 'Sign Out'}

@@ -28,6 +28,12 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 140
         }
+      ],
+      [
+        "react-native-google-mobile-ads",
+        {
+          "androidAppId": "ca-app-pub-3694622521401615~3240843484"
+        }
       ]
     ],
     "experiments": {
