@@ -1,6 +1,7 @@
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 import { jobFreshnessBadge, type Job } from '@/lib/jobs';
+import { shareJob } from '@/lib/share';
 import { colors, radius } from '@/lib/theme';
 
 type Props = {
@@ -33,15 +34,24 @@ export function JobCard({ job, onPress, saved, onToggleSave }: Props) {
             {job.company}
           </Text>
         </View>
-        {onToggleSave ? (
+        <View style={styles.iconRow}>
           <TouchableOpacity
-            onPress={onToggleSave}
+            onPress={() => void shareJob(job)}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-            accessibilityLabel={saved ? 'Remove bookmark' : 'Save job'}
+            accessibilityLabel="Share job card"
           >
-            <Text style={styles.bookmark}>{saved ? '🔖' : '📑'}</Text>
+            <Text style={styles.bookmark}>📤</Text>
           </TouchableOpacity>
-        ) : null}
+          {onToggleSave ? (
+            <TouchableOpacity
+              onPress={onToggleSave}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              accessibilityLabel={saved ? 'Remove bookmark' : 'Save job'}
+            >
+              <Text style={styles.bookmark}>{saved ? '🔖' : '📑'}</Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
       </View>
 
       <View style={styles.metaRow}>
@@ -95,6 +105,7 @@ const styles = StyleSheet.create({
   titleWrap: { flex: 1, paddingRight: 8 },
   title: { fontSize: 16, fontWeight: '800', color: colors.text, lineHeight: 21 },
   company: { marginTop: 2, fontSize: 13.5, fontWeight: '700', color: colors.primary },
+  iconRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   bookmark: { fontSize: 18, lineHeight: 22 },
   metaRow: { marginTop: 8, gap: 2 },
   meta: { fontSize: 12.5, color: colors.textMuted, fontWeight: '600' },

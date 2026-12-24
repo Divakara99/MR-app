@@ -34,8 +34,9 @@ import {
   saveDailyAccess,
 } from '@/lib/reveal';
 import { callUrl, jobFreshnessBadge, type Job } from '@/lib/jobs';
+import { shareJob } from '@/lib/share';
 import { supabase } from '@/lib/supabase';
-import { colors, radius, WEBSITE_URL } from '@/lib/theme';
+import { colors, radius } from '@/lib/theme';
 
 type Profile = {
   role: string;
@@ -57,6 +58,17 @@ const MetaRow = ({ label, value }: { label: string; value: string }) =>
     <View style={styles.metaRow}>
       <Text style={styles.metaLabel}>{label}</Text>
       <Text style={styles.metaValue}>{value}</Text>
+    </View>
+  ) : null;
+
+/** Headquarters gets its own row with a small highlight chip. */
+const HqRow = ({ value }: { value: string }) =>
+  value ? (
+    <View style={styles.metaRow}>
+      <Text style={styles.metaLabel}>Headquarters</Text>
+      <View style={styles.hqChip}>
+        <Text style={styles.hqChipText}>📍 {value}</Text>
+      </View>
     </View>
   ) : null;
 
@@ -178,7 +190,7 @@ export default function JobDetailsScreen() {
   const freshness = jobFreshnessBadge(job);
   const telUrl = contactVisible ? callUrl(job.phone) : '';
   const paragraphs = job.desc
-    .split(/\\n+/)
+    .split(/\n+|\\n+/)
     .map((line) => line.trim())
     .filter(Boolean);
   const postedByName = job.postedBy || 'M Divakar Reddy';
@@ -409,6 +421,21 @@ export default function JobDetailsScreen() {
       Alert.alert('Locked', 'This job opens after today’s Free access step is complete.');
       return;
     }
+    if (!contactVisible) {
+      // Applying requires the hiring contact to be revealed first.
+      Alert.alert(
+        'Reveal contact first',
+        'You can apply only after the hiring contact is revealed — this keeps applications genuine.',
+        [
+          { text: 'Not now', style: 'cancel' },
+          {
+            text: tier === 'free' ? 'Watch Real Ad & Reveal' : 'Reveal Contact',
+            onPress: () => void unlockContact(),
+          },
+        ],
+      );
+      return;
+    }
     setApplyBusy(true);
     const ad = await showInterstitialAd(); // real AdMob interstitial
     setApplyBusy(false);
@@ -433,6 +460,7 @@ export default function JobDetailsScreen() {
         onBack={() => router.back()}
         rightLabel={saved ? '🔖' : '📑'}
         onRight={onToggleSave}
+        onShare={() => void shareJob(job)}
       />
 
       <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
@@ -464,7 +492,8 @@ export default function JobDetailsScreen() {
         </View>
 
         <Section title="Job Overview">
-          <MetaRow label="Headquarters / City" value={job.hq} />
+          <MetaRow label="City" value={job.hq.split(' - ')[0].trim()} />
+          <HqRow value={job.hq} />
           <MetaRow label="State / Territory" value={job.state} />
           <MetaRow label="Division" value={job.division} />
           <MetaRow label="Role Type" value={job.type} />
@@ -586,14 +615,9 @@ export default function JobDetailsScreen() {
           <Text style={styles.contactHint}>
             {appliedNow
               ? 'Your details were handed off to the recruiter.'
-              : 'Your filled profile goes with the application. One real ad plays first — that keeps the app free.'}
-          </Text>
-        </Section>
-
-        <Section title="Territory Details">
-          <Text style={styles.para}>
-            {[job.hq, job.state, job.division].filter(Boolean).join(' • ') ||
-              'Territory details will be shared during the hiring discussion.'}
+              : contactVisible
+                ? 'Contact revealed — your filled profile goes with the application. One real ad plays first.'
+                : 'Reveal the hiring contact first, then Apply opens WhatsApp/email with your profile filled.'}
           </Text>
         </Section>
 
@@ -624,11 +648,13 @@ function Header({
   onBack,
   rightLabel,
   onRight,
+  onShare,
 }: {
   title: string;
   onBack: () => void;
   rightLabel?: string;
   onRight?: () => void;
+  onShare?: () => void;
 }) {
   return (
     <View style={styles.header}>
@@ -641,18 +667,28 @@ function Header({
         <Text style={styles.headerBack}>‹</Text>
       </TouchableOpacity>
       <Text style={styles.headerTitle}>{title}</Text>
-      {rightLabel ? (
-        <TouchableOpacity
-          onPress={onRight}
-          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-          style={styles.headerBtn}
-          accessibilityLabel="Toggle bookmark"
-        >
-          <Text style={styles.headerBookmark}>{rightLabel}</Text>
-        </TouchableOpacity>
-      ) : (
-        <View style={styles.headerBtn} />
-      )}
+      <View style={styles.headerActions}>
+        {onShare ? (
+          <TouchableOpacity
+            onPress={onShare}
+            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+            style={styles.headerBtn}
+            accessibilityLabel="Share this job"
+          >
+            <Text style={styles.headerBookmark}>📤</Text>
+          </TouchableOpacity>
+        ) : null}
+        {rightLabel ? (
+          <TouchableOpacity
+            onPress={onRight}
+            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+            style={styles.headerBtn}
+            accessibilityLabel="Toggle bookmark"
+          >
+            <Text style={styles.headerBookmark}>{rightLabel}</Text>
+          </TouchableOpacity>
+        ) : null}
+      </View>
     </View>
   );
 }
@@ -711,13 +747,25 @@ const styles = StyleSheet.create({
   metaRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    paddingVertical: 7,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
+    alignItems: 'center',
+    paddingVertical: 8,
+    borderBottomWidth: 1.5,
+    borderBottomColor: '#E2E8F0',
     gap: 12,
   },
-  metaLabel: { fontSize: 13, color: colors.textMuted, fontWeight: '700', flex: 1 },
-  metaValue: { fontSize: 13.5, color: colors.text, fontWeight: '800', flex: 1.4, textAlign: 'right' },
+  metaLabel: { fontSize: 13, color: '#334155', fontWeight: '900', flex: 1 },
+  metaValue: { fontSize: 13.5, color: colors.text, fontWeight: '900', flex: 1.4, textAlign: 'right' },
+  hqChip: {
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#FCD34D',
+    borderRadius: 999,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+    flexShrink: 1,
+  },
+  hqChipText: { fontSize: 12.5, fontWeight: '900', color: '#92400E', textAlign: 'right' },
+  headerActions: { flexDirection: 'row', alignItems: 'center' },
   para: { fontSize: 14, color: '#334155', lineHeight: 21.5, marginBottom: 6, fontWeight: '500' },
   lockBox: { alignItems: 'center', gap: 6, paddingVertical: 8 },
   lockEmoji: { fontSize: 34 },
