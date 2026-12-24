@@ -1,5 +1,5 @@
 import Constants from 'expo-constants';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Alert,
   Linking,
@@ -9,9 +9,11 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/context/auth';
+import { checkIsAdmin } from '@/lib/admin';
 import {
   APP_VERSION,
   PLAY_STORE_URL,
@@ -51,6 +53,21 @@ const Row = ({
 export default function ProfileScreen() {
   const { session, signOut } = useAuth();
   const [busy, setBusy] = useState(false);
+  const [isAdminUser, setIsAdminUser] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    if (session?.user.id) {
+      checkIsAdmin(session.user.id)
+        .then((ok) => active && setIsAdminUser(ok))
+        .catch(() => undefined);
+    } else {
+      setIsAdminUser(false);
+    }
+    return () => {
+      active = false;
+    };
+  }, [session?.user.id]);
 
   const email = session?.user.email ?? '';
   const initials = (email[0] || 'P').toUpperCase();
@@ -130,6 +147,15 @@ export default function ProfileScreen() {
           <Row glyph="🔗" label="Share App" onPress={() => void shareApp()} />
           <Row glyph="🔒" label="Privacy Policy" onPress={openPrivacy} />
         </View>
+
+        {isAdminUser && (
+          <>
+            <Text style={styles.sectionLabel}>ADMIN</Text>
+            <View style={styles.group}>
+              <Row glyph="👑" label="Admin Dashboard" onPress={() => router.push('/admin')} />
+            </View>
+          </>
+        )}
 
         <Text style={styles.sectionLabel}>ACCOUNT</Text>
         <View style={styles.group}>

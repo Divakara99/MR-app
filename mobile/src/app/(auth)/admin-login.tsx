@@ -42,7 +42,7 @@ export default function AdminLoginScreen() {
   const [forgotError, setForgotError] = useState('');
   const [forgotBusy, setForgotBusy] = useState(false);
 
-  if (!loading && session) return <Redirect href="/" />;
+  if (!loading && session) return <Redirect href="/admin" />;
 
   const resolveAdminEmail = async (identifier: string): Promise<string | null> => {
     const { data, error: rpcError } = await supabase.rpc('get_admin_auth_email', {
@@ -92,7 +92,8 @@ export default function AdminLoginScreen() {
         return;
       }
 
-      // Session is live — the tab layout redirects to the app automatically.
+      // Session is live — jump straight into the guarded Admin dashboard.
+      router.replace('/admin');
     } catch {
       setError(
         'Unable to login to Admin right now. Please check your internet connection and try again.',
