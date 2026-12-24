@@ -32,3 +32,28 @@ export function installWebAlertShim(): void {
     pressed?.onPress?.();
   };
 }
+
+/**
+ * react-native-web's touch-history bookkeeping logs this DEV-only
+ * console.error whenever a finger moves across the preview iframe boundary
+ * (lands on the Arena page, slides into the app) or during two-finger
+ * gestures: the surviving finger was never recorded as a touch-start, so the
+ * "single active touch" lookup fails. It is diagnostic-only — taps keep
+ * working — but it popped a red toast on every page of the browser preview
+ * and never ships in a release build.
+ *
+ * Must run AFTER Expo's LogBox has wrapped console.error (i.e. from a
+ * useEffect, never at module load): this filter then sits outermost, so the
+ * message is dropped before LogBox ever records a toast. Exactly that one
+ * message is filtered; every other console.error passes through untouched.
+ */
+let touchNoiseFiltered = false;
+export function installTouchNoiseFilter(): void {
+  if (Platform.OS !== 'web' || touchNoiseFiltered) return;
+  touchNoiseFiltered = true;
+  const original = console.error.bind(console);
+  console.error = (...args: unknown[]) => {
+    if (args[0] === 'Cannot find single active touch.') return;
+    original(...args);
+  };
+}

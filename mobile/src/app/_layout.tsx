@@ -1,10 +1,11 @@
+import { useEffect } from 'react';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AuthProvider } from '@/context/auth';
 import { JobsProvider } from '@/context/jobs';
-import { installWebAlertShim } from '@/lib/webAlert';
+import { installTouchNoiseFilter, installWebAlertShim } from '@/lib/webAlert';
 import { colors } from '@/lib/theme';
 
 // RN Alert is a no-op on web — every confirm dialog (Sign Out, Share,
@@ -12,6 +13,13 @@ import { colors } from '@/lib/theme';
 installWebAlertShim();
 
 export default function RootLayout() {
+  // Install AFTER first render: Expo's LogBox wraps console.error when the
+  // entry module loads, so the touch-noise filter has to sit OUTSIDE that
+  // wrapper to stop the red toast from ever being recorded.
+  useEffect(() => {
+    installTouchNoiseFilter();
+  }, []);
+
   return (
     <SafeAreaProvider>
       <AuthProvider>
