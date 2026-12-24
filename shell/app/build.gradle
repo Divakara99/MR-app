@@ -30,9 +30,12 @@ android {
                 ?: "ca-app-pub-3694622521401615/4502467616"
         def admobInterstitialUnit = System.getenv("ADMOB_INTERSTITIAL_UNIT_ID")
                 ?: "ca-app-pub-3694622521401615/6901400241"
+        def admobRewardedUnit = System.getenv("ADMOB_REWARDED_UNIT_ID")
+                ?: "ca-app-pub-3694622521401615/5019287023"
         manifestPlaceholders += [admobAppId: admobAppId]
         buildConfigField "String", "ADMOB_BANNER_UNIT_ID", '"' + admobBannerUnit + '"'
         buildConfigField "String", "ADMOB_INTERSTITIAL_UNIT_ID", '"' + admobInterstitialUnit + '"'
+        buildConfigField "String", "ADMOB_REWARDED_UNIT_ID", '"' + admobRewardedUnit + '"'
         // Update gate: the exact web build (version.json version on
         // pharmajobssales.in) this APK was pinned to by CI. The app only
         // loads the site while the live version matches — any web change
