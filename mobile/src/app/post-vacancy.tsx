@@ -17,9 +17,14 @@ import { supabase } from '@/lib/supabase';
 import { colors } from '@/lib/theme';
 
 const JOB_ROLES = ['Trainee MR', 'Field MR', 'Senior MR', 'ASM', 'RSM', 'ZSM', 'NSM'];
+// All 28 states of India (+ Delhi so UT vacancies stay selectable) and All India
+// for multi-state roles — dropdown instead of the old 11-chip shortcut list.
 const STATES = [
-  'All India', 'Telangana', 'Karnataka', 'Andhra Pradesh', 'Tamil Nadu', 'Maharashtra',
-  'Gujarat', 'Uttar Pradesh', 'Madhya Pradesh', 'West Bengal', 'Delhi',
+  'All India',
+  'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chhattisgarh', 'Delhi', 'Goa', 'Gujarat',
+  'Haryana', 'Himachal Pradesh', 'Jharkhand', 'Karnataka', 'Kerala', 'Madhya Pradesh', 'Maharashtra',
+  'Manipur', 'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha', 'Punjab', 'Rajasthan', 'Sikkim',
+  'Tamil Nadu', 'Telangana', 'Tripura', 'Uttar Pradesh', 'Uttarakhand', 'West Bengal',
 ];
 const EXP_OPTIONS = [
   'Fresher', 'Minimum 6 months', '0-2 yrs (Freshers can apply)', '0.5-2 yrs', '1-3 yrs',
@@ -29,16 +34,18 @@ const EXP_OPTIONS = [
 const CONTACT_TYPES = ['Manager', 'RBM (Regional Business Manager)', 'ZSM (Zonal Sales Manager)', 'HR'];
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+type Hq = { city: string; area: string };
+
 type Form = {
   company: string; title: string; division: string; type: string; state: string;
-  city: string; area: string; exp: string; ctc: string; vacancies: string;
+  hqs: Hq[]; exp: string; ctc: string; vacancies: string;
   qual: string; desc: string; contactType: string; contactPerson: string;
   phone: string; email: string; urgent: boolean;
 };
 
 const EMPTY: Form = {
   company: '', title: 'Medical Representative', division: '', type: 'Field MR',
-  state: 'Telangana', city: 'Hyderabad', area: '', exp: '0-2 yrs (Freshers can apply)',
+  state: 'Telangana', hqs: [{ city: '', area: '' }], exp: '0-2 yrs (Freshers can apply)',
   ctc: '', vacancies: '1', qual: 'B.Pharm / B.Sc / D.Pharm', desc: '',
   contactType: 'Manager', contactPerson: '', phone: '', email: '', urgent: false,
 };
@@ -50,9 +57,24 @@ export default function PostVacancyScreen() {
 
   const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((f) => ({ ...f, [key]: value }));
 
+  const setHq = (index: number, patch: Partial<Hq>) =>
+    setForm((f) => ({
+      ...f,
+      hqs: f.hqs.map((h, i) => (i === index ? { ...h, ...patch } : h)),
+    }));
+
+  const addHq = () => setForm((f) => ({ ...f, hqs: [...f.hqs, { city: '', area: '' }] }));
+
+  const removeHq = (index: number) =>
+    setForm((f) => ({ ...f, hqs: f.hqs.filter((_, i) => i !== index) }));
+
   const submit = useCallback(async () => {
     if (!form.company.trim() || !form.ctc.trim() || !form.contactPerson.trim() || !form.phone.trim() || !form.email.trim()) {
       Alert.alert('Missing details', 'Please fill Company, CTC, Contact Person Name, Contact Mobile Number and Contact Email.');
+      return;
+    }
+    if (form.hqs.length === 0 || form.hqs.some((h) => !h.city.trim())) {
+      Alert.alert('HQ required', 'HQ (City) is mandatory — fill the city for every HQ you added.');
       return;
     }
     if (!EMAIL_RE.test(form.email.trim())) {
@@ -66,7 +88,10 @@ export default function PostVacancyScreen() {
       const posterRole = own?.role === 'seeker' ? 'seeker' : own?.role === 'recruiter' ? 'recruiter' : 'seeker';
       const contactName = form.contactPerson.trim().split(' - ')[0].trim();
       const posterName = own?.name?.trim() || contactName;
-      const cityName = form.city.trim() || 'Hyderabad';
+      const hqValue = form.hqs
+        .map((h) => (h.area.trim() ? `${h.city.trim()} - ${h.area.trim()}` : h.city.trim()))
+        .join('; ');
+      const firstCity = form.hqs[0].city.trim();
       const recordId = `pending-${Date.now()}`;
       const payload = {
         id: recordId,
@@ -74,7 +99,7 @@ export default function PostVacancyScreen() {
         color: '#0284c7',
         division: form.division.trim() || `${form.company.trim()} — General Division`,
         title: form.title.trim() || 'Medical Representative',
-        hq: form.area.trim() ? `${cityName} - ${form.area.trim()}` : cityName,
+        hq: hqValue,
         state: form.state,
         exp: form.exp,
         ctc: form.ctc.trim(),
@@ -87,7 +112,7 @@ export default function PostVacancyScreen() {
         hot: false,
         desc:
           form.desc.trim() ||
-          `Opening at ${form.company.trim()} for ${cityName} HQ. Submitted by a ${posterRole === 'seeker' ? 'Job Seeker' : 'Recruiter'} member — under verification by M Divakar Reddy.`,
+          `Opening at ${form.company.trim()} for ${firstCity} HQ. Submitted by a ${posterRole === 'seeker' ? 'Job Seeker' : 'Recruiter'} member — under verification by M Divakar Reddy.`,
         contactPerson: `${contactName} - ${form.contactType.split(' ')[0]}`,
         phone: form.phone.trim(),
         email: form.email.trim().toLowerCase(),
@@ -142,32 +167,41 @@ export default function PostVacancyScreen() {
           <Field label="Job Title" value={form.title} onChangeText={(t) => set('title', t)} placeholder="Medical Representative" />
           <Field label="Division" value={form.division} onChangeText={(t) => set('division', t)} placeholder="e.g. Cardio Diabetic" />
 
-          <Text style={styles.label}>Role</Text>
-          <View style={styles.chips}>
-            {JOB_ROLES.map((r) => (
-              <TouchableOpacity key={r} onPress={() => set('type', r)} style={[styles.chip, form.type === r && styles.chipOn]}>
-                <Text style={[styles.chipText, form.type === r && styles.chipTextOn]}>{r}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
+          <SelectField label="Role" value={form.type} options={JOB_ROLES} onChange={(v) => set('type', v)} />
+          <SelectField label="State" value={form.state} options={STATES} onChange={(v) => set('state', v)} />
 
-          <Text style={styles.label}>State</Text>
-          <View style={styles.chips}>
-            {STATES.map((s) => (
-              <TouchableOpacity key={s} onPress={() => set('state', s)} style={[styles.chip, form.state === s && styles.chipOn]}>
-                <Text style={[styles.chipText, form.state === s && styles.chipTextOn]}>{s}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-
-          <View style={styles.row2}>
-            <View style={{ flex: 1 }}>
-              <Field label="City (HQ)" value={form.city} onChangeText={(t) => set('city', t)} placeholder="e.g. Hyderabad" />
+          <Text style={styles.label}>HQ (City) *</Text>
+          {form.hqs.map((hq, i) => (
+            <View key={`hq-${i}`} style={styles.hqRow}>
+              <TextInput
+                value={hq.city}
+                onChangeText={(t) => setHq(i, { city: t })}
+                placeholder="City (HQ) *"
+                placeholderTextColor="#94a3b8"
+                style={[styles.input, styles.hqInput]}
+              />
+              <TextInput
+                value={hq.area}
+                onChangeText={(t) => setHq(i, { area: t })}
+                placeholder="HQ Area (optional)"
+                placeholderTextColor="#94a3b8"
+                style={[styles.input, styles.hqInput]}
+              />
+              {form.hqs.length > 1 ? (
+                <TouchableOpacity
+                  onPress={() => removeHq(i)}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  style={styles.hqRemove}
+                  accessibilityLabel="Remove this HQ"
+                >
+                  <Text style={styles.hqRemoveText}>✕</Text>
+                </TouchableOpacity>
+              ) : null}
             </View>
-            <View style={{ flex: 1 }}>
-              <Field label="HQ Area (optional)" value={form.area} onChangeText={(t) => set('area', t)} placeholder="e.g. Ameerpet" />
-            </View>
-          </View>
+          ))}
+          <TouchableOpacity onPress={addHq} style={styles.hqAdd} activeOpacity={0.75}>
+            <Text style={styles.hqAddText}>＋ Add another HQ</Text>
+          </TouchableOpacity>
 
           <Text style={styles.label}>Experience Required</Text>
           <View style={styles.chips}>
@@ -249,6 +283,57 @@ function Field({
   );
 }
 
+/** Press-to-open dropdown (works on native + web without a picker package). */
+function SelectField({
+  label, value, options, onChange,
+}: {
+  label: string; value: string; options: string[]; onChange: (v: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <View style={styles.field}>
+      <Text style={styles.label}>{label}</Text>
+      <TouchableOpacity
+        onPress={() => setOpen((o) => !o)}
+        style={[styles.selectBtn, open && styles.selectBtnOn]}
+        activeOpacity={0.8}
+        accessibilityRole="button"
+        accessibilityLabel={`${label}: ${value}`}
+      >
+        <Text style={styles.selectValue} numberOfLines={1}>
+          {value}
+        </Text>
+        <Text style={styles.selectCaret}>{open ? '▲' : '▼'}</Text>
+      </TouchableOpacity>
+      {open ? (
+        <View style={styles.selectMenu}>
+          <ScrollView style={styles.selectScroll} nestedScrollEnabled keyboardShouldPersistTaps="handled">
+            {options.map((opt) => {
+              const on = opt === value;
+              return (
+                <TouchableOpacity
+                  key={opt}
+                  onPress={() => {
+                    onChange(opt);
+                    setOpen(false);
+                  }}
+                  style={[styles.selectItem, on && styles.selectItemOn]}
+                  activeOpacity={0.75}
+                >
+                  <Text style={[styles.selectItemText, on && styles.selectItemTextOn]} numberOfLines={1}>
+                    {opt}
+                  </Text>
+                  {on ? <Text style={styles.selectItemTick}>✓</Text> : null}
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   header: {
@@ -269,6 +354,40 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff', borderColor: '#cbd5e1', borderWidth: 1, borderRadius: 10,
     paddingHorizontal: 12, paddingVertical: 11, fontSize: 14.5, color: '#0f172a',
   },
+  selectBtn: {
+    backgroundColor: '#fff', borderColor: '#cbd5e1', borderWidth: 1, borderRadius: 10,
+    paddingHorizontal: 12, paddingVertical: 11, flexDirection: 'row', alignItems: 'center',
+    justifyContent: 'space-between', gap: 8,
+  },
+  selectBtnOn: { borderColor: '#0284c7' },
+  selectValue: { flex: 1, fontSize: 14.5, color: '#0f172a', fontWeight: '700' },
+  selectCaret: { fontSize: 11, color: '#0284c7', fontWeight: '900' },
+  selectMenu: {
+    backgroundColor: '#fff', borderColor: '#0284c7', borderWidth: 1.5, borderRadius: 10,
+    overflow: 'hidden',
+  },
+  selectScroll: { maxHeight: 232 },
+  selectItem: {
+    paddingHorizontal: 12, paddingVertical: 10, flexDirection: 'row',
+    alignItems: 'center', justifyContent: 'space-between', gap: 8,
+    borderBottomWidth: 1, borderBottomColor: '#f1f5f9',
+  },
+  selectItemOn: { backgroundColor: '#e0f2fe' },
+  selectItemText: { flex: 1, fontSize: 14, color: '#0f172a', fontWeight: '600' },
+  selectItemTextOn: { color: '#0369a1', fontWeight: '900' },
+  selectItemTick: { fontSize: 13, color: '#0284c7', fontWeight: '900' },
+  hqRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  hqInput: { flex: 1, minWidth: 0 },
+  hqRemove: {
+    width: 38, height: 42, borderRadius: 10, backgroundColor: '#fef2f2',
+    borderWidth: 1, borderColor: '#fecaca', alignItems: 'center', justifyContent: 'center',
+  },
+  hqRemoveText: { color: '#e11d48', fontSize: 15, fontWeight: '900' },
+  hqAdd: {
+    alignSelf: 'flex-start', borderWidth: 1.5, borderColor: '#0284c7', borderRadius: 999,
+    backgroundColor: '#f0f9ff', paddingHorizontal: 14, paddingVertical: 8,
+  },
+  hqAddText: { color: '#0369a1', fontSize: 12.5, fontWeight: '900' },
   row2: { flexDirection: 'row', gap: 10 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
   chip: { borderWidth: 1, borderColor: '#cbd5e1', backgroundColor: '#fff', borderRadius: 999, paddingHorizontal: 11, paddingVertical: 7 },

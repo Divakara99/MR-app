@@ -184,6 +184,7 @@ export default function ProfileScreen() {
 
         <Text style={styles.sectionLabel}>ACCOUNT</Text>
         <View style={styles.group}>
+          <Row glyph="👤" label="My Profile" onPress={() => router.push('/my-profile')} />
           {memberRole === 'seeker' ? (
             <Row
               glyph="🗑️"

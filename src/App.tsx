@@ -246,7 +246,6 @@ type SyncRecord = { id: string }
 
 // Vacancies are real only: no seeded jobs are bundled with the app.
 
-const LOCATIONS = ['All India', 'Telangana', 'Karnataka', 'Andhra Pradesh', 'Tamil Nadu', 'Maharashtra', 'Gujarat', 'Uttar Pradesh', 'Madhya Pradesh', 'West Bengal', 'Delhi']
 // Full States-of-India list for the Job Seeker profile "Current State"
 // popup picker (tick mark, only one). Delhi kept so previously saved
 // profiles still display and can be re-picked.
@@ -256,6 +255,8 @@ const PROFILE_STATES: string[] = [
   'Manipur', 'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha', 'Punjab', 'Rajasthan', 'Sikkim',
   'Tamil Nadu', 'Telangana', 'Tripura', 'Uttar Pradesh', 'Uttarakhand', 'West Bengal',
 ]
+// Job search filter + vacancy-upload State dropdown: All India + every state.
+const LOCATIONS = ['All India', ...PROFILE_STATES]
 const EXP_OPTIONS = ['All Experience', 'Fresher', 'Below 6 months', 'Above 6 months'] as const
 const JOB_ROLES = ['Trainee MR', 'Field MR', 'Senior MR', 'ASM', 'RSM', 'ZSM', 'NSM'] as const
 const ROLES = ['All Roles', ...JOB_ROLES] as const
@@ -1265,7 +1266,7 @@ export default function App() {
   const [remotePurchases, setRemotePurchases] = useState<PurchaseRecord[] | null>(null)
   const [adminDataLoading, setAdminDataLoading] = useState(false)
   const [adminPurchaseActionId, setAdminPurchaseActionId] = useState('')
-  const [newJob, setNewJob] = useState({ company: '', title: 'Medical Representative', division: '', state: 'Telangana', city: 'Hyderabad', area: '', type: 'Field MR' as Job['type'], exp: '0-2 yrs (Freshers can apply)', ctc: '', vacancies: '1', qual: 'B.Pharm / B.Sc / D.Pharm', desc: '', contactPerson: 'M Divakar Reddy', phone: '', email: '', urgent: false })
+  const [newJob, setNewJob] = useState({ company: '', title: 'Medical Representative', division: '', state: 'Telangana', hqs: [{ city: '', area: '' }] as { city: string; area: string }[], type: 'Field MR' as Job['type'], exp: '0-2 yrs (Freshers can apply)', ctc: '', vacancies: '1', qual: 'B.Pharm / B.Sc / D.Pharm', desc: '', contactPerson: 'M Divakar Reddy', phone: '', email: '', urgent: false })
   const [passForm, setPassForm] = useState({ current: '', next: '', confirm: '' })
   // Recruiter-submitted vacancies — LIVE only after Admin approval
   const [pendingJobs, setPendingJobs] = useState<PendingJob[]>(() => {
@@ -1273,7 +1274,7 @@ export default function App() {
     return []
   })
   useEffect(() => { try { localStorage.setItem(PENDING_JOBS_KEY, JSON.stringify(pendingJobs)) } catch { /* ignore */ } }, [pendingJobs])
-  const [recruiterJob, setRecruiterJob] = useState({ company: '', title: 'Medical Representative', division: '', state: 'Telangana', city: 'Hyderabad', area: '', type: 'Field MR' as Job['type'], exp: '0-2 yrs (Freshers can apply)', ctc: '', vacancies: '1', qual: 'B.Pharm / B.Sc / D.Pharm', desc: '', contactType: 'Manager', contactPerson: '', phone: '', email: '', urgent: false })
+  const [recruiterJob, setRecruiterJob] = useState({ company: '', title: 'Medical Representative', division: '', state: 'Telangana', hqs: [{ city: '', area: '' }] as { city: string; area: string }[], type: 'Field MR' as Job['type'], exp: '0-2 yrs (Freshers can apply)', ctc: '', vacancies: '1', qual: 'B.Pharm / B.Sc / D.Pharm', desc: '', contactType: 'Manager', contactPerson: '', phone: '', email: '', urgent: false })
   const [recruiterSubmitted, setRecruiterSubmitted] = useState(false)
   // User accounts (Job Seeker / Recruiter) — register with mobile, email and
   // a minimum-6-character password; then login with mobile OR email + password.
@@ -4141,14 +4142,16 @@ export default function App() {
     if (!newJob.company.trim() || !newJob.ctc.trim() || !newJob.phone.trim() || !newJob.email.trim()) { setToast('Please fill Company, CTC, Contact Phone and Contact Email to publish'); return }
     const contactEmailError = getEmailValidationError(newJob.email)
     if (contactEmailError) { setToast(contactEmailError); return }
-    const cityName = newJob.city.trim() || 'Hyderabad'
+    if (newJob.hqs.length === 0 || newJob.hqs.some(h => !h.city.trim())) { setToast('HQ (City) is mandatory — fill the city for every HQ you added'); return }
+    const hqValue = newJob.hqs.map(h => h.area.trim() ? `${h.city.trim()} - ${h.area.trim()}` : h.city.trim()).join('; ')
+    const cityName = newJob.hqs[0].city.trim()
     const job: Job = {
       id: 'admin-' + Date.now(),
       company: newJob.company.trim(),
       color: '#0284c7',
       division: newJob.division.trim() || (newJob.company.trim() + ' — General Division'),
       title: newJob.title.trim() || 'Medical Representative',
-      hq: newJob.area.trim() ? `${cityName} - ${newJob.area.trim()}` : cityName,
+      hq: hqValue,
       state: newJob.state,
       exp: newJob.exp,
       ctc: newJob.ctc.trim(),
@@ -4167,7 +4170,7 @@ export default function App() {
       perks: ['TA/DA', 'Incentives', 'Mobile Allowance'],
     }
     setJobs(prev => [job, ...prev])
-    setNewJob({ company: '', title: 'Medical Representative', division: '', state: 'Telangana', city: 'Hyderabad', area: '', type: 'Field MR', exp: '0-2 yrs (Freshers can apply)', ctc: '', vacancies: '1', qual: 'B.Pharm / B.Sc / D.Pharm', desc: '', contactPerson: 'M Divakar Reddy', phone: '', email: '', urgent: false })
+    setNewJob({ company: '', title: 'Medical Representative', division: '', state: 'Telangana', hqs: [{ city: '', area: '' }], type: 'Field MR', exp: '0-2 yrs (Freshers can apply)', ctc: '', vacancies: '1', qual: 'B.Pharm / B.Sc / D.Pharm', desc: '', contactPerson: 'M Divakar Reddy', phone: '', email: '', urgent: false })
     setToast(`Vacancy published! ${job.company} • ${job.hq} is now LIVE on Jobs page ✅`)
     openAdmin('manage')
   }
@@ -4175,6 +4178,7 @@ export default function App() {
     if (!newJob.company.trim() || !newJob.ctc.trim() || !newJob.phone.trim() || !newJob.email.trim()) { setToast('Please fill Company, CTC, Contact Phone and Contact Email to publish'); return }
     const contactEmailError = getEmailValidationError(newJob.email)
     if (contactEmailError) { setToast(contactEmailError); return }
+    if (newJob.hqs.length === 0 || newJob.hqs.some(h => !h.city.trim())) { setToast('HQ (City) is mandatory — fill the city for every HQ you added'); return }
     requestConfirmation({
       title: 'Publish Vacancy LIVE?',
       message: `Are you sure you want to publish ${newJob.company.trim()} • ${newJob.title.trim() || 'Medical Representative'} LIVE for all Job Seekers now?`,
@@ -4532,7 +4536,9 @@ export default function App() {
     if (!recruiterJob.company.trim() || !recruiterJob.ctc.trim() || !recruiterJob.phone.trim() || !recruiterJob.contactPerson.trim() || !recruiterJob.email.trim()) { setToast('Please fill Company, CTC, Contact Person Name, Contact Mobile Number and Contact Email'); return }
     const contactEmailError = getEmailValidationError(recruiterJob.email)
     if (contactEmailError) { setToast(contactEmailError); return }
-    const cityName = recruiterJob.city.trim() || 'Hyderabad'
+    if (recruiterJob.hqs.length === 0 || recruiterJob.hqs.some(h => !h.city.trim())) { setToast('HQ (City) is mandatory — fill the city for every HQ you added'); return }
+    const hqValue = recruiterJob.hqs.map(h => h.area.trim() ? `${h.city.trim()} - ${h.area.trim()}` : h.city.trim()).join('; ')
+    const cityName = recruiterJob.hqs[0].city.trim()
     const contactName = recruiterJob.contactPerson.trim().split(' - ')[0].trim()
     const posterName = currentUser && hasAuthenticated ? currentUser.name : contactName
     const posterRole: 'seeker' | 'recruiter' = currentUser?.role === 'seeker' ? 'seeker' : 'recruiter'
@@ -4542,7 +4548,7 @@ export default function App() {
       color: '#0284c7',
       division: recruiterJob.division.trim() || (recruiterJob.company.trim() + ' — General Division'),
       title: recruiterJob.title.trim() || 'Medical Representative',
-      hq: recruiterJob.area.trim() ? `${cityName} - ${recruiterJob.area.trim()}` : cityName,
+      hq: hqValue,
       state: recruiterJob.state,
       exp: recruiterJob.exp,
       ctc: recruiterJob.ctc.trim(),
@@ -4570,7 +4576,7 @@ export default function App() {
     setToast('Vacancy submitted! It will go LIVE after Admin (Divakar Reddy) approval ✅')
   }
   const resetRecruiterForm = () => {
-    setRecruiterJob({ company: '', title: 'Medical Representative', division: '', state: 'Telangana', city: 'Hyderabad', area: '', type: 'Field MR', exp: '0-2 yrs (Freshers can apply)', ctc: '', vacancies: '1', qual: 'B.Pharm / B.Sc / D.Pharm', desc: '', contactType: 'Manager', contactPerson: '', phone: '', email: '', urgent: false })
+    setRecruiterJob({ company: '', title: 'Medical Representative', division: '', state: 'Telangana', hqs: [{ city: '', area: '' }], type: 'Field MR', exp: '0-2 yrs (Freshers can apply)', ctc: '', vacancies: '1', qual: 'B.Pharm / B.Sc / D.Pharm', desc: '', contactType: 'Manager', contactPerson: '', phone: '', email: '', urgent: false })
     setRecruiterSubmitted(false)
   }
   const handleApproveJob = (pend: PendingJob) => {
@@ -8210,8 +8216,18 @@ export default function App() {
                   <div><label className="mb-1 block text-xs font-bold text-slate-600">Division</label><input value={recruiterJob.division} onChange={e => setRecruiterJob({ ...recruiterJob, division: e.target.value })} placeholder="e.g. Cardio Diabetic" className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500" /></div>
                   <div><label className="mb-1 block text-xs font-bold text-slate-600">Role</label><select value={recruiterJob.type} onChange={e => setRecruiterJob({ ...recruiterJob, type: e.target.value as Job['type'] })} className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500">{JOB_ROLES.map(roleName => <option key={roleName} value={roleName}>{getRoleLabel(roleName)}</option>)}</select></div>
                   <div><label className="mb-1 block text-xs font-bold text-slate-600">State</label><select value={recruiterJob.state} onChange={e => setRecruiterJob({ ...recruiterJob, state: e.target.value })} className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500">{LOCATIONS.map(s => <option key={s} value={s}>{s}</option>)}</select></div>
-                  <div><label className="mb-1 block text-xs font-bold text-slate-600">City (HQ)</label><input value={recruiterJob.city} onChange={e => setRecruiterJob({ ...recruiterJob, city: e.target.value })} placeholder="e.g. Hyderabad" className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500" /></div>
-                  <div><label className="mb-1 block text-xs font-bold text-slate-600">HQ Area (optional)</label><input value={recruiterJob.area} onChange={e => setRecruiterJob({ ...recruiterJob, area: e.target.value })} placeholder="e.g. Ameerpet → Hyderabad - Ameerpet" className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500" /></div>
+                  <div className="sm:col-span-2"><label className="mb-1 block text-xs font-bold text-slate-600">HQ (City) *</label>
+                    {recruiterJob.hqs.map((hq, i) => (
+                      <div key={i} className="mt-2 flex items-center gap-2">
+                        <input value={hq.city} onChange={e => { const hqs = recruiterJob.hqs.map((h, j) => j === i ? { ...h, city: e.target.value } : h); setRecruiterJob({ ...recruiterJob, hqs }) }} placeholder="City (HQ) *" className="w-full min-w-0 rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500" />
+                        <input value={hq.area} onChange={e => { const hqs = recruiterJob.hqs.map((h, j) => j === i ? { ...h, area: e.target.value } : h); setRecruiterJob({ ...recruiterJob, hqs }) }} placeholder="HQ Area (optional)" className="w-full min-w-0 rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500" />
+                        {recruiterJob.hqs.length > 1 ? (
+                          <button type="button" aria-label="Remove this HQ" onClick={() => setRecruiterJob({ ...recruiterJob, hqs: recruiterJob.hqs.filter((_, j) => j !== i) })} className="shrink-0 rounded-xl border border-rose-300 px-3 py-2.5 text-sm font-bold text-rose-600 hover:bg-rose-50">✕</button>
+                        ) : null}
+                      </div>
+                    ))}
+                    <button type="button" onClick={() => setRecruiterJob({ ...recruiterJob, hqs: [...recruiterJob.hqs, { city: '', area: '' }] })} className="mt-2 rounded-full border border-sky-600 px-4 py-1.5 text-xs font-bold text-sky-700 hover:bg-sky-50">＋ Add another HQ</button>
+                  </div>
                   <div><label className="mb-1 block text-xs font-bold text-slate-600">Experience Required</label><select value={recruiterJob.exp} onChange={e => setRecruiterJob({ ...recruiterJob, exp: e.target.value })} className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500">{VACANCY_EXPERIENCE_OPTIONS.map(expOption => <option key={expOption} value={expOption}>{expOption}</option>)}</select></div>
                   <div><label className="mb-1 block text-xs font-bold text-slate-600">CTC / Salary *</label><input value={recruiterJob.ctc} onChange={e => setRecruiterJob({ ...recruiterJob, ctc: e.target.value })} placeholder="e.g. ₹3.5 - 4.5 LPA + TA/DA" className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500" /></div>
                   <div><label className="mb-1 block text-xs font-bold text-slate-600">No. of Openings</label><input type="number" min="1" value={recruiterJob.vacancies} onChange={e => setRecruiterJob({ ...recruiterJob, vacancies: e.target.value })} className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500" /></div>
@@ -8631,8 +8647,18 @@ export default function App() {
                     <div><label className="mb-1 block text-xs font-bold text-slate-600">Division</label><input value={newJob.division} onChange={e => setNewJob({ ...newJob, division: e.target.value })} placeholder="e.g. Cardio Diabetic" className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500" /></div>
                     <div><label className="mb-1 block text-xs font-bold text-slate-600">Role</label><select value={newJob.type} onChange={e => setNewJob({ ...newJob, type: e.target.value as Job['type'] })} className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500">{JOB_ROLES.map(roleName => <option key={roleName} value={roleName}>{getRoleLabel(roleName)}</option>)}</select></div>
                     <div><label className="mb-1 block text-xs font-bold text-slate-600">State</label><select value={newJob.state} onChange={e => setNewJob({ ...newJob, state: e.target.value })} className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500">{LOCATIONS.map(s => <option key={s} value={s}>{s}</option>)}</select></div>
-                    <div><label className="mb-1 block text-xs font-bold text-slate-600">City</label><input value={newJob.city} onChange={e => setNewJob({ ...newJob, city: e.target.value })} placeholder="e.g. Hyderabad" className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500" /></div>
-                    <div><label className="mb-1 block text-xs font-bold text-slate-600">HQ Area (optional)</label><input value={newJob.area} onChange={e => setNewJob({ ...newJob, area: e.target.value })} placeholder="e.g. Ameerpet → HQ becomes Hyderabad - Ameerpet" className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500" /></div>
+                    <div className="sm:col-span-2"><label className="mb-1 block text-xs font-bold text-slate-600">HQ (City) *</label>
+                      {newJob.hqs.map((hq, i) => (
+                        <div key={i} className="mt-2 flex items-center gap-2">
+                          <input value={hq.city} onChange={e => { const hqs = newJob.hqs.map((h, j) => j === i ? { ...h, city: e.target.value } : h); setNewJob({ ...newJob, hqs }) }} placeholder="City (HQ) *" className="w-full min-w-0 rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500" />
+                          <input value={hq.area} onChange={e => { const hqs = newJob.hqs.map((h, j) => j === i ? { ...h, area: e.target.value } : h); setNewJob({ ...newJob, hqs }) }} placeholder="HQ Area (optional)" className="w-full min-w-0 rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500" />
+                          {newJob.hqs.length > 1 ? (
+                            <button type="button" aria-label="Remove this HQ" onClick={() => setNewJob({ ...newJob, hqs: newJob.hqs.filter((_, j) => j !== i) })} className="shrink-0 rounded-xl border border-rose-300 px-3 py-2.5 text-sm font-bold text-rose-600 hover:bg-rose-50">✕</button>
+                          ) : null}
+                        </div>
+                      ))}
+                      <button type="button" onClick={() => setNewJob({ ...newJob, hqs: [...newJob.hqs, { city: '', area: '' }] })} className="mt-2 rounded-full border border-sky-600 px-4 py-1.5 text-xs font-bold text-sky-700 hover:bg-sky-50">＋ Add another HQ</button>
+                    </div>
                     <div><label className="mb-1 block text-xs font-bold text-slate-600">Experience</label><select value={newJob.exp} onChange={e => setNewJob({ ...newJob, exp: e.target.value })} className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500">{VACANCY_EXPERIENCE_OPTIONS.map(expOption => <option key={expOption} value={expOption}>{expOption}</option>)}</select></div>
                     <div><label className="mb-1 block text-xs font-bold text-slate-600">CTC / Salary *</label><input value={newJob.ctc} onChange={e => setNewJob({ ...newJob, ctc: e.target.value })} placeholder="e.g. ₹3.5 - 4.5 LPA + TA/DA" className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500" /></div>
                     <div><label className="mb-1 block text-xs font-bold text-slate-600">No. of Openings</label><input type="number" min="1" value={newJob.vacancies} onChange={e => setNewJob({ ...newJob, vacancies: e.target.value })} className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500" /></div>
