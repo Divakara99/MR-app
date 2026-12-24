@@ -40,7 +40,7 @@ export function JobCard({ job, onPress, saved, onToggleSave }: Props) {
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             accessibilityLabel="Share job card"
           >
-            <Text style={styles.bookmark}>📤</Text>
+            <Text style={styles.sharePill}>Share</Text>
           </TouchableOpacity>
           {onToggleSave ? (
             <TouchableOpacity
@@ -105,8 +105,19 @@ const styles = StyleSheet.create({
   titleWrap: { flex: 1, paddingRight: 8 },
   title: { fontSize: 16, fontWeight: '800', color: colors.text, lineHeight: 21 },
   company: { marginTop: 2, fontSize: 13.5, fontWeight: '700', color: colors.primary },
-  iconRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  iconRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   bookmark: { fontSize: 18, lineHeight: 22 },
+  sharePill: {
+    fontSize: 11.5,
+    fontWeight: '900',
+    color: '#0284c7',
+    backgroundColor: '#e0f2fe',
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    letterSpacing: 0.2,
+    overflow: 'hidden',
+  },
   metaRow: { marginTop: 8, gap: 2 },
   meta: { fontSize: 12.5, color: colors.textMuted, fontWeight: '600' },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 },

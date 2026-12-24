@@ -662,10 +662,10 @@ function Header({
           <TouchableOpacity
             onPress={onShare}
             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-            style={styles.headerBtn}
+            style={styles.headerBtnAuto}
             accessibilityLabel="Share this job"
           >
-            <Text style={styles.headerBookmark}>📤</Text>
+            <Text style={styles.headerSharePill}>Share</Text>
           </TouchableOpacity>
         ) : null}
         {rightLabel ? (
@@ -693,8 +693,19 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   headerBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  headerBtnAuto: { minWidth: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   headerBack: { fontSize: 32, color: colors.white, fontWeight: '700', marginTop: -4 },
   headerBookmark: { fontSize: 18 },
+  headerSharePill: {
+    fontSize: 12,
+    fontWeight: '900',
+    color: '#0284c7',
+    backgroundColor: '#e0f2fe',
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    overflow: 'hidden',
+  },
   headerTitle: { flex: 1, textAlign: 'center', fontSize: 16.5, fontWeight: '900', color: colors.white },
   body: { padding: 16, paddingBottom: 36 },
   heroCard: { backgroundColor: colors.primary, borderRadius: radius.lg, padding: 18, marginBottom: 14 },
