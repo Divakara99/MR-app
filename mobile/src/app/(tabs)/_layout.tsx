@@ -22,7 +22,7 @@ export default function TabsLayout() {
   const { session, loading } = useAuth();
 
   if (loading) return <BootView />;
-  if (!session) return <Redirect href="/sign-in" />;
+  if (!session) return <Redirect href="/welcome" />;
 
   return (
     <Tabs

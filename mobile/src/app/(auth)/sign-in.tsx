@@ -1,4 +1,4 @@
-import { Redirect } from 'expo-router';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
   ActivityIndicator,
@@ -22,7 +22,10 @@ import { supabase } from '@/lib/supabase';
 type Mode = 'in' | 'up';
 
 export default function SignInScreen() {
+  const router = useRouter();
+  const { role } = useLocalSearchParams<{ role?: string }>();
   const { session, loading, signIn, signUp } = useAuth();
+  const entryRole = role === 'recruiter' ? 'Recruiter' : 'Job Seeker';
   const [mode, setMode] = useState<Mode>('in');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -34,6 +37,11 @@ export default function SignInScreen() {
   const switchMode = (next: Mode) => {
     setMode(next);
     setError(null);
+  };
+
+  const goBack = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/welcome');
   };
 
   const openPrivacy = () => {
@@ -104,6 +112,9 @@ export default function SignInScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
+          <TouchableOpacity style={styles.backPill} onPress={goBack} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+            <Text style={styles.backPillText}>‹</Text>
+          </TouchableOpacity>
           <View style={styles.brandPanel}>
             <View style={styles.logoBox}>
               <Text style={styles.logoMark}>Rx</Text>
@@ -111,6 +122,8 @@ export default function SignInScreen() {
             <Text style={styles.brand}>Pharma Jobs Sales</Text>
             <Text style={styles.tagline}>The MR to NSM Jobs Network</Text>
           </View>
+
+          <Text style={styles.pageHeading}>{entryRole} Login / Register</Text>
 
           <View style={styles.card}>
             <View style={styles.segment}>
@@ -212,6 +225,24 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.primary },
   flex: { flex: 1 },
   scroll: { flexGrow: 1, justifyContent: 'center', padding: 20 },
+  backPill: {
+    alignSelf: 'flex-start',
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  backPillText: { fontSize: 30, fontWeight: '700', color: colors.white, marginTop: -5 },
+  pageHeading: {
+    textAlign: 'center',
+    fontSize: 17,
+    fontWeight: '900',
+    color: colors.white,
+    marginBottom: 12,
+  },
   brandPanel: { alignItems: 'center', paddingVertical: 28 },
   logoBox: {
     width: 72,
