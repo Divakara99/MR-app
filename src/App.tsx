@@ -1227,6 +1227,7 @@ export default function App() {
   const [applyAdProgress, setApplyAdProgress] = useState(0)
   const [showPlayGuide, setShowPlayGuide] = useState(false)
   const [nativeRewardedPending, setNativeRewardedPending] = useState(false)
+  const [appVersionLabel, setAppVersionLabel] = useState('')
   const [showMobileMenu, setShowMobileMenu] = useState(false)
   const [showAccountMenu, setShowAccountMenu] = useState(false)
   const [page, setPage] = useState<AppPage>(() => getInitialPage())
@@ -5107,6 +5108,17 @@ export default function App() {
     }
   }, [handleRewardedComplete])
 
+  // Installed-app version from the native shell (BuildConfig) — shown in the
+  // menu footer. The website has no shell, so no version line renders there.
+  useEffect(() => {
+    const bridge = (window as unknown as { PharmaJobsAds?: { getAppVersion?: () => string } }).PharmaJobsAds
+    if (isRunningInApp() && bridge && typeof bridge.getAppVersion === 'function') {
+      try {
+        setAppVersionLabel(bridge.getAppVersion())
+      } catch { /* plain website — no version line */ }
+    }
+  }, [])
+
   // Share a vacancy through the Android share sheet (WhatsApp, SMS, and any
   // other installed app); fall back to WhatsApp direct-share, then clipboard.
   const shareJob = async (job: Job) => {
@@ -6361,6 +6373,9 @@ export default function App() {
                   <span className="font-semibold text-slate-500">© 2026 Pharma Jobs Sales • Since 2026</span>
                   <span className="rounded-full bg-slate-900 px-2.5 py-1 font-bold text-white text-[11px]">Verified Jobs</span>
                 </div>
+                {appVersionLabel && (
+                  <p className="mt-1.5 text-center text-[11px] font-bold text-slate-400">App version {appVersionLabel}</p>
+                )}
               </div>
             </motion.div>
           </>

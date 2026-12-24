@@ -15,70 +15,79 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 24px;
+      padding: 20px;
     }
     .card {
       background: #ffffff;
-      border-radius: 28px;
-      padding: 32px 24px;
-      max-width: 420px;
+      border-radius: 20px;
+      padding: 20px 18px;
+      max-width: 320px;
       width: 100%;
       text-align: center;
-      box-shadow: 0 24px 60px rgba(2, 6, 23, 0.35);
+      box-shadow: 0 16px 40px rgba(2, 6, 23, 0.3);
     }
     .badge {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 72px;
-      height: 72px;
-      border-radius: 22px;
+      width: 44px;
+      height: 44px;
+      border-radius: 14px;
       background: #e0f2fe;
       color: #0284c7;
-      font-size: 34px;
+      font-size: 22px;
       font-weight: 800;
-      margin: 0 auto;
     }
-    h1 { font-size: 24px; font-weight: 800; margin: 18px 0 0; }
-    p { font-size: 14px; line-height: 1.6; color: #475569; margin: 10px 0 0; }
-    .steps {
-      margin-top: 16px;
-      background: #f8fafc;
-      border: 1px solid #e2e8f0;
-      border-radius: 16px;
-      padding: 12px 14px;
-      text-align: left;
-      font-size: 13px;
-      color: #334155;
-      line-height: 1.7;
-    }
-    a.update {
+    h1 { font-size: 18px; font-weight: 800; margin: 10px 0 0; }
+    p { font-size: 13px; line-height: 1.5; color: #475569; margin: 6px 0 0; }
+    button {
       display: block;
-      margin-top: 20px;
-      background: #0f172a;
-      color: #ffffff;
-      text-decoration: none;
+      width: 100%;
+      border: 0;
+      cursor: pointer;
+      font-family: inherit;
       border-radius: 999px;
-      padding: 15px 20px;
-      font-size: 15px;
+      padding: 12px 16px;
+      font-size: 14px;
       font-weight: 800;
     }
-    a.update:active { transform: scale(0.98); }
-    .fine { margin-top: 14px; font-size: 11px; color: #94a3b8; }
+    button:active { transform: scale(0.98); }
+    button:disabled { opacity: 0.7; }
+    .update { margin-top: 14px; background: #0f172a; color: #ffffff; }
+    .check { margin-top: 8px; background: #f1f5f9; color: #334155; }
+    .hint { min-height: 16px; margin-top: 8px; font-size: 12px; font-weight: 700; color: #b91c1c; }
   </style>
 </head>
 <body>
   <div class="card">
-    <div class="badge">↑</div>
+    <span class="badge">↑</span>
     <h1>Update Available</h1>
-    <p>A new version of <b>Pharma Jobs Sales</b> is ready. Please update the app from the Google Play Store to continue.</p>
-    <div class="steps">
-      Tap <b>Update on Play Store</b> below →<br />
-      Press <b>Update</b> in the Play Store →<br />
-      Reopen the app. You stay logged in.
-    </div>
-    <a class="update" href="https://play.google.com/store/apps/details?id=in.pharmajobssales.app">Update on Play Store</a>
-    <p class="fine">Updates are delivered only through the Play Store — this keeps every user on the same tested version.</p>
+    <p>A newer version of <b>Pharma Jobs Sales</b> is ready.</p>
+    <button class="update" onclick="location.href='https://play.google.com/store/apps/details?id=in.pharmajobssales.app'">Update on Play Store</button>
+    <button class="check" id="check">I've updated — Check again</button>
+    <p class="hint" id="hint"></p>
   </div>
+  <script>
+    var check = document.getElementById('check');
+    var hint = document.getElementById('hint');
+    // Called by the native shell: true = pins match (it navigates to the
+    // site itself); false = still outdated, invite another check.
+    window.__gateResult = function (ok) {
+      if (ok) return;
+      hint.textContent = 'Still the old version — update first, then check again.';
+      check.disabled = false;
+      check.textContent = "I've updated — Check again";
+    };
+    check.addEventListener('click', function () {
+      check.disabled = true;
+      check.textContent = 'Checking…';
+      hint.textContent = '';
+      try {
+        window.PharmaJobsAds.checkUpdate();
+      } catch (e) {
+        window.__gateResult(false);
+      }
+    });
+  </script>
 </body>
 </html>
