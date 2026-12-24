@@ -23,12 +23,10 @@ after the first site page loads; never on the update screen). The web page
 carries **no ad code at all**, so browsers visiting pharmajobssales.in stay
 ad-free.
 
-`app/build.gradle` defaults to Google's **official test IDs** (App ID
-`ca-app-pub-3940256099942544~3347511713`, banner `…/6300978111`, interstitial
-`…/1033173712`) so any build shows clearly-labeled test ads instead of
-invalid-ID errors. Before a store release, swap the three defaults for the
-production IDs of the **fresh** AdMob app created for package
-`in.pharmajobssales.app` — **never reuse another app's AdMob IDs**:
+`app/build.gradle` carries the **production IDs** of the fresh AdMob app
+created for package `in.pharmajobssales.app` (**never reuse another app's
+AdMob IDs**), and `public/app-ads.txt` publishes the Google publisher line
+for the domain. Where each ID lives (for rotation):
 
 1. **App ID** (`ca-app-pub-…~…`) → `manifestPlaceholders.admobAppId`
    (meta-data `com.google.android.gms.ads.APPLICATION_ID`).

@@ -17,19 +17,16 @@ android {
                 ? Integer.parseInt(System.getenv("GITHUB_RUN_NUMBER"))
                 : 17
         versionName "1.1.0"
-        // AdMob IDs. Defaults are Google's OFFICIAL TEST IDs (app
-        // ca-app-pub-3940256099942544~3347511713, banner …/6300978111,
-        // interstitial …/1033173712) so a build without overrides shows
-        // clearly-labeled test ads instead of invalid-ID errors. Before a
-        // store release, swap the three defaults for the production IDs of
-        // the FRESH AdMob app for package in.pharmajobssales.app — never
-        // reuse another app's AdMob IDs. ADMOB_* env vars override when set.
+        // Production AdMob IDs — the FRESH AdMob app created for package
+        // in.pharmajobssales.app (never reuse another app's AdMob IDs).
+        // ADMOB_* env vars override the defaults when set — no GitHub
+        // secret needed (these IDs ship inside every APK; not secrets).
         def admobAppId = System.getenv("ADMOB_APP_ID")
-                ?: "ca-app-pub-3940256099942544~3347511713"
+                ?: "ca-app-pub-3694622521401615~3240843484"
         def admobBannerUnit = System.getenv("ADMOB_BANNER_UNIT_ID")
-                ?: "ca-app-pub-3940256099942544/6300978111"
+                ?: "ca-app-pub-3694622521401615/4502467616"
         def admobInterstitialUnit = System.getenv("ADMOB_INTERSTITIAL_UNIT_ID")
-                ?: "ca-app-pub-3940256099942544/1033173712"
+                ?: "ca-app-pub-3694622521401615/6901400241"
         manifestPlaceholders += [admobAppId: admobAppId]
         buildConfigField "String", "ADMOB_BANNER_UNIT_ID", '"' + admobBannerUnit + '"'
         buildConfigField "String", "ADMOB_INTERSTITIAL_UNIT_ID", '"' + admobInterstitialUnit + '"'
