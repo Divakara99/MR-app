@@ -170,13 +170,13 @@ export default function PostVacancyScreen() {
           <SelectField label="Role" value={form.type} options={JOB_ROLES} onChange={(v) => set('type', v)} />
           <SelectField label="State" value={form.state} options={STATES} onChange={(v) => set('state', v)} />
 
-          <Text style={styles.label}>HQ (City) *</Text>
+          <Text style={styles.label}>City *</Text>
           {form.hqs.map((hq, i) => (
             <View key={`hq-${i}`} style={styles.hqRow}>
               <TextInput
                 value={hq.city}
                 onChangeText={(t) => setHq(i, { city: t })}
-                placeholder="City (HQ) *"
+                placeholder="e.g. Hyderabad"
                 placeholderTextColor="#94a3b8"
                 style={[styles.input, styles.hqInput]}
               />

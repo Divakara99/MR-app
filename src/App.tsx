@@ -96,6 +96,9 @@ type SeekerProfile = {
   noticePeriod: string
   twoWheeler: string
   skills: string
+  // Short intro the candidate sends with every mail / WhatsApp application —
+  // required to apply (experienced candidates add work experience & companies).
+  bio?: string
   updatedAt?: string
   // Optional private uploads — never shown to Recruiters (candidates stay anonymous).
   profilePhoto?: string
@@ -592,6 +595,7 @@ const EMPTY_SEEKER_PROFILE: SeekerProfile = {
   noticePeriod: '',
   twoWheeler: '',
   skills: '',
+  bio: '',
 }
 const seekerProfileRequiredValues = (profile?: SeekerProfile): string[] => {
   if (!profile) return ['']
@@ -3649,6 +3653,7 @@ export default function App() {
       noticePeriod: clean(seekerProfileForm.noticePeriod),
       twoWheeler: clean(seekerProfileForm.twoWheeler),
       skills: clean(seekerProfileForm.skills),
+      bio: clean(seekerProfileForm.bio || ''),
       updatedAt: new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }),
     }
     if (!profile.qualification) { setSeekerProfileError('Please select your qualification.'); return }
@@ -5180,6 +5185,7 @@ export default function App() {
       `• Applied role: ${getRoleLabel(job.type)}`,
       `• Qualification: ${profile?.qualification || '—'}`,
       `• Experience: ${experienceLine}`,
+      filled('Basic Bio', profile?.bio),
       filled('Passing year', profile?.passingYear),
       filled('Preferred role', profile?.desiredRole),
       `• Expected CTC: ${profile?.expectedPackage || '—'}`,
@@ -5267,6 +5273,11 @@ export default function App() {
     if (!currentUser || currentUser.role !== 'seeker') {
       setToast('Login with your Job Seeker account to apply — your filled profile goes with the application.')
       navigate('auth')
+      return
+    }
+    if (!currentUser.profile?.bio?.trim()) {
+      setToast('Add your Basic Bio in Account → Profile — it is required to apply and travels with your mail / WhatsApp application.')
+      navigate('account')
       return
     }
     // New rule: Apply Now plays one sponsored ad for Free, Starter and Pro users.
@@ -6925,6 +6936,7 @@ export default function App() {
                     {accountSeekerProfile.noticePeriod && renderSeekerProfileEditRow('noticePeriod', 'Notice Period / Joining', accountSeekerProfile.noticePeriod)}
                     {renderSeekerProfileEditRow('twoWheeler', 'Two-Wheeler', accountSeekerProfile.twoWheeler, true)}
                     {renderSeekerProfileEditRow('skills', 'Skills', accountSeekerProfile.skills)}
+                    {renderSeekerProfileEditRow('bio', 'Basic Bio', accountSeekerProfile.bio)}
                     {renderSeekerProfileEditRow('profilePhoto', 'Profile Photo', accountSeekerProfile.profilePhoto ? 'Photo added' : undefined)}
                     {renderSeekerProfileEditRow('resumeName', 'Resume', accountSeekerProfile.resumeName)}
                   </div>
@@ -7192,6 +7204,11 @@ export default function App() {
                     <div className="sm:col-span-2">
                       <label className="mb-1 flex items-center justify-between gap-2 text-xs font-bold text-slate-600"><span>Skills (Optional, comma separated)</span><Pencil className="h-3.5 w-3.5 shrink-0 text-sky-500" /></label>
                       <input data-profile-field="skills" value={seekerProfileForm.skills} onChange={e => updateSeekerProfileField('skills', e.target.value)} placeholder="e.g. RCPA, Doctor Calling, Stockist Handling" className={`w-full rounded-xl border bg-white px-3 py-3 text-sm outline-none focus:border-sky-500 ${profileEditField === 'skills' ? 'border-sky-500 ring-4 ring-sky-100' : ''}`} />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="mb-1 flex items-center justify-between gap-2 text-xs font-bold text-slate-600"><span>Basic Bio * (required to apply)</span><Pencil className="h-3.5 w-3.5 shrink-0 text-sky-500" /></label>
+                      <textarea data-profile-field="bio" value={seekerProfileForm.bio ?? ''} onChange={e => updateSeekerProfileField('bio', e.target.value)} rows={3} maxLength={600} placeholder="Fresher: 2-3 line intro. Experienced: include your work experience & company details." className={`w-full rounded-xl border bg-white px-3 py-3 text-sm outline-none focus:border-sky-500 ${profileEditField === 'bio' ? 'border-sky-500 ring-4 ring-sky-100' : ''}`} />
+                      <p className="mt-1 text-xs font-semibold text-slate-500">Travels with your mail / WhatsApp application — required to apply for jobs.</p>
                     </div>
                   </div>
 
@@ -8216,10 +8233,10 @@ export default function App() {
                   <div><label className="mb-1 block text-xs font-bold text-slate-600">Division</label><input value={recruiterJob.division} onChange={e => setRecruiterJob({ ...recruiterJob, division: e.target.value })} placeholder="e.g. Cardio Diabetic" className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500" /></div>
                   <div><label className="mb-1 block text-xs font-bold text-slate-600">Role</label><select value={recruiterJob.type} onChange={e => setRecruiterJob({ ...recruiterJob, type: e.target.value as Job['type'] })} className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500">{JOB_ROLES.map(roleName => <option key={roleName} value={roleName}>{getRoleLabel(roleName)}</option>)}</select></div>
                   <div><label className="mb-1 block text-xs font-bold text-slate-600">State</label><select value={recruiterJob.state} onChange={e => setRecruiterJob({ ...recruiterJob, state: e.target.value })} className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500">{LOCATIONS.map(s => <option key={s} value={s}>{s}</option>)}</select></div>
-                  <div className="sm:col-span-2"><label className="mb-1 block text-xs font-bold text-slate-600">HQ (City) *</label>
+                  <div className="sm:col-span-2"><label className="mb-1 block text-xs font-bold text-slate-600">City *</label>
                     {recruiterJob.hqs.map((hq, i) => (
                       <div key={i} className="mt-2 flex items-center gap-2">
-                        <input value={hq.city} onChange={e => { const hqs = recruiterJob.hqs.map((h, j) => j === i ? { ...h, city: e.target.value } : h); setRecruiterJob({ ...recruiterJob, hqs }) }} placeholder="City (HQ) *" className="w-full min-w-0 rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500" />
+                        <input value={hq.city} onChange={e => { const hqs = recruiterJob.hqs.map((h, j) => j === i ? { ...h, city: e.target.value } : h); setRecruiterJob({ ...recruiterJob, hqs }) }} placeholder="e.g. Hyderabad" className="w-full min-w-0 rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500" />
                         <input value={hq.area} onChange={e => { const hqs = recruiterJob.hqs.map((h, j) => j === i ? { ...h, area: e.target.value } : h); setRecruiterJob({ ...recruiterJob, hqs }) }} placeholder="HQ Area (optional)" className="w-full min-w-0 rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500" />
                         {recruiterJob.hqs.length > 1 ? (
                           <button type="button" aria-label="Remove this HQ" onClick={() => setRecruiterJob({ ...recruiterJob, hqs: recruiterJob.hqs.filter((_, j) => j !== i) })} className="shrink-0 rounded-xl border border-rose-300 px-3 py-2.5 text-sm font-bold text-rose-600 hover:bg-rose-50">✕</button>
@@ -8647,10 +8664,10 @@ export default function App() {
                     <div><label className="mb-1 block text-xs font-bold text-slate-600">Division</label><input value={newJob.division} onChange={e => setNewJob({ ...newJob, division: e.target.value })} placeholder="e.g. Cardio Diabetic" className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500" /></div>
                     <div><label className="mb-1 block text-xs font-bold text-slate-600">Role</label><select value={newJob.type} onChange={e => setNewJob({ ...newJob, type: e.target.value as Job['type'] })} className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500">{JOB_ROLES.map(roleName => <option key={roleName} value={roleName}>{getRoleLabel(roleName)}</option>)}</select></div>
                     <div><label className="mb-1 block text-xs font-bold text-slate-600">State</label><select value={newJob.state} onChange={e => setNewJob({ ...newJob, state: e.target.value })} className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500">{LOCATIONS.map(s => <option key={s} value={s}>{s}</option>)}</select></div>
-                    <div className="sm:col-span-2"><label className="mb-1 block text-xs font-bold text-slate-600">HQ (City) *</label>
+                    <div className="sm:col-span-2"><label className="mb-1 block text-xs font-bold text-slate-600">City *</label>
                       {newJob.hqs.map((hq, i) => (
                         <div key={i} className="mt-2 flex items-center gap-2">
-                          <input value={hq.city} onChange={e => { const hqs = newJob.hqs.map((h, j) => j === i ? { ...h, city: e.target.value } : h); setNewJob({ ...newJob, hqs }) }} placeholder="City (HQ) *" className="w-full min-w-0 rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500" />
+                          <input value={hq.city} onChange={e => { const hqs = newJob.hqs.map((h, j) => j === i ? { ...h, city: e.target.value } : h); setNewJob({ ...newJob, hqs }) }} placeholder="e.g. Hyderabad" className="w-full min-w-0 rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500" />
                           <input value={hq.area} onChange={e => { const hqs = newJob.hqs.map((h, j) => j === i ? { ...h, area: e.target.value } : h); setNewJob({ ...newJob, hqs }) }} placeholder="HQ Area (optional)" className="w-full min-w-0 rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500" />
                           {newJob.hqs.length > 1 ? (
                             <button type="button" aria-label="Remove this HQ" onClick={() => setNewJob({ ...newJob, hqs: newJob.hqs.filter((_, j) => j !== i) })} className="shrink-0 rounded-xl border border-rose-300 px-3 py-2.5 text-sm font-bold text-rose-600 hover:bg-rose-50">✕</button>

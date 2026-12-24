@@ -328,6 +328,7 @@ export default function JobDetailsScreen() {
       `• Email: ${profile?.email || '—'}`,
       `• Applied role: ${job.type}`,
       `• Experience: ${experienceLine}`,
+      filled('Basic Bio', p.bio),
       `• Location: ${locationLine}`,
       filled('Qualification', p.qualification),
       filled('Expected package', p.expectedPackage),
@@ -406,6 +407,20 @@ export default function JobDetailsScreen() {
     if (appliedNow) {
       Alert.alert('Already applied ✅', 'You have already applied to this vacancy.');
       return;
+    }
+    if (!isAdmin) {
+      const bio = (((profile?.profile ?? {}) as Record<string, unknown>).bio as string | undefined)?.trim();
+      if (!bio) {
+        Alert.alert(
+          'Basic Bio required',
+          'Add your Basic Bio in My Profile — it travels with your application by mail / WhatsApp.',
+          [
+            { text: 'Not now', style: 'cancel' },
+            { text: 'Add Bio', onPress: () => router.push('/my-profile') },
+          ],
+        );
+        return;
+      }
     }
     if (accessKind === 'hidden') {
       Alert.alert('Locked', 'This job opens after today’s Free access step is complete.');
