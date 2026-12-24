@@ -18,10 +18,11 @@ Cloud only (repo has no local Java/Android SDK): the
 ## AdMob IDs (pure AdMob — no AdSense)
 
 Ads are rendered **natively by the app**: an adaptive banner pinned to the
-bottom of every screen and **one interstitial per app session** (armed ~1.5 s
-after the first site page loads; never on the update screen). The web page
-carries **no ad code at all**, so browsers visiting pharmajobssales.in stay
-ad-free.
+bottom of every screen, **one interstitial per app session** (armed ~1.5 s
+after the first site page loads; never on the update screen), and a **real
+rewarded ad in the unlock flow** (app only — the website keeps its built-in
+15 s video). The web page carries **no ad code at all**, so browsers
+visiting pharmajobssales.in stay ad-free.
 
 `app/build.gradle` carries the **production IDs** of the fresh AdMob app
 created for package `in.pharmajobssales.app` (**never reuse another app's
@@ -34,6 +35,9 @@ for the domain. Where each ID lives (for rotation):
    BuildConfig field.
 3. **Interstitial unit** (created as `shell-interstitial`) →
    `ADMOB_INTERSTITIAL_UNIT_ID` BuildConfig field.
+4. **Rewarded unit** (created as `shell-rewarded`) → `ADMOB_REWARDED_UNIT_ID`
+   BuildConfig field — shown full-screen by `MainActivity`'s `PharmaJobsAds`
+   JS bridge when the page asks to unlock a contact.
 
 `ADMOB_APP_ID` / `ADMOB_BANNER_UNIT_ID` / `ADMOB_INTERSTITIAL_UNIT_ID` env
 vars override the defaults when set — no GitHub secret needed (the IDs ship

@@ -1226,6 +1226,7 @@ export default function App() {
   const [applyAdJob, setApplyAdJob] = useState<Job | null>(null)
   const [applyAdProgress, setApplyAdProgress] = useState(0)
   const [showPlayGuide, setShowPlayGuide] = useState(false)
+  const [nativeRewardedPending, setNativeRewardedPending] = useState(false)
   const [showMobileMenu, setShowMobileMenu] = useState(false)
   const [showAccountMenu, setShowAccountMenu] = useState(false)
   const [page, setPage] = useState<AppPage>(() => getInitialPage())
@@ -1409,6 +1410,7 @@ export default function App() {
   const suppressAuthSessionSyncUntilRef = useRef(0)
   const authLookupIdentifierRef = useRef('')
   const rewardTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const nativeRewardedPendingRef = useRef(false)
   const resetAuthPasswordState = () => {
     setAuthPasswordTouched(false)
     setAuthConfirmPasswordTouched(false)
@@ -4956,6 +4958,8 @@ export default function App() {
   }
   const closeSponsoredReveal = (openPricing = false) => {
     clearRewardTimer()
+    nativeRewardedPendingRef.current = false
+    setNativeRewardedPending(false)
     setShowRewarded(null)
     setRewardAction('contact')
     setRewardProgress(0)
@@ -4966,6 +4970,27 @@ export default function App() {
     setRewardAction(action)
     setRewardProgress(0)
     setShowRewarded(job)
+    // In the native app a REAL AdMob rewarded ad plays full-screen first
+    // (revenue!). The built-in 15s video below is the website's flow and
+    // the app's fallback when the ad isn't ready. The app answers via
+    // window.__onNativeRewarded / __onNativeRewardedFail.
+    const bridge = (window as unknown as { PharmaJobsAds?: { showRewarded?: () => void } }).PharmaJobsAds
+    if (isRunningInApp() && bridge && typeof bridge.showRewarded === 'function') {
+      nativeRewardedPendingRef.current = true
+      setNativeRewardedPending(true)
+      try {
+        bridge.showRewarded()
+        window.setTimeout(() => {
+          if (nativeRewardedPendingRef.current) {
+            nativeRewardedPendingRef.current = false
+            setNativeRewardedPending(false)
+          }
+        }, 8000)
+      } catch {
+        nativeRewardedPendingRef.current = false
+        setNativeRewardedPending(false)
+      }
+    }
   }
   const startRewardedAd = () => {
     if (rewardTimerRef.current || rewardProgress > 0) return
@@ -5058,6 +5083,29 @@ export default function App() {
     setRewardAction('contact')
     setRewardProgress(0)
   }
+
+  // Native AdMob rewarded bridge (app only): the shell reports when a real
+  // rewarded ad was earned (grant the reveal) or isn't available (keep the
+  // built-in video). Re-assigned each render so the handler stays fresh.
+  useEffect(() => {
+    const w = window as unknown as { __onNativeRewarded?: () => void; __onNativeRewardedFail?: () => void }
+    w.__onNativeRewarded = () => {
+      if (!nativeRewardedPendingRef.current) return
+      nativeRewardedPendingRef.current = false
+      setNativeRewardedPending(false)
+      handleRewardedComplete()
+    }
+    w.__onNativeRewardedFail = () => {
+      if (!nativeRewardedPendingRef.current) return
+      nativeRewardedPendingRef.current = false
+      setNativeRewardedPending(false)
+      // Built-in 15s video stays available via the Play button.
+    }
+    return () => {
+      delete w.__onNativeRewarded
+      delete w.__onNativeRewardedFail
+    }
+  }, [handleRewardedComplete])
 
   // Share a vacancy through the Android share sheet (WhatsApp, SMS, and any
   // other installed app); fall back to WhatsApp direct-share, then clipboard.
@@ -9416,8 +9464,8 @@ export default function App() {
                   </div>
                 </div>
                 {rewardProgress < 100 ? (
-                  <button disabled={rewardProgress > 0} onClick={startRewardedAd} className="mt-4 flex w-full items-center justify-center gap-2 rounded-full bg-amber-500 py-3 text-sm font-bold text-white disabled:opacity-80">
-                    {rewardProgress > 0 ? <>Ad playing… {Math.max(0, Math.ceil(15 - (rewardProgress * 15) / 100))}s left</> : <><Play className="h-4 w-4" /> Play Ad (15 sec)</>}
+                  <button disabled={rewardProgress > 0 || nativeRewardedPending} onClick={startRewardedAd} className="mt-4 flex w-full items-center justify-center gap-2 rounded-full bg-amber-500 py-3 text-sm font-bold text-white disabled:opacity-80">
+                    {rewardProgress > 0 ? <>Ad playing… {Math.max(0, Math.ceil(15 - (rewardProgress * 15) / 100))}s left</> : nativeRewardedPending ? <>Opening ad…</> : <><Play className="h-4 w-4" /> Play Ad (15 sec)</>}
                   </button>
                 ) : (
                   <button onClick={handleRewardedComplete} className="mt-4 flex w-full items-center justify-center gap-2 rounded-full bg-emerald-600 py-3 text-sm font-bold text-white">

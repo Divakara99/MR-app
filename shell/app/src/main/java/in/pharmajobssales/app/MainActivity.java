@@ -7,6 +7,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.util.DisplayMetrics;
 import android.view.View;
+import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -24,6 +25,8 @@ import com.google.android.gms.ads.LoadAdError;
 import com.google.android.gms.ads.MobileAds;
 import com.google.android.gms.ads.interstitial.InterstitialAd;
 import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback;
+import com.google.android.gms.ads.rewarded.RewardedAd;
+import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback;
 
 import org.json.JSONObject;
 
@@ -58,6 +61,8 @@ public class MainActivity extends Activity {
     private boolean siteFirstPageLoaded = false;
     private boolean interstitialRequested = false;
     private boolean interstitialShown = false;
+    private RewardedAd rewardedAd;
+    private boolean rewardedLoading = false;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -87,6 +92,7 @@ public class MainActivity extends Activity {
         setContentView(root);
         bannerView.loadAd(new AdRequest.Builder().build());
         loadInterstitial();
+        loadRewarded();
 
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -181,9 +187,19 @@ public class MainActivity extends Activity {
         }
 
         // Keeps the GMA SDK aware of this WebView. The ads themselves are
-        // served natively (bottom banner + one interstitial per session);
-        // the page carries no ad code, so browsers stay ad-free.
+        // served natively (bottom banner, one interstitial per session, and
+        // rewarded ads for the unlock flow); the page carries no ad code, so
+        // browsers stay ad-free.
         MobileAds.registerWebView(webView);
+
+        // Unlock-flow bridge: the page asks for a real rewarded ad and gets
+        // window.__onNativeRewarded (earned) / __onNativeRewardedFail back.
+        webView.addJavascriptInterface(new Object() {
+            @JavascriptInterface
+            public void showRewarded() {
+                runOnUiThread(() -> showNativeRewarded());
+            }
+        }, "PharmaJobsAds");
     }
 
     /**
@@ -273,6 +289,74 @@ public class MainActivity extends Activity {
             }
         });
         ad.show(this);
+    }
+
+    /**
+     * Real AdMob rewarded ad for the unlock flow. The page calls this via
+     * the PharmaJobsAds JS bridge; the result returns through
+     * window.__onNativeRewarded (reward earned — grant the reveal) or
+     * __onNativeRewardedFail (no ad ready — the web app falls back to its
+     * built-in 15s video). Preloaded at startup and after every show.
+     */
+    private void loadRewarded() {
+        if (rewardedAd != null || rewardedLoading || isFinishing()) return;
+        rewardedLoading = true;
+        RewardedAd.load(this, BuildConfig.ADMOB_REWARDED_UNIT_ID, new AdRequest.Builder().build(),
+                new RewardedAdLoadCallback() {
+                    @Override
+                    public void onAdLoaded(RewardedAd ad) {
+                        rewardedAd = ad;
+                        rewardedLoading = false;
+                    }
+
+                    @Override
+                    public void onAdFailedToLoad(LoadAdError error) {
+                        rewardedLoading = false;
+                    }
+                });
+    }
+
+    private void showNativeRewarded() {
+        if (isFinishing() || webView == null) return;
+        if (rewardedAd == null) {
+            notifyRewardedJs(false);
+            loadRewarded();
+            return;
+        }
+        final RewardedAd ad = rewardedAd;
+        rewardedAd = null;
+        final boolean[] earned = {false};
+        ad.setFullScreenContentCallback(new FullScreenContentCallback() {
+            @Override
+            public void onAdDismissedFullScreenContent() {
+                if (!earned[0]) notifyRewardedJs(false); // closed early — no reward
+                loadRewarded();
+            }
+
+            @Override
+            public void onAdFailedToShowFullScreenContent(AdError error) {
+                notifyRewardedJs(false);
+                loadRewarded();
+            }
+        });
+        try {
+            ad.show(this, rewardItem -> {
+                earned[0] = true;
+                notifyRewardedJs(true);
+            });
+        } catch (Exception e) {
+            notifyRewardedJs(false);
+            loadRewarded();
+        }
+    }
+
+    private void notifyRewardedJs(boolean success) {
+        runOnUiThread(() -> {
+            if (webView == null) return;
+            webView.evaluateJavascript(success
+                    ? "(window.__onNativeRewarded&&window.__onNativeRewarded())"
+                    : "(window.__onNativeRewardedFail&&window.__onNativeRewardedFail())", null);
+        });
     }
 
     @Override
