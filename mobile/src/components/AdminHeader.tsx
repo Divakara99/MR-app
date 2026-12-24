@@ -1,11 +1,27 @@
 import { router } from 'expo-router';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useAuth } from '@/context/auth';
 import { colors as Colors } from '@/lib/theme';
 
-/** One blue admin header: icon-only back arrow + title + ADMIN badge. */
+/** One blue admin header: icon-only back arrow + title + ADMIN badge + Logout. */
 export function AdminHeader({ title, onBack }: { title: string; onBack?: () => void }) {
   const insets = useSafeAreaInsets();
+  const { signOut } = useAuth();
+
+  const confirmSignOut = () => {
+    Alert.alert('Sign Out', 'Are you sure you want to sign out?', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Sign Out',
+        style: 'destructive',
+        onPress: () => {
+          void signOut().catch(() => Alert.alert('Sign Out', 'Could not sign out. Try again.'));
+        },
+      },
+    ]);
+  };
+
   return (
     <View style={[styles.wrap, { paddingTop: insets.top + 8 }]}>
       <View style={styles.row}>
@@ -23,6 +39,14 @@ export function AdminHeader({ title, onBack }: { title: string; onBack?: () => v
         <View style={styles.badge}>
           <Text style={styles.badgeText}>ADMIN</Text>
         </View>
+        <TouchableOpacity
+          accessibilityLabel="Sign out"
+          hitSlop={12}
+          onPress={confirmSignOut}
+          style={styles.logout}
+        >
+          <Text style={styles.logoutText}>Logout</Text>
+        </TouchableOpacity>
       </View>
     </View>
   );
@@ -54,4 +78,9 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
   },
   badgeText: { color: '#0b1220', fontSize: 10, fontWeight: '900', letterSpacing: 0.6 },
+  logout: {
+    backgroundColor: 'rgba(255,255,255,0.18)', borderRadius: 999,
+    paddingHorizontal: 10, paddingVertical: 6,
+  },
+  logoutText: { color: '#fff', fontSize: 11, fontWeight: '900', letterSpacing: 0.3 },
 });

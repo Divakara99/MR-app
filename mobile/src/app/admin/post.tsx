@@ -17,75 +17,80 @@ import { useJobs } from '@/context/jobs';
 import { supabase } from '@/lib/supabase';
 import { colors as Colors } from '@/lib/theme';
 
-const FIELD_TYPES = ['Trainee MR', 'Field MR', 'Senior MR', 'ASM', 'RSM', 'ZSM', 'NSM'];
-
+// Exactly the Job Seeker "Post a Vacancy" field system — same dropdowns,
+// same HQ rows, same validation. Only the destination differs: admin posts
+// go LIVE immediately instead of the pending-approval queue.
+const JOB_ROLES = ['Trainee MR', 'Field MR', 'Senior MR', 'ASM', 'RSM', 'ZSM', 'NSM'];
+const STATES = [
+  'All India',
+  'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chhattisgarh', 'Delhi', 'Goa', 'Gujarat',
+  'Haryana', 'Himachal Pradesh', 'Jharkhand', 'Karnataka', 'Kerala', 'Madhya Pradesh', 'Maharashtra',
+  'Manipur', 'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha', 'Punjab', 'Rajasthan', 'Sikkim',
+  'Tamil Nadu', 'Telangana', 'Tripura', 'Uttar Pradesh', 'Uttarakhand', 'West Bengal',
+];
+const EXP_OPTIONS = [
+  'Fresher', 'Minimum 6 months', '0-2 yrs (Freshers can apply)', '0.5-2 yrs', '1-3 yrs',
+  '1-4 yrs', '2-5 yrs', '3-6 yrs', '4-7 yrs', '5-8 yrs', '6-10 yrs', '8-12 yrs',
+  '10-15 yrs', '12-18 yrs', '15+ yrs',
+];
+const CONTACT_TYPES = ['Manager', 'RBM (Regional Business Manager)', 'ZSM (Zonal Sales Manager)', 'HR'];
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+type Hq = { city: string; area: string };
+
 type Form = {
-  company: string;
-  title: string;
-  division: string;
-  state: string;
-  city: string;
-  area: string;
-  type: string;
-  exp: string;
-  ctc: string;
-  vacancies: string;
-  qual: string;
-  desc: string;
-  contactPerson: string;
-  phone: string;
-  email: string;
-  urgent: boolean;
+  company: string; title: string; division: string; type: string; state: string;
+  hqs: Hq[]; exp: string; ctc: string; vacancies: string;
+  qual: string; desc: string; contactType: string; contactPerson: string;
+  phone: string; email: string; urgent: boolean;
 };
 
 const EMPTY: Form = {
-  company: '',
-  title: '',
-  division: '',
-  state: 'Telangana',
-  city: '',
-  area: '',
-  type: 'Field MR',
-  exp: '0-2 yrs',
-  ctc: '',
-  vacancies: '1',
-  qual: 'B.Pharm / M.Pharm / B.Sc',
-  desc: '',
-  contactPerson: '',
-  phone: '',
-  email: '',
-  urgent: false,
+  company: '', title: 'Medical Representative', division: '', type: 'Field MR',
+  state: 'Telangana', hqs: [{ city: '', area: '' }], exp: '0-2 yrs (Freshers can apply)',
+  ctc: '', vacancies: '1', qual: 'B.Pharm / B.Sc / D.Pharm', desc: '',
+  contactType: 'Manager', contactPerson: '', phone: '', email: '', urgent: false,
 };
 
-export default function PostVacancyScreen() {
+export default function AdminPostScreen() {
   const { reload } = useJobs();
   const [form, setForm] = useState<Form>(EMPTY);
   const [busy, setBusy] = useState(false);
 
-  const set = <K extends keyof Form>(key: K, value: Form[K]) =>
-    setForm((f) => ({ ...f, [key]: value }));
+  const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((f) => ({ ...f, [key]: value }));
+
+  const setHq = (index: number, patch: Partial<Hq>) =>
+    setForm((f) => ({
+      ...f,
+      hqs: f.hqs.map((h, i) => (i === index ? { ...h, ...patch } : h)),
+    }));
+
+  const addHq = () => setForm((f) => ({ ...f, hqs: [...f.hqs, { city: '', area: '' }] }));
+
+  const removeHq = (index: number) =>
+    setForm((f) => ({ ...f, hqs: f.hqs.filter((_, i) => i !== index) }));
 
   const submit = () => {
-    // Same required-field + email-format validation as the website.
-    if (!form.company.trim()) return Alert.alert('Company name required', 'Please enter the hiring company.');
-    if (!form.ctc.trim()) return Alert.alert('CTC required', 'Please enter the CTC / package.');
-    if (!form.phone.trim()) return Alert.alert('Phone required', 'Please enter a contact phone number.');
-    if (!form.email.trim()) return Alert.alert('Email required', 'Please enter a contact email.');
-    if (!EMAIL_RE.test(form.email.trim()))
-      return Alert.alert('Invalid email', 'Please enter a valid email address (e.g. hr@company.com).');
+    // Same required-field + email-format validation as the seeker form.
+    if (!form.company.trim() || !form.ctc.trim() || !form.contactPerson.trim() || !form.phone.trim() || !form.email.trim()) {
+      Alert.alert('Missing details', 'Please fill Company, CTC, Contact Person Name, Contact Mobile Number and Contact Email.');
+      return;
+    }
+    if (form.hqs.length === 0 || form.hqs.some((h) => !h.city.trim())) {
+      Alert.alert('HQ required', 'HQ (City) is mandatory — fill the city for every HQ you added.');
+      return;
+    }
+    if (!EMAIL_RE.test(form.email.trim())) {
+      Alert.alert('Invalid email', 'Please enter a valid contact email (e.g. hr@company.com).');
+      return;
+    }
 
     Alert.alert(
       'Post this vacancy LIVE?',
       `${form.company} • ${form.title || 'Vacancy'} will be published to all Job Seekers immediately.`,
       [
         { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Post LIVE',
-          style: 'default',
-          onPress: () => void doPost(),
-        },
+        { text: 'Post LIVE', style: 'default', onPress: () => void doPost() },
       ],
     );
   };
@@ -93,33 +98,41 @@ export default function PostVacancyScreen() {
   const doPost = async () => {
     setBusy(true);
     try {
-      const city = form.city.trim() || form.state.trim();
+      const contactName = form.contactPerson.trim().split(' - ')[0].trim();
+      const hqValue = form.hqs
+        .map((h) => (h.area.trim() ? `${h.city.trim()} - ${h.area.trim()}` : h.city.trim()))
+        .join('; ');
+      const firstCity = form.hqs[0].city.trim();
       const payload = {
         id: `admin-${Date.now()}`,
-        title: form.title.trim() || 'Vacancy',
         company: form.company.trim(),
-        division: form.division.trim(),
-        location: city,
-        hq: form.state.trim(),
-        area: form.area.trim(),
-        type: form.type,
-        exp: form.exp.trim(),
+        color: '#0284c7',
+        division: form.division.trim() || `${form.company.trim()} — General Division`,
+        title: form.title.trim() || 'Medical Representative',
+        hq: hqValue,
+        state: form.state,
+        exp: form.exp,
         ctc: form.ctc.trim(),
-        vacancies: Number(form.vacancies) || 1,
-        contactPerson: form.contactPerson.trim(),
-        phone: form.phone.trim(),
-        email: form.email.trim(),
-        qual: form.qual.trim(),
-        desc:
-          form.desc.trim() ||
-          `Urgent opening at ${form.company.trim()} in ${city}. ${form.qual.trim()} Apply now.`,
+        vacancies: Math.max(1, parseInt(form.vacancies, 10) || 1),
+        qual: form.qual.trim() || 'B.Pharm / B.Sc',
+        type: form.type,
         posted: 'Just now',
         verified: true,
         urgent: form.urgent,
-        hot: form.urgent,
-        skills: ['Field Work', 'Target Achievement', 'Relationship Building'],
-        perks: ['Fuel Allowance', 'Mobile Allowance', 'Monthly Incentives'],
-        color: '#0284c7',
+        hot: true,
+        desc:
+          form.desc.trim() ||
+          `Verified opening at ${form.company.trim()} for ${firstCity} HQ — posted directly by M Divakar Reddy (Admin).`,
+        contactPerson: `${contactName} - ${form.contactType.split(' ')[0]}`,
+        phone: form.phone.trim(),
+        email: form.email.trim().toLowerCase(),
+        skills: ['Doctor Calling', 'RCPA', 'Stockist Handling'],
+        perks: ['TA/DA', 'Incentives', 'Mobile Allowance'],
+        postedBy: 'M Divakar Reddy',
+        postedByRole: 'admin',
+        submittedAt: new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }),
+        submittedBy: 'M Divakar Reddy',
+        submittedByRole: 'admin',
       };
       const { error } = await supabase.rpc('upsert_app_sync_record', {
         p_collection_key: 'jobs',
@@ -140,39 +153,6 @@ export default function PostVacancyScreen() {
     }
   };
 
-  const Field = ({
-    label,
-    keyName,
-    placeholder,
-    required,
-    keyboardType,
-    multiline,
-  }: {
-    label: string;
-    keyName: keyof Form;
-    placeholder?: string;
-    required?: boolean;
-    keyboardType?: 'default' | 'phone-pad' | 'email-address' | 'numeric';
-    multiline?: boolean;
-  }) => (
-    <View style={styles.field}>
-      <Text style={styles.label}>
-        {label}
-        {required ? <Text style={styles.req}> *</Text> : null}
-      </Text>
-      <TextInput
-        value={String(form[keyName])}
-        onChangeText={(t) => set(keyName, t as never)}
-        placeholder={placeholder}
-        placeholderTextColor="#94a3b8"
-        keyboardType={keyboardType}
-        multiline={multiline}
-        style={[styles.input, multiline && styles.inputMultiline]}
-        autoCapitalize={keyName === 'email' ? 'none' : 'words'}
-      />
-    </View>
-  );
-
   return (
     <View style={styles.screen}>
       <AdminHeader title="Post Vacancy" />
@@ -182,140 +162,234 @@ export default function PostVacancyScreen() {
       >
         <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
           <Text style={styles.intro}>
-            Same flow as the website — the vacancy goes LIVE for every Job Seeker the moment you post.
+            Same form as the Job Seeker upload — the only difference: your vacancy goes LIVE for every
+            Job Seeker the moment you post (no approval queue).
           </Text>
 
-          <Field label="Company" keyName="company" placeholder="Hiring company name" required />
-          <Field label="Job Title" keyName="title" placeholder="e.g. Field Medical Representative" />
-          <Field label="Division / Product" keyName="division" placeholder="e.g. Derma, Cardiology" />
+          <Field label="Company Name *" value={form.company} onChangeText={(t) => set('company', t)} placeholder="e.g. Sun Pharma" />
+          <Field label="Job Title" value={form.title} onChangeText={(t) => set('title', t)} placeholder="Medical Representative" />
+          <Field label="Division" value={form.division} onChangeText={(t) => set('division', t)} placeholder="e.g. Cardio Diabetic" />
 
-          <View style={styles.row2}>
-            <View style={{ flex: 1 }}>
-              <Field label="State" keyName="state" placeholder="State" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Field label="City" keyName="city" placeholder="City / HQ" />
-            </View>
-          </View>
-          <Field label="Area / Territory" keyName="area" placeholder="e.g. Hyderabad West" />
+          <SelectField label="Role" value={form.type} options={JOB_ROLES} onChange={(v) => set('type', v)} />
+          <SelectField label="State" value={form.state} options={STATES} onChange={(v) => set('state', v)} />
 
-          <Text style={styles.label}>Role Type</Text>
+          <Text style={styles.label}>City *</Text>
+          {form.hqs.map((hq, i) => (
+            <View key={`hq-${i}`} style={styles.hqRow}>
+              <TextInput
+                value={hq.city}
+                onChangeText={(t) => setHq(i, { city: t })}
+                placeholder="e.g. Hyderabad"
+                placeholderTextColor="#94a3b8"
+                style={[styles.input, styles.hqInput]}
+              />
+              <TextInput
+                value={hq.area}
+                onChangeText={(t) => setHq(i, { area: t })}
+                placeholder="HQ Area (optional)"
+                placeholderTextColor="#94a3b8"
+                style={[styles.input, styles.hqInput]}
+              />
+              {form.hqs.length > 1 ? (
+                <TouchableOpacity
+                  onPress={() => removeHq(i)}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  style={styles.hqRemove}
+                  accessibilityLabel="Remove this HQ"
+                >
+                  <Text style={styles.hqRemoveText}>✕</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          ))}
+          <TouchableOpacity onPress={addHq} style={styles.hqAdd} activeOpacity={0.75}>
+            <Text style={styles.hqAddText}>＋ Add another HQ</Text>
+          </TouchableOpacity>
+
+          <Text style={styles.label}>Experience Required</Text>
           <View style={styles.chips}>
-            {FIELD_TYPES.map((t) => (
-              <TouchableOpacity
-                key={t}
-                onPress={() => set('type', t)}
-                style={[styles.chip, form.type === t && styles.chipOn]}
-              >
-                <Text style={[styles.chipText, form.type === t && styles.chipTextOn]}>{t}</Text>
+            {EXP_OPTIONS.map((e) => (
+              <TouchableOpacity key={e} onPress={() => set('exp', e)} style={[styles.chip, form.exp === e && styles.chipOn]}>
+                <Text style={[styles.chipText, form.exp === e && styles.chipTextOn]}>{e}</Text>
               </TouchableOpacity>
             ))}
           </View>
 
+          <Field label="CTC / Salary *" value={form.ctc} onChangeText={(t) => set('ctc', t)} placeholder="e.g. ₹3.5 - 4.5 LPA + TA/DA" />
           <View style={styles.row2}>
             <View style={{ flex: 1 }}>
-              <Field label="Experience" keyName="exp" placeholder="0-2 yrs" />
+              <Field label="No. of Openings" value={form.vacancies} onChangeText={(t) => set('vacancies', t)} keyboardType="numeric" />
             </View>
             <View style={{ flex: 1 }}>
-              <Field label="CTC" keyName="ctc" placeholder="₹25,000 – ₹40,000" required />
+              <Field label="Qualification" value={form.qual} onChangeText={(t) => set('qual', t)} />
             </View>
           </View>
-
-          <View style={styles.row2}>
-            <View style={{ flex: 1 }}>
-              <Field label="Vacancies" keyName="vacancies" keyboardType="numeric" placeholder="1" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Field label="Qualification" keyName="qual" placeholder="B.Pharm / M.Pharm" />
-            </View>
-          </View>
-
-          <Field label="Description" keyName="desc" placeholder="Leave blank to auto-generate" multiline />
-          <Field label="Contact Person" keyName="contactPerson" placeholder="HR / Manager name" />
-          <View style={styles.row2}>
-            <View style={{ flex: 1 }}>
-              <Field label="Phone" keyName="phone" keyboardType="phone-pad" placeholder="10-digit mobile" required />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Field label="Email" keyName="email" keyboardType="email-address" placeholder="hr@company.com" required />
-            </View>
-          </View>
+          <Field label="Job Description" value={form.desc} onChangeText={(t) => set('desc', t)} placeholder="Role details, HQ coverage, requirements…" multiline />
 
           <View style={styles.urgentRow}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.label}>Mark as URGENT</Text>
-              <Text style={styles.hint}>Shows the amber urgent badge on the card.</Text>
-            </View>
-            <Switch
-              value={form.urgent}
-              onValueChange={(v) => set('urgent', v)}
-              trackColor={{ true: '#f59e0b', false: '#cbd5e1' }}
-            />
+            <Text style={styles.label}>Mark as Urgent Hiring</Text>
+            <Switch value={form.urgent} onValueChange={(v) => set('urgent', v)} trackColor={{ true: '#f59e0b', false: '#cbd5e1' }} />
           </View>
 
-          <TouchableOpacity
-            disabled={busy}
-            onPress={submit}
-            style={[styles.cta, busy && { opacity: 0.6 }]}
-          >
+          <Text style={styles.groupLabel}>HIRING CONTACT</Text>
+          <Text style={styles.label}>Contact Person Type *</Text>
+          <View style={styles.chips}>
+            {CONTACT_TYPES.map((c) => (
+              <TouchableOpacity key={c} onPress={() => set('contactType', c)} style={[styles.chip, form.contactType === c && styles.chipOn]}>
+                <Text style={[styles.chipText, form.contactType === c && styles.chipTextOn]}>{c.split(' ')[0]}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+          <Field label="Contact Person Name *" value={form.contactPerson} onChangeText={(t) => set('contactPerson', t)} placeholder="e.g. Ramesh Reddy" />
+          <View style={styles.row2}>
+            <View style={{ flex: 1 }}>
+              <Field label="Contact Mobile *" value={form.phone} onChangeText={(t) => set('phone', t)} placeholder="98XXX XXXXX" keyboardType="phone-pad" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Field label="Contact Email *" value={form.email} onChangeText={(t) => set('email', t)} placeholder="hr@company.com" keyboardType="email-address" />
+            </View>
+          </View>
+
+          <TouchableOpacity disabled={busy} onPress={submit} style={[styles.cta, busy && { opacity: 0.6 }]}>
             <Text style={styles.ctaText}>{busy ? 'Posting…' : 'Post Vacancy LIVE'}</Text>
           </TouchableOpacity>
-          <View style={{ height: 48 }} />
+          <Text style={styles.note}>
+            Admin posts skip the approval queue — verified &amp; hot on the Jobs page instantly.
+          </Text>
+          <View style={{ height: 44 }} />
         </ScrollView>
       </KeyboardAvoidingView>
     </View>
   );
 }
 
+function Field({
+  label, value, onChangeText, placeholder, keyboardType = 'default', multiline,
+}: {
+  label: string; value: string; onChangeText: (t: string) => void; placeholder?: string;
+  keyboardType?: 'default' | 'phone-pad' | 'email-address' | 'numeric'; multiline?: boolean;
+}) {
+  return (
+    <View style={styles.field}>
+      <Text style={styles.label}>{label}</Text>
+      <TextInput
+        value={value}
+        onChangeText={onChangeText}
+        placeholder={placeholder}
+        placeholderTextColor="#94a3b8"
+        keyboardType={keyboardType}
+        multiline={multiline}
+        autoCapitalize={keyboardType === 'email-address' ? 'none' : 'words'}
+        style={[styles.input, multiline && { minHeight: 90, textAlignVertical: 'top' }]}
+      />
+    </View>
+  );
+}
+
+/** Press-to-open dropdown — same component behaviour as the seeker form. */
+function SelectField({
+  label, value, options, onChange,
+}: {
+  label: string; value: string; options: string[]; onChange: (v: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <View style={styles.field}>
+      <Text style={styles.label}>{label}</Text>
+      <TouchableOpacity
+        onPress={() => setOpen((o) => !o)}
+        style={[styles.selectBtn, open && styles.selectBtnOn]}
+        activeOpacity={0.8}
+        accessibilityRole="button"
+        accessibilityLabel={`${label}: ${value}`}
+      >
+        <Text style={styles.selectValue} numberOfLines={1}>
+          {value}
+        </Text>
+        <Text style={styles.selectCaret}>{open ? '▲' : '▼'}</Text>
+      </TouchableOpacity>
+      {open ? (
+        <View style={styles.selectMenu}>
+          <ScrollView style={styles.selectScroll} nestedScrollEnabled keyboardShouldPersistTaps="handled">
+            {options.map((opt) => {
+              const on = opt === value;
+              return (
+                <TouchableOpacity
+                  key={opt}
+                  onPress={() => {
+                    onChange(opt);
+                    setOpen(false);
+                  }}
+                  style={[styles.selectItem, on && styles.selectItemOn]}
+                  activeOpacity={0.75}
+                >
+                  <Text style={[styles.selectItemText, on && styles.selectItemTextOn]} numberOfLines={1}>
+                    {opt}
+                  </Text>
+                  {on ? <Text style={styles.selectItemTick}>✓</Text> : null}
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: Colors.background },
-  body: { padding: 16, gap: 12 },
-  intro: { color: '#475569', fontSize: 12.5, lineHeight: 18, fontWeight: '600' },
+  body: { padding: 16, gap: 10 },
+  intro: { fontSize: 12.5, color: '#475569', lineHeight: 18, fontWeight: '600' },
+  groupLabel: { fontSize: 11, fontWeight: '900', letterSpacing: 1.2, color: '#0369a1', marginTop: 8 },
   field: { gap: 5 },
   label: { fontSize: 12, fontWeight: '800', color: '#334155' },
-  req: { color: '#dc2626' },
-  hint: { fontSize: 11, color: '#94a3b8', marginTop: 2 },
   input: {
-    backgroundColor: '#fff',
-    borderColor: '#cbd5e1',
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 14.5,
-    color: '#0f172a',
+    backgroundColor: '#fff', borderColor: '#cbd5e1', borderWidth: 1, borderRadius: 10,
+    paddingHorizontal: 12, paddingVertical: 11, fontSize: 14.5, color: '#0f172a',
   },
-  inputMultiline: { minHeight: 88, textAlignVertical: 'top' },
+  selectBtn: {
+    backgroundColor: '#fff', borderColor: '#cbd5e1', borderWidth: 1, borderRadius: 10,
+    paddingHorizontal: 12, paddingVertical: 11, flexDirection: 'row', alignItems: 'center',
+    justifyContent: 'space-between', gap: 8,
+  },
+  selectBtnOn: { borderColor: '#0284c7' },
+  selectValue: { flex: 1, fontSize: 14.5, color: '#0f172a', fontWeight: '700' },
+  selectCaret: { fontSize: 11, color: '#0284c7', fontWeight: '900' },
+  selectMenu: {
+    backgroundColor: '#fff', borderColor: '#0284c7', borderWidth: 1.5, borderRadius: 10,
+    overflow: 'hidden',
+  },
+  selectScroll: { maxHeight: 232 },
+  selectItem: {
+    paddingHorizontal: 12, paddingVertical: 10, flexDirection: 'row',
+    alignItems: 'center', justifyContent: 'space-between', gap: 8,
+    borderBottomWidth: 1, borderBottomColor: '#f1f5f9',
+  },
+  selectItemOn: { backgroundColor: '#e0f2fe' },
+  selectItemText: { flex: 1, fontSize: 14, color: '#0f172a', fontWeight: '600' },
+  selectItemTextOn: { color: '#0369a1', fontWeight: '900' },
+  selectItemTick: { fontSize: 13, color: '#0284c7', fontWeight: '900' },
+  hqRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  hqInput: { flex: 1, minWidth: 0 },
+  hqRemove: {
+    width: 38, height: 42, borderRadius: 10, backgroundColor: '#fef2f2',
+    borderWidth: 1, borderColor: '#fecaca', alignItems: 'center', justifyContent: 'center',
+  },
+  hqRemoveText: { color: '#e11d48', fontSize: 15, fontWeight: '900' },
+  hqAdd: {
+    alignSelf: 'flex-start', borderWidth: 1.5, borderColor: '#0284c7', borderRadius: 999,
+    backgroundColor: '#f0f9ff', paddingHorizontal: 14, paddingVertical: 8,
+  },
+  hqAddText: { color: '#0369a1', fontSize: 12.5, fontWeight: '900' },
   row2: { flexDirection: 'row', gap: 10 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: {
-    borderWidth: 1,
-    borderColor: '#cbd5e1',
-    backgroundColor: '#fff',
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-  },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+  chip: { borderWidth: 1, borderColor: '#cbd5e1', backgroundColor: '#fff', borderRadius: 999, paddingHorizontal: 11, paddingVertical: 7 },
   chipOn: { backgroundColor: '#0A4D8C', borderColor: '#0A4D8C' },
-  chipText: { fontSize: 12.5, fontWeight: '700', color: '#475569' },
+  chipText: { fontSize: 12, fontWeight: '700', color: '#475569' },
   chipTextOn: { color: '#fff' },
-  urgentRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    backgroundColor: '#fff7ed',
-    borderColor: '#fed7aa',
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 12,
-    marginTop: 4,
-  },
-  cta: {
-    backgroundColor: '#0A4D8C',
-    borderRadius: 999,
-    paddingVertical: 15,
-    alignItems: 'center',
-    marginTop: 6,
-  },
+  urgentRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#fff7ed', borderColor: '#fed7aa', borderWidth: 1, borderRadius: 12, padding: 12 },
+  cta: { backgroundColor: '#0A4D8C', borderRadius: 999, paddingVertical: 15, alignItems: 'center', marginTop: 8 },
   ctaText: { color: '#fff', fontSize: 15.5, fontWeight: '900' },
+  note: { fontSize: 11.5, color: '#94a3b8', textAlign: 'center', lineHeight: 16, fontWeight: '600' },
 });
