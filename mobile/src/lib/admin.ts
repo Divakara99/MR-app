@@ -22,6 +22,4 @@ export async function checkIsAdmin(userId: string): Promise<boolean> {
   }
 }
 
-export function clearAdminCache(): void {
-  adminCache.clear();
-}
+

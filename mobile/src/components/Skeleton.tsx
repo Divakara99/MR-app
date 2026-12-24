@@ -4,7 +4,7 @@ import { Animated, StyleSheet, View } from 'react-native';
 import { colors, radius } from '@/lib/theme';
 
 /** One pulsing placeholder card used while vacancies load. */
-export function SkeletonCard() {
+function SkeletonCard() {
   const opacity = useRef(new Animated.Value(0.4)).current;
 
   useEffect(() => {

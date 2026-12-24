@@ -13,6 +13,3 @@ export async function showInterstitialAd(): Promise<'shown' | 'unavailable'> {
   return 'unavailable';
 }
 
-export function realAdsAvailable(): boolean {
-  return false;
-}

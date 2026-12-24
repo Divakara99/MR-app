@@ -5,6 +5,7 @@ import {
   ActivityIndicator,
   Alert,
   Linking,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -125,6 +126,15 @@ export default function JobDetailsScreen() {
   };
 
   const openUrl = (url: string, failMessage: string) => {
+    // Web preview: open in a NEW tab so the app stays alive behind it.
+    if (Platform.OS === 'web') {
+      if (typeof window !== 'undefined' && typeof window.open === 'function') {
+        window.open(url, '_blank', 'noopener,noreferrer');
+        return;
+      }
+      Alert.alert('Pharma Jobs Sales', failMessage);
+      return;
+    }
     Linking.openURL(url).catch(() => Alert.alert('Pharma Jobs Sales', failMessage));
   };
 
@@ -322,7 +332,8 @@ export default function JobDetailsScreen() {
       filled('Notice period', p.noticePeriod),
       filled('Skills', p.skills),
       '',
-      'Applied from the Pharma Jobs Sales app.',
+      '📱 Source: Pharma Jobs Sales app (in.pharmajobssales.app)',
+      'Since 2026 • The MR to NSM Jobs Network',
     ]
       .filter((line) => line !== undefined)
       .join('\n');
@@ -334,26 +345,54 @@ export default function JobDetailsScreen() {
     void saveApplied(next);
     const companyLabel = companyVisible ? job.company : job.title;
     const message = buildApplicationMessage();
-    const digits = job.phone.replace(/\\D/g, '');
+    const subject = `Job application: ${profile?.name || 'Candidate'} — ${job.title} at ${companyLabel}`;
+    const digits = job.phone.replace(/\D/g, '');
     const waDigits = digits.length === 10 ? `91${digits}` : digits;
-    if (waDigits.length >= 11) {
-      openUrl(
-        `https://wa.me/${waDigits}?text=${encodeURIComponent(message)}`,
-        'WhatsApp is not installed or could not open.',
+    const hasWa = waDigits.length >= 11;
+    const hasMail = Boolean(job.email);
+
+    const openWhatsApp = () => {
+      if (Platform.OS === 'web') {
+        openUrl(
+          `https://wa.me/${waDigits}?text=${encodeURIComponent(message)}`,
+          'WhatsApp could not open here.',
+        );
+        return;
+      }
+      // Direct WhatsApp app deep-link first (chat opens with your profile
+      // filled in); browser wa.me as fallback. Nothing sends until you tap
+      // Send inside WhatsApp.
+      Linking.openURL(
+        `whatsapp://send?phone=${waDigits}&text=${encodeURIComponent(message)}`,
+      ).catch(() =>
+        openUrl(
+          `https://wa.me/${waDigits}?text=${encodeURIComponent(message)}`,
+          'WhatsApp is not installed or could not open.',
+        ),
       );
-      Alert.alert('Opening WhatsApp ✅', 'Your details are filled. Tap Send to apply.');
-      return;
-    }
-    if (job.email) {
-      const subject = `Job application: ${profile?.name || 'Candidate'} — ${job.title} at ${companyLabel}`;
+    };
+    const openEmail = () => {
       openUrl(
         `mailto:${job.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(message)}`,
         'No email app available on this device.',
       );
-      Alert.alert('Opening email ✅', 'Your application is filled. Tap Send.');
+    };
+
+    if (!hasWa && !hasMail) {
+      Alert.alert('Applied successfully ✅', `${companyLabel} — recruiter will contact you within 24h.`);
       return;
     }
-    Alert.alert('Applied successfully ✅', `${companyLabel} — recruiter will contact you within 24h.`);
+    // Pick the app: it OPENS with your candidate profile + source app
+    // details prefilled. Only you tap Send inside that app.
+    const buttons: { text: string; style?: 'cancel' | 'destructive'; onPress?: () => void }[] = [];
+    if (hasWa) buttons.push({ text: 'WhatsApp 💬', onPress: openWhatsApp });
+    if (hasMail) buttons.push({ text: 'Email 📧', onPress: openEmail });
+    buttons.push({ text: 'Cancel', style: 'cancel' });
+    Alert.alert(
+      'Send your application ✅',
+      `${companyLabel} — your profile and source details are filled in. The app opens; just tap Send.`,
+      buttons,
+    );
   };
 
   /** Apply plays ONE real AdMob interstitial for every plan, then hands off. */
@@ -490,7 +529,7 @@ export default function JobDetailsScreen() {
                     style={styles.waBtn}
                     onPress={() =>
                       openUrl(
-                        `https://wa.me/91${job.phone.replace(/\\D/g, '').slice(-10)}?text=${encodeURIComponent(
+                        `https://wa.me/91${job.phone.replace(/\D/g, '').slice(-10)}?text=${encodeURIComponent(
                           `Hi ${job.contactPerson || 'Hiring Team'}, I saw your ${job.title} vacancy on Pharma Jobs Sales and would like to apply.`,
                         )}`,
                         'WhatsApp is not installed or could not open.',

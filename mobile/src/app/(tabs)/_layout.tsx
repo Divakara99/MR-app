@@ -53,6 +53,12 @@ export default function TabsLayout() {
         name="plans"
         options={{ title: 'Plans', tabBarIcon: tabIcon('👑') }}
       />
+      {/* Payment is a real screen reached from Plans/Account rows — keep it
+          registered with the tabs navigator but hidden from the tab bar. */}
+      <Tabs.Screen
+        name="payment"
+        options={{ href: null, title: 'Payment' }}
+      />
       <Tabs.Screen
         name="profile"
         options={{ title: 'Account', tabBarIcon: tabIcon('👤') }}

@@ -319,6 +319,51 @@ export default function AiChatScreen() {
               <Text style={[styles.bubble, styles.bubbleAi]}>Thinking…</Text>
             </View>
           )}
+
+          {/* Support help + tickets live INSIDE the chat scroll so the
+              answer area and the reply box always get full screen space. */}
+          <View style={styles.helpCard}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.helpTitle}>Need help from Admin? Raise a support ticket</Text>
+              <Text style={styles.helpSub}>
+                Select a proper reason, write your registered mobile and issue clearly. Support email:{' '}
+                <Text style={styles.helpMail} onPress={openMail}>{SUPPORT_EMAIL}</Text>
+              </Text>
+            </View>
+            <View style={styles.helpBtns}>
+              <TouchableOpacity style={styles.raiseBtn} onPress={openTicketForm}>
+                <Text style={styles.raiseText}>Raise Ticket</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.emailBtn} onPress={openMail}>
+                <Text style={styles.emailText}>Email</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          <View style={styles.ticketsCard}>
+            <Text style={styles.ticketsTitle}>My Support Tickets ({tickets.length})</Text>
+            {tickets.length === 0 ? (
+              <Text style={styles.ticketsEmpty}>
+                No support ticket raised yet. For login, profile, vacancy, plan or technical help, raise
+                a ticket with a proper reason.
+              </Text>
+            ) : (
+              tickets.slice(0, 3).map((t) => {
+                const tone = statusTone(t.status);
+                return (
+                  <View key={t.id} style={styles.ticketRow}>
+                    <Text style={styles.ticketNo}>{t.ticketNo}</Text>
+                    <Text style={styles.ticketSubject} numberOfLines={1}>{t.subject}</Text>
+                    <View style={[styles.ticketStatus, { backgroundColor: tone.bg }]}>
+                      <Text style={[styles.ticketStatusText, { color: tone.fg }]}>
+                        {(t.status ?? 'open').toUpperCase()}
+                      </Text>
+                    </View>
+                  </View>
+                );
+              })
+            )}
+          </View>
         </ScrollView>
 
         <View style={styles.chipsRow}>
@@ -353,52 +398,8 @@ export default function AiChatScreen() {
         </View>
       </KeyboardAvoidingView>
 
-      {/* Support help card */}
-      <View style={styles.helpCard}>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.helpTitle}>Need help from Admin? Raise a support ticket</Text>
-          <Text style={styles.helpSub}>
-            Select a proper reason, write your registered mobile and issue clearly. Support email:{' '}
-            <Text style={styles.helpMail} onPress={openMail}>{SUPPORT_EMAIL}</Text>
-          </Text>
-        </View>
-        <View style={styles.helpBtns}>
-          <TouchableOpacity style={styles.raiseBtn} onPress={openTicketForm}>
-            <Text style={styles.raiseText}>Raise Ticket</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.emailBtn} onPress={openMail}>
-            <Text style={styles.emailText}>Email</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      {/* My Support Tickets */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.ticketsStrip} contentContainerStyle={styles.ticketsStripBody}>
-        <View style={styles.ticketsCard}>
-          <Text style={styles.ticketsTitle}>My Support Tickets ({tickets.length})</Text>
-          {tickets.length === 0 ? (
-            <Text style={styles.ticketsEmpty}>
-              No support ticket raised yet. For login, profile, vacancy, plan or technical help, raise a
-              ticket with a proper reason.
-            </Text>
-          ) : (
-            tickets.slice(0, 3).map((t) => {
-              const tone = statusTone(t.status);
-              return (
-                <View key={t.id} style={styles.ticketRow}>
-                  <Text style={styles.ticketNo}>{t.ticketNo}</Text>
-                  <Text style={styles.ticketSubject} numberOfLines={1}>{t.subject}</Text>
-                  <View style={[styles.ticketStatus, { backgroundColor: tone.bg }]}>
-                    <Text style={[styles.ticketStatusText, { color: tone.fg }]}>
-                      {(t.status ?? 'open').toUpperCase()}
-                    </Text>
-                  </View>
-                </View>
-              );
-            })
-          )}
-        </View>
-      </ScrollView>
+      {/* Support help card + tickets render inside the chat scroll above so
+          the reply box and answers always keep the full screen height. */}
 
       {/* Support ticket modal */}
       <Modal visible={showTicket} animationType="slide" transparent onRequestClose={() => setShowTicket(false)}>
@@ -525,13 +526,14 @@ const styles = StyleSheet.create({
   inputRow: { flexDirection: 'row', gap: 9, alignItems: 'flex-end', paddingHorizontal: 12, paddingVertical: 9, backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: colors.border },
   input: {
     flex: 1,
-    borderWidth: 1,
-    borderColor: '#cbd5e1',
+    minHeight: 46,
+    borderWidth: 1.5,
+    borderColor: '#94a3b8',
     backgroundColor: '#fff',
     borderRadius: 14,
     paddingHorizontal: 13,
     paddingVertical: 11,
-    fontSize: 14,
+    fontSize: 14.5,
     color: '#0f172a',
     maxHeight: 110,
   },
@@ -541,8 +543,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 10,
     alignItems: 'center',
-    marginHorizontal: 12,
-    marginTop: 8,
+    marginTop: 14,
     backgroundColor: '#eef6ff',
     borderWidth: 1,
     borderColor: '#bfdbfe',
@@ -557,9 +558,7 @@ const styles = StyleSheet.create({
   raiseText: { color: '#fff', fontSize: 11.5, fontWeight: '900' },
   emailBtn: { borderWidth: 1.5, borderColor: '#cbd5e1', backgroundColor: '#fff', borderRadius: 999, paddingHorizontal: 13, paddingVertical: 8 },
   emailText: { fontSize: 11.5, fontWeight: '900', color: '#334155' },
-  ticketsStrip: { maxHeight: 150, marginTop: 8, paddingHorizontal: 12 },
-  ticketsStripBody: { paddingBottom: 12 },
-  ticketsCard: { flex: 1, backgroundColor: '#fff', borderWidth: 1, borderColor: colors.border, borderRadius: 14, padding: 12, gap: 7 },
+  ticketsCard: { marginTop: 10, backgroundColor: '#fff', borderWidth: 1, borderColor: colors.border, borderRadius: 14, padding: 12, gap: 7 },
   ticketsTitle: { fontSize: 13, fontWeight: '900', color: '#0f172a' },
   ticketsEmpty: { fontSize: 11.5, color: '#94a3b8', lineHeight: 16, fontWeight: '600' },
   ticketRow: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#f8fafc', borderRadius: 9, paddingHorizontal: 9, paddingVertical: 7 },

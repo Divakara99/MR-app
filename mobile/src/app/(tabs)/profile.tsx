@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import {
   Alert,
   Linking,
+  ScrollView,
   Share,
   StyleSheet,
   Text,
@@ -140,7 +141,7 @@ export default function ProfileScreen() {
         <Text style={styles.subtitle}>Your account & app settings</Text>
       </View>
 
-      <View style={styles.body}>
+      <ScrollView contentContainerStyle={styles.body} style={{ flex: 1 }}>
         <View style={styles.accountCard}>
           <View style={styles.avatar}>
             <Text style={styles.avatarText}>{initials}</Text>
@@ -156,9 +157,9 @@ export default function ProfileScreen() {
         <Text style={styles.sectionLabel}>APP</Text>
         <View style={styles.group}>
           <Row glyph="📱" label="App version" value={`v${appVersion}`} />
-          <Row glyph="✨" label="AI Assistant" onPress={() => router.push('/ai')} />
-          <Row glyph="👑" label="Plans & Benefits" onPress={() => router.push('/plans')} />
-          <Row glyph="💳" label="Payment & My Plan" onPress={() => router.push('/payment')} />
+          <Row glyph="✨" label="AI Assistant" onPress={() => router.navigate('/ai')} />
+          <Row glyph="👑" label="Plans & Benefits" onPress={() => router.navigate('/plans')} />
+          <Row glyph="💳" label="Payment & My Plan" onPress={() => router.navigate('/payment')} />
           <Row glyph="🔗" label="Share App" onPress={() => void shareApp()} />
           <Row glyph="🔒" label="Privacy Policy" onPress={openPrivacy} />
         </View>
@@ -202,7 +203,7 @@ export default function ProfileScreen() {
 
         <Text style={styles.footer}>Pharma Jobs Sales • The MR to NSM Jobs Network</Text>
         <Text style={styles.footerMuted}>Since 2026 • Managed by M Divakar Reddy</Text>
-      </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }

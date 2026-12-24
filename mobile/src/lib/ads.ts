@@ -144,7 +144,3 @@ export async function showInterstitialAd(): Promise<'shown' | 'unavailable'> {
   });
 }
 
-/** True when real ads can serve on this platform (native Android only). */
-export function realAdsAvailable(): boolean {
-  return Platform.OS === 'android';
-}

@@ -146,21 +146,6 @@ export const jobFreshnessBadge = (job: Job): { label: string; tone: 'new' | 'exp
   return { label: 'Active', tone: 'plain' };
 };
 
-/** Digits-only Indian WhatsApp number (10-digit → 91 prefix). */
-export const whatsappNumber = (phone: string): string => {
-  let digits = phone.replace(/\D/g, '');
-  if (digits.length === 10) digits = `91${digits}`;
-  else if (digits.startsWith('0')) digits = digits.slice(1);
-  return digits;
-};
-
-export const whatsappApplyUrl = (job: Job): string | null => {
-  const digits = whatsappNumber(job.phone);
-  if (digits.length < 10) return null;
-  const message = `Hello, I am applying for the ${job.title} vacancy at ${job.company} (via Pharma Jobs Sales app).`;
-  return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
-};
-
 export const callUrl = (phone: string): string | null => {
   const digits = phone.replace(/\D/g, '');
   return digits.length >= 10 ? `tel:${digits}` : null;
