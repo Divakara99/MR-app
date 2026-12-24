@@ -167,10 +167,19 @@ export default function JobFeedScreen() {
         }
         ListHeaderComponent={
           loading || error ? undefined : (
-            <Text style={styles.count}>
-              {filtered.length} {filtered.length === 1 ? 'vacancy' : 'vacancies'}
-              {filtered.length !== jobs.length ? ` of ${jobs.length}` : ''}
-            </Text>
+            <View style={styles.countRow}>
+              <Text style={styles.count}>
+                {filtered.length} {filtered.length === 1 ? 'vacancy' : 'vacancies'}
+                {filtered.length !== jobs.length ? ` of ${jobs.length}` : ''}
+              </Text>
+              <TouchableOpacity
+                style={styles.refreshBtn}
+                onPress={() => void refresh()}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.refreshText}>↻ Refresh</Text>
+              </TouchableOpacity>
+            </View>
           )
         }
         ListEmptyComponent={listEmpty()}
@@ -299,14 +308,26 @@ const styles = StyleSheet.create({
   },
   chipClearText: { color: '#7C2D12', fontSize: 12.5, fontWeight: '900' },
   listContent: { padding: 16, paddingBottom: 28, flexGrow: 1 },
+  countRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+  },
   count: {
     fontSize: 12.5,
     fontWeight: '800',
     color: colors.textMuted,
-    marginBottom: 10,
     textTransform: 'uppercase',
     letterSpacing: 0.4,
   },
+  refreshBtn: {
+    backgroundColor: colors.primarySoft,
+    borderRadius: radius.xl,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  refreshText: { fontSize: 12.5, fontWeight: '900', color: colors.primary },
   modalBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(15,23,42,0.45)',

@@ -71,7 +71,14 @@ export default function ProfileScreen() {
         title: 'Pharma Jobs Sales',
       });
     } catch {
-      Alert.alert('Share App', 'Could not open the share sheet.');
+      // Desktop browsers may not support the share sheet — offer the link.
+      Alert.alert('Share App', PLAY_STORE_URL, [
+        {
+          text: 'Open Play Store',
+          onPress: () => Linking.openURL(PLAY_STORE_URL).catch(() => undefined),
+        },
+        { text: 'Cancel', style: 'cancel' },
+      ]);
     }
   };
 
