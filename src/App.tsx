@@ -529,6 +529,8 @@ const DELETION_REASON_OPTIONS = [
 const CANDIDATE_INTERESTS_KEY = 'mr-candidate-interests-v1'
 const DAILY_JOB_ACCESS_KEY = 'mr-daily-job-access-v1'
 const USER_JOB_STATE_KEY = 'mr-user-job-state-v1'
+const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=in.pharmajobssales.app'
+
 const FREE_DAILY_JOB_LIMIT = 3
 const FREE_EXTRA_JOB_LIMIT = 7
 const getTodayKey = () => new Date().toLocaleDateString('en-CA')
@@ -1223,6 +1225,7 @@ export default function App() {
   const [rewardProgress, setRewardProgress] = useState(0)
   const [applyAdJob, setApplyAdJob] = useState<Job | null>(null)
   const [applyAdProgress, setApplyAdProgress] = useState(0)
+  const [showPlayGuide, setShowPlayGuide] = useState(false)
   const [showMobileMenu, setShowMobileMenu] = useState(false)
   const [showAccountMenu, setShowAccountMenu] = useState(false)
   const [page, setPage] = useState<AppPage>(() => getInitialPage())
@@ -4903,9 +4906,26 @@ export default function App() {
     return 'hidden'
   }
   const isExtraJob = (job: Job) => getJobAccessKind(job) === 'extra'
+  // The website (any normal browser tab) is browse-only: contact details
+  // and Apply are app-exclusive. "In app" = the native shell (UA token),
+  // the TWA launch referrer, or the installed-app display mode (manifest
+  // display: standalone — covers the Play TWA and the installed PWA).
+  // Admin keeps full access from anywhere.
+  const isRunningInApp = () => {
+    if (typeof navigator !== 'undefined' && navigator.userAgent.includes('PharmaJobsSalesApp')) return true
+    if (typeof document !== 'undefined' && document.referrer.startsWith('android-app://in.pharmajobssales.app')) return true
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      try {
+        if (window.matchMedia('(display-mode: standalone)').matches) return true
+        if (window.matchMedia('(display-mode: minimal-ui)').matches) return true
+      } catch { /* treat as browser */ }
+    }
+    return false
+  }
+  const appAccessAllowed = () => isRunningInApp() || isAdmin
   const isCompanyVisible = (job: Job) => !isExtraJob(job) || revealed.has(job.id) || !!extraReveals[job.id]?.company
-  const isManagerVisible = (job: Job) => revealed.has(job.id) || !!extraReveals[job.id]?.manager
-  const isPhoneVisible = (job: Job) => revealed.has(job.id) || !!extraReveals[job.id]?.phone
+  const isManagerVisible = (job: Job) => appAccessAllowed() && (revealed.has(job.id) || !!extraReveals[job.id]?.manager)
+  const isPhoneVisible = (job: Job) => appAccessAllowed() && (revealed.has(job.id) || !!extraReveals[job.id]?.phone)
   const isEmailVisible = (job: Job) => isPhoneVisible(job)
   const getDisplayCompany = (job: Job) => isCompanyVisible(job) ? job.company : 'Hidden Pharma Company'
   const getCompanyInitials = (job: Job) => isCompanyVisible(job) ? job.company.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase() : '?'
@@ -4962,6 +4982,7 @@ export default function App() {
 
   const attemptReveal = (job: Job) => {
     if (blockRecruiterJobSearch()) return
+    if (!appAccessAllowed()) { setShowPlayGuide(true); return }
     if (!requireCompletedSeekerProfile()) return
     if (revealed.has(job.id)) return
     if (isExtraJob(job)) {
@@ -4995,6 +5016,7 @@ export default function App() {
 
   const attemptExtraReveal = (job: Job, field: ExtraRevealField) => {
     if (blockRecruiterJobSearch()) return
+    if (!appAccessAllowed()) { setShowPlayGuide(true); return }
     if (!requireCompletedSeekerProfile()) return
     if (field === 'company' && isCompanyVisible(job)) return
     if (field === 'manager' && isManagerVisible(job)) return
@@ -5164,6 +5186,7 @@ export default function App() {
 
   const handleApply = (job: Job) => {
     if (blockRecruiterJobSearch()) return
+    if (!appAccessAllowed()) { setShowPlayGuide(true); return }
     if (!requireCompletedSeekerProfile()) return
     if (applied.has(job.id)) { setToast('You have already applied to this vacancy ✅'); return }
     if (applyAdJob) return
@@ -9313,7 +9336,11 @@ export default function App() {
                     <div className="rounded-xl bg-white p-3"><p className="text-[11px] font-bold tracking-wide text-slate-500">EMAIL</p><p className="mt-1 break-all text-sm font-bold">{isEmailVisible(selected) ? selected.email : '••••@company.com'}</p></div>
                   </div>
 
-                  {isExtraJob(selected) ? (
+                  {!appAccessAllowed() ? (
+                    <a href={PLAY_STORE_URL} target="_blank" rel="noreferrer" className="mt-3 flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-3 py-3 text-xs font-extrabold text-white">
+                      <Smartphone className="h-4 w-4" /> Contact details &amp; Apply open in the app — Open Play Store
+                    </a>
+                  ) : isExtraJob(selected) ? (
                     <div className="mt-3 grid gap-2 sm:grid-cols-3">
                       {!isCompanyVisible(selected) && <button onClick={() => attemptExtraReveal(selected, 'company')} className="flex items-center justify-center gap-1.5 rounded-full bg-amber-500 px-3 py-2.5 text-xs font-extrabold text-white"><TvMinimalPlay className="h-4 w-4" /> Ad — Company</button>}
                       {!isManagerVisible(selected) && <button onClick={() => attemptExtraReveal(selected, 'manager')} className="flex items-center justify-center gap-1.5 rounded-full bg-slate-900 px-3 py-2.5 text-xs font-extrabold text-white"><TvMinimalPlay className="h-4 w-4" /> Ad — Manager</button>}
@@ -9334,6 +9361,27 @@ export default function App() {
                   <button onClick={() => { handleApply(selected); setSelected(null) }} className={`flex flex-1 items-center justify-center gap-2 rounded-full py-3 text-sm font-bold text-white ${applied.has(selected.id) ? 'bg-emerald-600' : 'bg-sky-600'}`}><Send className="h-4 w-4" /> {applied.has(selected.id) ? 'Applied' : applyAdJob?.id === selected.id ? 'Ad Playing…' : 'Apply Now'}</button>
                   <button onClick={() => setSelected(null)} className="rounded-full border bg-white px-6 py-3 text-sm font-bold">Close</button>
                 </div>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* PLAY STORE GUIDE — website viewers: contacts & Apply are app-only */}
+      <AnimatePresence>
+        {showPlayGuide && (
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-4">
+            <motion.div initial={{ scale: 0.95 }} animate={{ scale: 1 }} exit={{ scale: 0.95 }} className="w-full max-w-[420px] overflow-hidden rounded-2xl bg-white">
+              <div className="bg-emerald-600 p-5 text-center text-white">
+                <Smartphone className="mx-auto h-9 w-9" />
+                <p className="mt-2 text-base font-extrabold">Get the Pharma Jobs Sales app</p>
+                <p className="mt-1 text-xs leading-relaxed opacity-90">Contact details and Apply are available in the Android app. Download it free from the Play Store to unlock contacts and apply for jobs.</p>
+              </div>
+              <div className="p-4">
+                <a href={PLAY_STORE_URL} target="_blank" rel="noreferrer" className="flex items-center justify-center gap-2 rounded-full bg-emerald-600 px-4 py-3 text-sm font-extrabold text-white">
+                  <Play className="h-4 w-4" /> Open Play Store
+                </a>
+                <button onClick={() => setShowPlayGuide(false)} className="mt-2 w-full rounded-full border bg-white px-4 py-3 text-sm font-bold text-slate-600">Maybe later</button>
               </div>
             </motion.div>
           </motion.div>
