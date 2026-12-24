@@ -2,7 +2,6 @@ import { Redirect, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
   Image,
-  Linking,
   ScrollView,
   StyleSheet,
   Text,
@@ -18,6 +17,7 @@ import {
   radius,
   WEBSITE_URL,
 } from '@/lib/theme';
+import { openExternal } from '@/lib/open';
 
 type Role = 'seeker' | 'recruiter';
 
@@ -61,9 +61,7 @@ export default function WelcomeScreen() {
   const selectRole = (next: Role) => setRole((prev) => (prev === next ? null : next));
 
   const openLink = (url: string) => {
-    Linking.openURL(url).catch(() => {
-      Linking.openURL(WEBSITE_URL).catch(() => undefined);
-    });
+    openExternal(url, 'Could not open the link right now.');
   };
 
   const roleLabel = role === 'recruiter' ? 'Recruiter' : 'Job Seeker';

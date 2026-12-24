@@ -47,7 +47,7 @@ export const DEFAULT_COMMERCE_SETTINGS: CommerceSettings = {
   plans: {
     starter: {
       name: 'Starter',
-      price: 99,
+      price: 31,
       validityDays: 30,
       dailyLimit: 15,
       unlimited: false,
@@ -63,8 +63,8 @@ export const DEFAULT_COMMERCE_SETTINGS: CommerceSettings = {
     },
     pro: {
       name: 'Pro',
-      price: 499,
-      validityDays: 30,
+      price: 99,
+      validityDays: 90,
       dailyLimit: 9999,
       unlimited: true,
       enabled: true,
@@ -258,7 +258,13 @@ export const formatINR = (amount: number) =>
 export async function fetchCommerceSettings(): Promise<CommerceSettings> {
   const { data, error } = await supabase.rpc('get_app_setting', { p_setting_key: 'commerce' });
   if (error || !data) return normalizeCommerceSettings(DEFAULT_COMMERCE_SETTINGS);
-  const row = data as { payload?: unknown; updated_at?: string };
+  // get_app_setting is `returns table(payload, updated_at)` — PostgREST
+  // answers with an ARRAY of rows; reading `.payload` off the array itself
+  // silently dropped the live row and always fell back to defaults.
+  const row = (Array.isArray(data) ? data[0] : data) as
+    | { payload?: unknown; updated_at?: string }
+    | undefined;
+  if (!row?.payload) return normalizeCommerceSettings(DEFAULT_COMMERCE_SETTINGS);
   return normalizeCommerceSettings({ ...(row.payload as object), updatedAt: row.updated_at });
 }
 

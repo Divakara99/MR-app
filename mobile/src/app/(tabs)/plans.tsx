@@ -38,6 +38,7 @@ const FAQ = [
 export default function PlansScreen() {
   const [settings, setSettings] = useState<CommerceSettings | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [selectedPlan, setSelectedPlan] = useState<'starter' | 'pro'>('starter');
 
   const load = useCallback(async () => {
     setSettings(await fetchCommerceSettings());
@@ -147,15 +148,34 @@ export default function PlansScreen() {
         {plans.map((plan, idx) => {
           const id = planIds[idx];
           const pro = id === 'pro';
+          const selected = selectedPlan === id;
           return (
-            <View key={id} style={[styles.planCard, pro && styles.planCardPro, plan.popular && styles.planCardPopular]}>
+            <TouchableOpacity
+              key={id}
+              activeOpacity={0.85}
+              disabled={!plan.enabled}
+              onPress={() => setSelectedPlan(id)}
+              style={[
+                styles.planCard,
+                pro && styles.planCardPro,
+                plan.popular && styles.planCardPopular,
+                selected && styles.planCardSelected,
+              ]}
+            >
               {plan.popular && (
                 <View style={styles.popularRibbon}>
                   <Text style={styles.popularRibbonText}>MOST POPULAR</Text>
                 </View>
               )}
-              <View style={[styles.planBadge, { backgroundColor: pro ? '#7c3aed' : '#0284c7' }]}>
-                <Text style={styles.planBadgeText}>{pro ? 'PRO' : 'STARTER'}</Text>
+              <View style={styles.planBadgeRow}>
+                <View style={[styles.planBadge, { backgroundColor: pro ? '#7c3aed' : '#0284c7' }]}>
+                  <Text style={styles.planBadgeText}>{pro ? 'PRO' : 'STARTER'}</Text>
+                </View>
+                {selected ? (
+                  <View style={styles.selectedChip}>
+                    <Text style={styles.selectedChipText}>✓ SELECTED</Text>
+                  </View>
+                ) : null}
               </View>
               <Text style={styles.planName}>{plan.name}</Text>
               <Text style={styles.planPrice}>{formatINR(plan.price)}</Text>
@@ -170,14 +190,21 @@ export default function PlansScreen() {
               </View>
               <TouchableOpacity
                 disabled={!plan.enabled}
-                onPress={() => router.push({ pathname: '/payment', params: { plan: id } })}
-                style={[styles.planCta, !plan.enabled && { backgroundColor: '#e2e8f0' }]}
+                onPress={() => {
+                  setSelectedPlan(id);
+                  router.push({ pathname: '/payment', params: { plan: id } });
+                }}
+                style={[styles.planCta, selected && styles.planCtaSelected, !plan.enabled && { backgroundColor: '#e2e8f0' }]}
               >
-                <Text style={[styles.planCtaText, !plan.enabled && { color: '#94a3b8' }]}>
-                  {plan.enabled ? `Choose ${plan.name}` : 'Purchase OFF'}
+                <Text style={[styles.planCtaText, selected && { color: '#fff' }, !plan.enabled && { color: '#94a3b8' }]}>
+                  {!plan.enabled
+                    ? 'Purchase OFF'
+                    : selected
+                      ? 'Continue to Payment →'
+                      : `Select ${plan.name}`}
                 </Text>
               </TouchableOpacity>
-            </View>
+            </TouchableOpacity>
           );
         })}
       </View>
@@ -263,13 +290,6 @@ export default function PlansScreen() {
       </View>
 
       {/* Notes */}
-      <View style={[styles.noteCard, { borderColor: '#a7f3d0', backgroundColor: '#ecfdf5' }]}>
-        <Text style={[styles.noteTitle, { color: '#065f46' }]}>Recruiters: no plan needed</Text>
-        <Text style={[styles.noteBody, { color: '#065f46' }]}>
-          Recruiters register free, post vacancies for Admin approval and view anonymous candidate
-          profiles. Paid plans are only for Job Seeker contact access.
-        </Text>
-      </View>
       <View style={[styles.noteCard, { borderColor: '#e2e8f0', backgroundColor: '#fff' }]}>
         <Text style={styles.noteTitle}>Why are contacts protected?</Text>
         <Text style={styles.noteBody}>
@@ -319,6 +339,11 @@ const styles = StyleSheet.create({
   planCards: { gap: 12 },
   planCard: { backgroundColor: '#fff', borderRadius: 18, borderWidth: 1.5, borderColor: '#e2e8f0', padding: 16, gap: 8 },
   planCardPro: { borderColor: '#ddd6fe' },
+  planCardSelected: { borderColor: '#0284c7', borderWidth: 3, backgroundColor: '#f0f9ff' },
+  planBadgeRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  selectedChip: { backgroundColor: '#0284c7', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4 },
+  selectedChipText: { fontSize: 9.5, fontWeight: '900', color: '#fff', letterSpacing: 0.6 },
+  planCtaSelected: { backgroundColor: '#0284c7' },
   planCardPopular: { borderColor: '#fbbf24', shadowColor: '#f59e0b', shadowOpacity: 0.25, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
   popularRibbon: { position: 'absolute', top: 12, right: 12, backgroundColor: '#f59e0b', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4 },
   popularRibbonText: { fontSize: 9, fontWeight: '900', color: '#0f172a', letterSpacing: 0.6 },

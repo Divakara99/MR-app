@@ -284,8 +284,8 @@ const getExpBucket = (exp: string): 'Fresher' | 'Below 6 months' | 'Above 6 mont
 
 const TIERS = [
   { id: 'free' as Tier, name: 'Free', price: '₹0', period: '/forever', color: 'slate', icon: ShieldCheck, features: ['First 3 jobs: full hiring contact opens after a sponsored ad', 'Next 7 jobs: company, manager and phone open with separate ads', 'Total Free access: 10 jobs every day', 'Save vacancies and apply after unlocking the contact', 'Apply Now shows one sponsored ad before submission'], cta: 'Current Plan', popular: false, limit: '3 + 7 extra/day' },
-  { id: 'starter' as Tier, name: 'Starter', price: '₹99', period: '/month', color: 'sky', icon: Zap, features: ['15 direct contacts/day — no reveal ads', 'No banner or native ads', 'Unmasked phone + email', 'Apply Now plays one sponsored ad per application', 'WhatsApp contact button', 'AI Resume builder'], cta: 'Go Starter — ₹99/mo', popular: true, limit: '15/day' },
-  { id: 'pro' as Tier, name: 'Pro', price: '₹499', period: '/month', color: 'violet', icon: Crown, features: ['Unlimited direct contacts — no reveal ads', 'No banner or native ads', 'Apply Now plays one sponsored ad per application', 'Direct Recruiter Chat', 'Interview preparation AI', 'Featured profile for 30 days', 'Salary insights & negotiation tips'], cta: 'Go Pro', popular: false, limit: 'Unlimited' },
+  { id: 'starter' as Tier, name: 'Starter', price: '₹31', period: '/30 days', color: 'sky', icon: Zap, features: ['15 direct contacts/day — no reveal ads', 'No banner or native ads', 'Unmasked phone + email', 'Apply Now plays one sponsored ad per application', 'WhatsApp contact button', 'AI Resume builder'], cta: 'Go Starter — ₹31/30 days', popular: true, limit: '15/day' },
+  { id: 'pro' as Tier, name: 'Pro', price: '₹99', period: '/3 months', color: 'violet', icon: Crown, features: ['Unlimited direct contacts — no reveal ads', 'No banner or native ads', 'Apply Now plays one sponsored ad per application', 'Direct Recruiter Chat', 'Interview preparation AI', 'Featured profile for 30 days', 'Salary insights & negotiation tips'], cta: 'Go Pro — ₹99/3 months', popular: false, limit: 'Unlimited' },
 ]
 
 const COMMERCE_SETTINGS_KEY = 'mr-commerce-settings-v1'
@@ -293,7 +293,7 @@ const DEFAULT_COMMERCE_SETTINGS: CommerceSettings = {
   plans: {
     starter: {
       name: 'Starter',
-      price: 99,
+      price: 31,
       validityDays: 30,
       dailyLimit: 15,
       unlimited: false,
@@ -303,8 +303,8 @@ const DEFAULT_COMMERCE_SETTINGS: CommerceSettings = {
     },
     pro: {
       name: 'Pro',
-      price: 499,
-      validityDays: 30,
+      price: 99,
+      validityDays: 90,
       dailyLimit: 9999,
       unlimited: true,
       enabled: true,

@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Alert,
   Image,
-  Linking,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -19,6 +18,7 @@ import {
   fetchCommerceSettings,
   formatINR,
 } from '@/lib/commerce';
+import { openExternal } from '@/lib/open';
 import { supabase } from '@/lib/supabase';
 import { colors } from '@/lib/theme';
 
@@ -190,7 +190,7 @@ export default function PaymentScreen() {
   };
 
   const openLink = (url: string) => {
-    Linking.openURL(url).catch(() => Alert.alert('Link', 'Could not open the link.'));
+    openExternal(url, 'Could not open the link.');
   };
 
   return (
@@ -450,7 +450,7 @@ const styles = StyleSheet.create({
   methodText: { fontSize: 12.5, fontWeight: '900', color: '#475569' },
   methodBody: { gap: 8, backgroundColor: '#f8fafc', borderRadius: 12, padding: 12 },
   methodHint: { fontSize: 12, color: '#64748b', fontWeight: '700', lineHeight: 17 },
-  upiId: { fontSize: 17, fontWeight: '900', color: '#0f172a', fontFamily: 'monospace' },
+  upiId: { fontSize: 15, fontWeight: '900', color: '#0f172a', fontFamily: 'monospace', flexShrink: 1 },
   qr: { width: 180, height: 180, alignSelf: 'center', borderRadius: 10, backgroundColor: '#fff' },
   bankText: { fontSize: 13, color: '#0f172a', fontWeight: '700', lineHeight: 20 },
   linkBtn: { backgroundColor: '#0284c7', borderRadius: 999, paddingVertical: 12, alignItems: 'center' },

@@ -1,5 +1,7 @@
+import { useEffect, useState } from 'react';
 import { router } from 'expo-router';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { supabase } from '@/lib/supabase';
 import { colors } from '@/lib/theme';
 
 const STEPS = [
@@ -9,6 +11,51 @@ const STEPS = [
 ];
 
 export default function RecruitersScreen() {
+  // Recruiters-only flow page — Job Seekers never see this content.
+  const [role, setRole] = useState<string | null>(null);
+
+  useEffect(() => {
+    void supabase
+      .rpc('list_auth_profiles_for_current_user')
+      .then(
+        ({ data }) => {
+          setRole(
+            Array.isArray(data) && data.length > 0
+              ? ((data[0] as { role: string }).role ?? 'seeker')
+              : 'seeker',
+          );
+        },
+        () => setRole('seeker'),
+      );
+  }, []);
+
+  if (role === 'seeker') {
+    return (
+      <View style={styles.screen}>
+        <View style={styles.header}>
+          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn} hitSlop={10}>
+            <Text style={styles.backGlyph}>‹</Text>
+          </TouchableOpacity>
+          <Text style={styles.headerTitle}>For Recruiters</Text>
+        </View>
+        <View style={styles.gate}>
+          <Text style={styles.gateEmoji}>🔒</Text>
+          <Text style={styles.gateTitle}>Recruiters only</Text>
+          <Text style={styles.gateText}>
+            This page is for Recruiters. As a Job Seeker you can Post a Vacancy, browse vacancies and
+            apply after revealing the hiring contact.
+          </Text>
+          <TouchableOpacity
+            style={styles.gateBtn}
+            onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+          >
+            <Text style={styles.gateBtnText}>Go Back</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
+  }
+
   return (
     <View style={styles.screen}>
       <View style={styles.header}>
@@ -114,4 +161,10 @@ const styles = StyleSheet.create({
   cardBody: { fontSize: 13, color: '#475569', lineHeight: 20 },
   aiBtn: { backgroundColor: '#7c3aed', borderRadius: 999, paddingVertical: 15, alignItems: 'center' },
   aiBtnText: { color: '#fff', fontSize: 14.5, fontWeight: '900' },
+  gate: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28, gap: 8 },
+  gateEmoji: { fontSize: 44 },
+  gateTitle: { fontSize: 19, fontWeight: '900', color: '#0f172a' },
+  gateText: { fontSize: 13.5, color: '#64748b', textAlign: 'center', lineHeight: 20, fontWeight: '600' },
+  gateBtn: { marginTop: 12, backgroundColor: '#0A4D8C', borderRadius: 999, paddingHorizontal: 26, paddingVertical: 13 },
+  gateBtnText: { color: '#fff', fontWeight: '900', fontSize: 14.5 },
 });

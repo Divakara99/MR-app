@@ -2,7 +2,6 @@ import Constants from 'expo-constants';
 import { useEffect, useState } from 'react';
 import {
   Alert,
-  Linking,
   ScrollView,
   Share,
   StyleSheet,
@@ -15,6 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/context/auth';
 import { checkIsAdmin } from '@/lib/admin';
+import { openExternal } from '@/lib/open';
 import { supabase } from '@/lib/supabase';
 import {
   APP_VERSION,
@@ -105,7 +105,7 @@ export default function ProfileScreen() {
       Alert.alert('Share App', PLAY_STORE_URL, [
         {
           text: 'Open Play Store',
-          onPress: () => Linking.openURL(PLAY_STORE_URL).catch(() => undefined),
+          onPress: () => openExternal(PLAY_STORE_URL, 'Could not open the Play Store.'),
         },
         { text: 'Cancel', style: 'cancel' },
       ]);
@@ -113,9 +113,7 @@ export default function ProfileScreen() {
   };
 
   const openPrivacy = () => {
-    Linking.openURL(PRIVACY_POLICY_URL).catch(() => {
-      Alert.alert('Privacy Policy', 'Could not open the browser right now.');
-    });
+    openExternal(PRIVACY_POLICY_URL, 'Could not open the Privacy Policy right now.');
   };
 
   const confirmSignOut = () => {
@@ -156,7 +154,6 @@ export default function ProfileScreen() {
 
         <Text style={styles.sectionLabel}>APP</Text>
         <View style={styles.group}>
-          <Row glyph="📱" label="App version" value={`v${appVersion}`} />
           <Row glyph="✨" label="AI Assistant" onPress={() => router.navigate('/ai')} />
           <Row glyph="👑" label="Plans & Benefits" onPress={() => router.navigate('/plans')} />
           <Row glyph="💳" label="Payment & My Plan" onPress={() => router.navigate('/payment')} />
@@ -176,7 +173,9 @@ export default function ProfileScreen() {
         <Text style={styles.sectionLabel}>SERVICES</Text>
         <View style={styles.group}>
           <Row glyph="➕" label="Post a Vacancy" onPress={() => router.push('/post-vacancy')} />
-          <Row glyph="🏢" label="For Recruiters" onPress={() => router.push('/recruiters')} />
+          {memberRole === 'recruiter' || isAdminUser ? (
+            <Row glyph="🏢" label="For Recruiters" onPress={() => router.push('/recruiters')} />
+          ) : null}
           {memberRole === 'recruiter' || isAdminUser ? (
             <Row glyph="👥" label="Candidates List" onPress={() => router.push('/candidates')} />
           ) : null}
@@ -203,6 +202,9 @@ export default function ProfileScreen() {
 
         <Text style={styles.footer}>Pharma Jobs Sales • The MR to NSM Jobs Network</Text>
         <Text style={styles.footerMuted}>Since 2026 • Managed by M Divakar Reddy</Text>
+        <View style={styles.group}>
+          <Row glyph="📱" label="App version" value={`v${appVersion}`} />
+        </View>
       </ScrollView>
     </SafeAreaView>
   );

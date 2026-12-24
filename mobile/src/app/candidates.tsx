@@ -97,8 +97,11 @@ export default function CandidatesScreen() {
             The Candidates List is available to registered Recruiters. Register as a Recruiter to shortlist
             anonymous pharma candidates.
           </Text>
-          <TouchableOpacity style={styles.gateBtn} onPress={() => router.replace('/recruiters')}>
-            <Text style={styles.gateBtnText}>For Recruiters</Text>
+          <TouchableOpacity
+            style={styles.gateBtn}
+            onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+          >
+            <Text style={styles.gateBtnText}>Go Back</Text>
           </TouchableOpacity>
         </View>
       </View>

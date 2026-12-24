@@ -34,6 +34,7 @@ import {
   saveDailyAccess,
 } from '@/lib/reveal';
 import { callUrl, jobFreshnessBadge, type Job } from '@/lib/jobs';
+import { openExternal } from '@/lib/open';
 import { shareJob } from '@/lib/share';
 import { supabase } from '@/lib/supabase';
 import { colors, radius } from '@/lib/theme';
@@ -137,18 +138,7 @@ export default function JobDetailsScreen() {
     });
   };
 
-  const openUrl = (url: string, failMessage: string) => {
-    // Web preview: open in a NEW tab so the app stays alive behind it.
-    if (Platform.OS === 'web') {
-      if (typeof window !== 'undefined' && typeof window.open === 'function') {
-        window.open(url, '_blank', 'noopener,noreferrer');
-        return;
-      }
-      Alert.alert('Pharma Jobs Sales', failMessage);
-      return;
-    }
-    Linking.openURL(url).catch(() => Alert.alert('Pharma Jobs Sales', failMessage));
-  };
+  const openUrl = (url: string, failMessage: string) => openExternal(url, failMessage);
 
   if (!job) {
     return (

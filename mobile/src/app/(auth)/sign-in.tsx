@@ -4,7 +4,6 @@ import {
   ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
-  Linking,
   Platform,
   ScrollView,
   StyleSheet,
@@ -18,6 +17,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { useAuth } from '@/context/auth';
 import { colors, PRIVACY_POLICY_URL, radius } from '@/lib/theme';
+import { openExternal } from '@/lib/open';
 import { supabase } from '@/lib/supabase';
 
 type Mode = 'in' | 'up';
@@ -48,9 +48,7 @@ export default function SignInScreen() {
   };
 
   const openPrivacy = () => {
-    Linking.openURL(PRIVACY_POLICY_URL).catch(() => {
-      Alert.alert('Privacy Policy', 'Could not open the browser right now.');
-    });
+    openExternal(PRIVACY_POLICY_URL, 'Could not open the Privacy Policy right now.');
   };
 
   const submit = async () => {
