@@ -1,0 +1,293 @@
+import Constants from 'expo-constants';
+import { useEffect, useState } from 'react';
+import {
+  Alert,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { router } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { useAuth } from '@/context/auth';
+import { checkIsAdmin } from '@/lib/admin';
+import { openExternal } from '@/lib/open';
+import { supabase } from '@/lib/supabase';
+import {
+  APP_VERSION,
+  PLAY_STORE_URL,
+  PRIVACY_POLICY_URL,
+  colors,
+  radius,
+} from '@/lib/theme';
+
+const Row = ({
+  glyph,
+  label,
+  value,
+  onPress,
+  danger,
+}: {
+  glyph: string;
+  label: string;
+  value?: string;
+  onPress?: () => void;
+  danger?: boolean;
+}) => (
+  <TouchableOpacity
+    style={styles.row}
+    onPress={onPress}
+    disabled={!onPress}
+    activeOpacity={onPress ? 0.7 : 1}
+  >
+    <Text style={styles.rowGlyph}>{glyph}</Text>
+    <View style={styles.rowBody}>
+      <Text style={[styles.rowLabel, danger && { color: colors.danger }]}>{label}</Text>
+      {value ? <Text style={styles.rowValue}>{value}</Text> : null}
+    </View>
+    {onPress ? <Text style={styles.rowChevron}>›</Text> : null}
+  </TouchableOpacity>
+);
+
+export default function ProfileScreen() {
+  const { session, signOut } = useAuth();
+  const [busy, setBusy] = useState(false);
+  const [isAdminUser, setIsAdminUser] = useState(false);
+  const [memberRole, setMemberRole] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    if (session?.user.id) {
+      checkIsAdmin(session.user.id)
+        .then((ok) => active && setIsAdminUser(ok))
+        .catch(() => undefined);
+    } else {
+      setIsAdminUser(false);
+    }
+    void supabase
+      .rpc('list_auth_profiles_for_current_user')
+      .then(
+        ({ data }) => {
+          if (active && Array.isArray(data) && data.length > 0) {
+            setMemberRole((data[0] as { role: string }).role ?? '');
+          }
+        },
+        () => undefined,
+      );
+    return () => {
+      active = false;
+    };
+  }, [session?.user.id]);
+
+  const email = session?.user.email ?? '';
+  const initials = (email[0] || 'P').toUpperCase();
+  const memberSince = session?.user.created_at
+    ? new Date(session.user.created_at).toLocaleDateString('en-IN', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      })
+    : '—';
+  const appVersion = Constants.expoConfig?.version ?? APP_VERSION;
+
+  const shareApp = async () => {
+    try {
+      await Share.share({
+        message: `Pharma Jobs Sales — The MR to NSM Jobs Network. Find verified pharma jobs from MR to NSM and apply on the go: ${PLAY_STORE_URL}`,
+        url: PLAY_STORE_URL,
+        title: 'Pharma Jobs Sales',
+      });
+    } catch {
+      // Desktop browsers may not support the share sheet — offer the link.
+      Alert.alert('Share App', PLAY_STORE_URL, [
+        {
+          text: 'Open Play Store',
+          onPress: () => openExternal(PLAY_STORE_URL, 'Could not open the Play Store.'),
+        },
+        { text: 'Cancel', style: 'cancel' },
+      ]);
+    }
+  };
+
+  const openPrivacy = () => {
+    openExternal(PRIVACY_POLICY_URL, 'Could not open the Privacy Policy right now.');
+  };
+
+  const confirmSignOut = () => {
+    Alert.alert('Sign Out', 'Are you sure you want to sign out?', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Sign Out',
+        style: 'destructive',
+        onPress: () => {
+          setBusy(true);
+          void signOut()
+            .catch(() => Alert.alert('Sign Out', 'Could not sign out. Try again.'))
+            .finally(() => setBusy(false));
+        },
+      },
+    ]);
+  };
+
+  return (
+    <SafeAreaView style={styles.safe} edges={['top']}>
+      <View style={styles.header}>
+        <Text style={styles.title}>Profile</Text>
+        <Text style={styles.subtitle}>Your account & app settings</Text>
+      </View>
+
+      <ScrollView contentContainerStyle={styles.body} style={{ flex: 1 }}>
+        <View style={styles.accountCard}>
+          <View style={styles.avatar}>
+            <Text style={styles.avatarText}>{initials}</Text>
+          </View>
+          <View style={styles.accountInfo}>
+            <Text style={styles.email} numberOfLines={1}>
+              {email || 'Not signed in'}
+            </Text>
+            <Text style={styles.memberSince}>Member since {memberSince}</Text>
+          </View>
+        </View>
+
+        <Text style={styles.sectionLabel}>APP</Text>
+        <View style={styles.group}>
+          <Row glyph="✨" label="AI Assistant" onPress={() => router.navigate('/ai')} />
+          <Row glyph="👑" label="Plans & Benefits" onPress={() => router.navigate('/plans')} />
+          <Row glyph="💳" label="Payment & My Plan" onPress={() => router.navigate('/payment')} />
+          <Row glyph="👤" label="My Profile" onPress={() => router.push('/my-profile')} />
+          <Row glyph="🔗" label="Share App" onPress={() => void shareApp()} />
+          <Row glyph="🔒" label="Privacy Policy" onPress={openPrivacy} />
+        </View>
+
+        {isAdminUser && (
+          <>
+            <Text style={styles.sectionLabel}>ADMIN</Text>
+            <View style={styles.group}>
+              <Row glyph="👑" label="Admin Dashboard" onPress={() => router.push('/admin')} />
+            </View>
+          </>
+        )}
+
+        <Text style={styles.sectionLabel}>SERVICES</Text>
+        <View style={styles.group}>
+          <Row glyph="➕" label="Post a Vacancy" onPress={() => router.push('/post-vacancy')} />
+          {memberRole === 'recruiter' || isAdminUser ? (
+            <Row glyph="🏢" label="For Recruiters" onPress={() => router.push('/recruiters')} />
+          ) : null}
+          {memberRole === 'recruiter' || isAdminUser ? (
+            <Row glyph="👥" label="Candidates List" onPress={() => router.push('/candidates')} />
+          ) : null}
+          <Row glyph="⚖️" label="Legal & Support" onPress={() => router.push('/legal')} />
+        </View>
+
+        <Text style={styles.sectionLabel}>ACCOUNT</Text>
+        <View style={styles.group}>
+          {memberRole === 'seeker' ? (
+            <Row
+              glyph="🗑️"
+              label="Delete Job Seeker Account"
+              onPress={() => router.push('/delete-account')}
+              danger
+            />
+          ) : null}
+          <Row
+            glyph="↩️"
+            label={busy ? 'Signing out…' : 'Sign Out'}
+            onPress={confirmSignOut}
+            danger
+          />
+        </View>
+
+        <Text style={styles.footer}>Pharma Jobs Sales • The MR to NSM Jobs Network</Text>
+        <Text style={styles.footerMuted}>Since 2026 • Managed by M Divakar Reddy</Text>
+        <View style={styles.group}>
+          <Row glyph="📱" label="App version" value={`v${appVersion}`} />
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: colors.background },
+  header: {
+    backgroundColor: colors.primary,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 16,
+    borderBottomLeftRadius: 20,
+    borderBottomRightRadius: 20,
+  },
+  title: { fontSize: 21, fontWeight: '900', color: colors.white },
+  subtitle: { marginTop: 3, fontSize: 12, fontWeight: '700', color: '#BBD9F2' },
+  body: { padding: 16 },
+  accountCard: {
+    backgroundColor: colors.card,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  avatar: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: colors.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarText: { fontSize: 24, fontWeight: '900', color: colors.primary },
+  accountInfo: { flex: 1 },
+  email: { fontSize: 15.5, fontWeight: '800', color: colors.text },
+  memberSince: { marginTop: 3, fontSize: 12.5, color: colors.textMuted, fontWeight: '600' },
+  sectionLabel: {
+    marginTop: 22,
+    marginBottom: 8,
+    marginLeft: 4,
+    fontSize: 11.5,
+    fontWeight: '900',
+    color: colors.textMuted,
+    letterSpacing: 0.8,
+  },
+  group: {
+    backgroundColor: colors.card,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    overflow: 'hidden',
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 15,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+    gap: 12,
+  },
+  rowGlyph: { fontSize: 17, width: 24, textAlign: 'center' },
+  rowBody: { flex: 1 },
+  rowLabel: { fontSize: 14.5, fontWeight: '800', color: colors.text },
+  rowValue: { marginTop: 2, fontSize: 12.5, color: colors.textMuted, fontWeight: '600' },
+  rowChevron: { fontSize: 22, color: '#CBD5E1', fontWeight: '700' },
+  footer: {
+    marginTop: 26,
+    textAlign: 'center',
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: colors.textMuted,
+  },
+  footerMuted: {
+    marginTop: 4,
+    textAlign: 'center',
+    fontSize: 11.5,
+    color: '#94A3B8',
+    fontWeight: '600',
+  },
+});

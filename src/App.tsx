@@ -96,6 +96,9 @@ type SeekerProfile = {
   noticePeriod: string
   twoWheeler: string
   skills: string
+  // Short intro the candidate sends with every mail / WhatsApp application —
+  // required to apply (experienced candidates add work experience & companies).
+  bio?: string
   updatedAt?: string
   // Optional private uploads — never shown to Recruiters (candidates stay anonymous).
   profilePhoto?: string
@@ -246,7 +249,6 @@ type SyncRecord = { id: string }
 
 // Vacancies are real only: no seeded jobs are bundled with the app.
 
-const LOCATIONS = ['All India', 'Telangana', 'Karnataka', 'Andhra Pradesh', 'Tamil Nadu', 'Maharashtra', 'Gujarat', 'Uttar Pradesh', 'Madhya Pradesh', 'West Bengal', 'Delhi']
 // Full States-of-India list for the Job Seeker profile "Current State"
 // popup picker (tick mark, only one). Delhi kept so previously saved
 // profiles still display and can be re-picked.
@@ -256,6 +258,8 @@ const PROFILE_STATES: string[] = [
   'Manipur', 'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha', 'Punjab', 'Rajasthan', 'Sikkim',
   'Tamil Nadu', 'Telangana', 'Tripura', 'Uttar Pradesh', 'Uttarakhand', 'West Bengal',
 ]
+// Job search filter + vacancy-upload State dropdown: All India + every state.
+const LOCATIONS = ['All India', ...PROFILE_STATES]
 const EXP_OPTIONS = ['All Experience', 'Fresher', 'Below 6 months', 'Above 6 months'] as const
 const JOB_ROLES = ['Trainee MR', 'Field MR', 'Senior MR', 'ASM', 'RSM', 'ZSM', 'NSM'] as const
 const ROLES = ['All Roles', ...JOB_ROLES] as const
@@ -284,8 +288,8 @@ const getExpBucket = (exp: string): 'Fresher' | 'Below 6 months' | 'Above 6 mont
 
 const TIERS = [
   { id: 'free' as Tier, name: 'Free', price: '₹0', period: '/forever', color: 'slate', icon: ShieldCheck, features: ['First 3 jobs: full hiring contact opens after a sponsored ad', 'Next 7 jobs: company, manager and phone open with separate ads', 'Total Free access: 10 jobs every day', 'Save vacancies and apply after unlocking the contact', 'Apply Now shows one sponsored ad before submission'], cta: 'Current Plan', popular: false, limit: '3 + 7 extra/day' },
-  { id: 'starter' as Tier, name: 'Starter', price: '₹99', period: '/month', color: 'sky', icon: Zap, features: ['15 direct contacts/day — no reveal ads', 'No banner or native ads', 'Unmasked phone + email', 'Apply Now plays one sponsored ad per application', 'WhatsApp contact button', 'AI Resume builder'], cta: 'Go Starter — ₹99/mo', popular: true, limit: '15/day' },
-  { id: 'pro' as Tier, name: 'Pro', price: '₹499', period: '/month', color: 'violet', icon: Crown, features: ['Unlimited direct contacts — no reveal ads', 'No banner or native ads', 'Apply Now plays one sponsored ad per application', 'Direct Recruiter Chat', 'Interview preparation AI', 'Featured profile for 30 days', 'Salary insights & negotiation tips'], cta: 'Go Pro', popular: false, limit: 'Unlimited' },
+  { id: 'starter' as Tier, name: 'Starter', price: '₹31', period: '/30 days', color: 'sky', icon: Zap, features: ['15 direct contacts/day — no reveal ads', 'No banner or native ads', 'Unmasked phone + email', 'Apply Now plays one sponsored ad per application', 'WhatsApp contact button', 'AI Resume builder'], cta: 'Go Starter — ₹31/30 days', popular: true, limit: '15/day' },
+  { id: 'pro' as Tier, name: 'Pro', price: '₹99', period: '/3 months', color: 'violet', icon: Crown, features: ['Unlimited direct contacts — no reveal ads', 'No banner or native ads', 'Apply Now plays one sponsored ad per application', 'Direct Recruiter Chat', 'Interview preparation AI', 'Featured profile for 30 days', 'Salary insights & negotiation tips'], cta: 'Go Pro — ₹99/3 months', popular: false, limit: 'Unlimited' },
 ]
 
 const COMMERCE_SETTINGS_KEY = 'mr-commerce-settings-v1'
@@ -293,7 +297,7 @@ const DEFAULT_COMMERCE_SETTINGS: CommerceSettings = {
   plans: {
     starter: {
       name: 'Starter',
-      price: 99,
+      price: 31,
       validityDays: 30,
       dailyLimit: 15,
       unlimited: false,
@@ -303,8 +307,8 @@ const DEFAULT_COMMERCE_SETTINGS: CommerceSettings = {
     },
     pro: {
       name: 'Pro',
-      price: 499,
-      validityDays: 30,
+      price: 99,
+      validityDays: 90,
       dailyLimit: 9999,
       unlimited: true,
       enabled: true,
@@ -591,6 +595,7 @@ const EMPTY_SEEKER_PROFILE: SeekerProfile = {
   noticePeriod: '',
   twoWheeler: '',
   skills: '',
+  bio: '',
 }
 const seekerProfileRequiredValues = (profile?: SeekerProfile): string[] => {
   if (!profile) return ['']
@@ -1265,7 +1270,7 @@ export default function App() {
   const [remotePurchases, setRemotePurchases] = useState<PurchaseRecord[] | null>(null)
   const [adminDataLoading, setAdminDataLoading] = useState(false)
   const [adminPurchaseActionId, setAdminPurchaseActionId] = useState('')
-  const [newJob, setNewJob] = useState({ company: '', title: 'Medical Representative', division: '', state: 'Telangana', city: 'Hyderabad', area: '', type: 'Field MR' as Job['type'], exp: '0-2 yrs (Freshers can apply)', ctc: '', vacancies: '1', qual: 'B.Pharm / B.Sc / D.Pharm', desc: '', contactPerson: 'M Divakar Reddy', phone: '', email: '', urgent: false })
+  const [newJob, setNewJob] = useState({ company: '', title: 'Medical Representative', division: '', state: 'Telangana', hqs: [{ city: '', area: '' }] as { city: string; area: string }[], type: 'Field MR' as Job['type'], exp: '0-2 yrs (Freshers can apply)', ctc: '', vacancies: '1', qual: 'B.Pharm / B.Sc / D.Pharm', desc: '', contactPerson: 'M Divakar Reddy', phone: '', email: '', urgent: false })
   const [passForm, setPassForm] = useState({ current: '', next: '', confirm: '' })
   // Recruiter-submitted vacancies — LIVE only after Admin approval
   const [pendingJobs, setPendingJobs] = useState<PendingJob[]>(() => {
@@ -1273,7 +1278,7 @@ export default function App() {
     return []
   })
   useEffect(() => { try { localStorage.setItem(PENDING_JOBS_KEY, JSON.stringify(pendingJobs)) } catch { /* ignore */ } }, [pendingJobs])
-  const [recruiterJob, setRecruiterJob] = useState({ company: '', title: 'Medical Representative', division: '', state: 'Telangana', city: 'Hyderabad', area: '', type: 'Field MR' as Job['type'], exp: '0-2 yrs (Freshers can apply)', ctc: '', vacancies: '1', qual: 'B.Pharm / B.Sc / D.Pharm', desc: '', contactType: 'Manager', contactPerson: '', phone: '', email: '', urgent: false })
+  const [recruiterJob, setRecruiterJob] = useState({ company: '', title: 'Medical Representative', division: '', state: 'Telangana', hqs: [{ city: '', area: '' }] as { city: string; area: string }[], type: 'Field MR' as Job['type'], exp: '0-2 yrs (Freshers can apply)', ctc: '', vacancies: '1', qual: 'B.Pharm / B.Sc / D.Pharm', desc: '', contactType: 'Manager', contactPerson: '', phone: '', email: '', urgent: false })
   const [recruiterSubmitted, setRecruiterSubmitted] = useState(false)
   // User accounts (Job Seeker / Recruiter) — register with mobile, email and
   // a minimum-6-character password; then login with mobile OR email + password.
@@ -3648,6 +3653,7 @@ export default function App() {
       noticePeriod: clean(seekerProfileForm.noticePeriod),
       twoWheeler: clean(seekerProfileForm.twoWheeler),
       skills: clean(seekerProfileForm.skills),
+      bio: clean(seekerProfileForm.bio || ''),
       updatedAt: new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }),
     }
     if (!profile.qualification) { setSeekerProfileError('Please select your qualification.'); return }
@@ -4141,14 +4147,16 @@ export default function App() {
     if (!newJob.company.trim() || !newJob.ctc.trim() || !newJob.phone.trim() || !newJob.email.trim()) { setToast('Please fill Company, CTC, Contact Phone and Contact Email to publish'); return }
     const contactEmailError = getEmailValidationError(newJob.email)
     if (contactEmailError) { setToast(contactEmailError); return }
-    const cityName = newJob.city.trim() || 'Hyderabad'
+    if (newJob.hqs.length === 0 || newJob.hqs.some(h => !h.city.trim())) { setToast('HQ (City) is mandatory — fill the city for every HQ you added'); return }
+    const hqValue = newJob.hqs.map(h => h.area.trim() ? `${h.city.trim()} - ${h.area.trim()}` : h.city.trim()).join('; ')
+    const cityName = newJob.hqs[0].city.trim()
     const job: Job = {
       id: 'admin-' + Date.now(),
       company: newJob.company.trim(),
       color: '#0284c7',
       division: newJob.division.trim() || (newJob.company.trim() + ' — General Division'),
       title: newJob.title.trim() || 'Medical Representative',
-      hq: newJob.area.trim() ? `${cityName} - ${newJob.area.trim()}` : cityName,
+      hq: hqValue,
       state: newJob.state,
       exp: newJob.exp,
       ctc: newJob.ctc.trim(),
@@ -4167,7 +4175,7 @@ export default function App() {
       perks: ['TA/DA', 'Incentives', 'Mobile Allowance'],
     }
     setJobs(prev => [job, ...prev])
-    setNewJob({ company: '', title: 'Medical Representative', division: '', state: 'Telangana', city: 'Hyderabad', area: '', type: 'Field MR', exp: '0-2 yrs (Freshers can apply)', ctc: '', vacancies: '1', qual: 'B.Pharm / B.Sc / D.Pharm', desc: '', contactPerson: 'M Divakar Reddy', phone: '', email: '', urgent: false })
+    setNewJob({ company: '', title: 'Medical Representative', division: '', state: 'Telangana', hqs: [{ city: '', area: '' }], type: 'Field MR', exp: '0-2 yrs (Freshers can apply)', ctc: '', vacancies: '1', qual: 'B.Pharm / B.Sc / D.Pharm', desc: '', contactPerson: 'M Divakar Reddy', phone: '', email: '', urgent: false })
     setToast(`Vacancy published! ${job.company} • ${job.hq} is now LIVE on Jobs page ✅`)
     openAdmin('manage')
   }
@@ -4175,6 +4183,7 @@ export default function App() {
     if (!newJob.company.trim() || !newJob.ctc.trim() || !newJob.phone.trim() || !newJob.email.trim()) { setToast('Please fill Company, CTC, Contact Phone and Contact Email to publish'); return }
     const contactEmailError = getEmailValidationError(newJob.email)
     if (contactEmailError) { setToast(contactEmailError); return }
+    if (newJob.hqs.length === 0 || newJob.hqs.some(h => !h.city.trim())) { setToast('HQ (City) is mandatory — fill the city for every HQ you added'); return }
     requestConfirmation({
       title: 'Publish Vacancy LIVE?',
       message: `Are you sure you want to publish ${newJob.company.trim()} • ${newJob.title.trim() || 'Medical Representative'} LIVE for all Job Seekers now?`,
@@ -4532,7 +4541,9 @@ export default function App() {
     if (!recruiterJob.company.trim() || !recruiterJob.ctc.trim() || !recruiterJob.phone.trim() || !recruiterJob.contactPerson.trim() || !recruiterJob.email.trim()) { setToast('Please fill Company, CTC, Contact Person Name, Contact Mobile Number and Contact Email'); return }
     const contactEmailError = getEmailValidationError(recruiterJob.email)
     if (contactEmailError) { setToast(contactEmailError); return }
-    const cityName = recruiterJob.city.trim() || 'Hyderabad'
+    if (recruiterJob.hqs.length === 0 || recruiterJob.hqs.some(h => !h.city.trim())) { setToast('HQ (City) is mandatory — fill the city for every HQ you added'); return }
+    const hqValue = recruiterJob.hqs.map(h => h.area.trim() ? `${h.city.trim()} - ${h.area.trim()}` : h.city.trim()).join('; ')
+    const cityName = recruiterJob.hqs[0].city.trim()
     const contactName = recruiterJob.contactPerson.trim().split(' - ')[0].trim()
     const posterName = currentUser && hasAuthenticated ? currentUser.name : contactName
     const posterRole: 'seeker' | 'recruiter' = currentUser?.role === 'seeker' ? 'seeker' : 'recruiter'
@@ -4542,7 +4553,7 @@ export default function App() {
       color: '#0284c7',
       division: recruiterJob.division.trim() || (recruiterJob.company.trim() + ' — General Division'),
       title: recruiterJob.title.trim() || 'Medical Representative',
-      hq: recruiterJob.area.trim() ? `${cityName} - ${recruiterJob.area.trim()}` : cityName,
+      hq: hqValue,
       state: recruiterJob.state,
       exp: recruiterJob.exp,
       ctc: recruiterJob.ctc.trim(),
@@ -4570,7 +4581,7 @@ export default function App() {
     setToast('Vacancy submitted! It will go LIVE after Admin (Divakar Reddy) approval ✅')
   }
   const resetRecruiterForm = () => {
-    setRecruiterJob({ company: '', title: 'Medical Representative', division: '', state: 'Telangana', city: 'Hyderabad', area: '', type: 'Field MR', exp: '0-2 yrs (Freshers can apply)', ctc: '', vacancies: '1', qual: 'B.Pharm / B.Sc / D.Pharm', desc: '', contactType: 'Manager', contactPerson: '', phone: '', email: '', urgent: false })
+    setRecruiterJob({ company: '', title: 'Medical Representative', division: '', state: 'Telangana', hqs: [{ city: '', area: '' }], type: 'Field MR', exp: '0-2 yrs (Freshers can apply)', ctc: '', vacancies: '1', qual: 'B.Pharm / B.Sc / D.Pharm', desc: '', contactType: 'Manager', contactPerson: '', phone: '', email: '', urgent: false })
     setRecruiterSubmitted(false)
   }
   const handleApproveJob = (pend: PendingJob) => {
@@ -5174,6 +5185,7 @@ export default function App() {
       `• Applied role: ${getRoleLabel(job.type)}`,
       `• Qualification: ${profile?.qualification || '—'}`,
       `• Experience: ${experienceLine}`,
+      filled('Basic Bio', profile?.bio),
       filled('Passing year', profile?.passingYear),
       filled('Preferred role', profile?.desiredRole),
       `• Expected CTC: ${profile?.expectedPackage || '—'}`,
@@ -5261,6 +5273,11 @@ export default function App() {
     if (!currentUser || currentUser.role !== 'seeker') {
       setToast('Login with your Job Seeker account to apply — your filled profile goes with the application.')
       navigate('auth')
+      return
+    }
+    if (!currentUser.profile?.bio?.trim()) {
+      setToast('Add your Basic Bio in Account → Profile — it is required to apply and travels with your mail / WhatsApp application.')
+      navigate('account')
       return
     }
     // New rule: Apply Now plays one sponsored ad for Free, Starter and Pro users.
@@ -6919,6 +6936,7 @@ export default function App() {
                     {accountSeekerProfile.noticePeriod && renderSeekerProfileEditRow('noticePeriod', 'Notice Period / Joining', accountSeekerProfile.noticePeriod)}
                     {renderSeekerProfileEditRow('twoWheeler', 'Two-Wheeler', accountSeekerProfile.twoWheeler, true)}
                     {renderSeekerProfileEditRow('skills', 'Skills', accountSeekerProfile.skills)}
+                    {renderSeekerProfileEditRow('bio', 'Basic Bio', accountSeekerProfile.bio)}
                     {renderSeekerProfileEditRow('profilePhoto', 'Profile Photo', accountSeekerProfile.profilePhoto ? 'Photo added' : undefined)}
                     {renderSeekerProfileEditRow('resumeName', 'Resume', accountSeekerProfile.resumeName)}
                   </div>
@@ -7186,6 +7204,11 @@ export default function App() {
                     <div className="sm:col-span-2">
                       <label className="mb-1 flex items-center justify-between gap-2 text-xs font-bold text-slate-600"><span>Skills (Optional, comma separated)</span><Pencil className="h-3.5 w-3.5 shrink-0 text-sky-500" /></label>
                       <input data-profile-field="skills" value={seekerProfileForm.skills} onChange={e => updateSeekerProfileField('skills', e.target.value)} placeholder="e.g. RCPA, Doctor Calling, Stockist Handling" className={`w-full rounded-xl border bg-white px-3 py-3 text-sm outline-none focus:border-sky-500 ${profileEditField === 'skills' ? 'border-sky-500 ring-4 ring-sky-100' : ''}`} />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="mb-1 flex items-center justify-between gap-2 text-xs font-bold text-slate-600"><span>Basic Bio * (required to apply)</span><Pencil className="h-3.5 w-3.5 shrink-0 text-sky-500" /></label>
+                      <textarea data-profile-field="bio" value={seekerProfileForm.bio ?? ''} onChange={e => updateSeekerProfileField('bio', e.target.value)} rows={3} maxLength={600} placeholder="Fresher: 2-3 line intro. Experienced: include your work experience & company details." className={`w-full rounded-xl border bg-white px-3 py-3 text-sm outline-none focus:border-sky-500 ${profileEditField === 'bio' ? 'border-sky-500 ring-4 ring-sky-100' : ''}`} />
+                      <p className="mt-1 text-xs font-semibold text-slate-500">Travels with your mail / WhatsApp application — required to apply for jobs.</p>
                     </div>
                   </div>
 
@@ -8210,8 +8233,18 @@ export default function App() {
                   <div><label className="mb-1 block text-xs font-bold text-slate-600">Division</label><input value={recruiterJob.division} onChange={e => setRecruiterJob({ ...recruiterJob, division: e.target.value })} placeholder="e.g. Cardio Diabetic" className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500" /></div>
                   <div><label className="mb-1 block text-xs font-bold text-slate-600">Role</label><select value={recruiterJob.type} onChange={e => setRecruiterJob({ ...recruiterJob, type: e.target.value as Job['type'] })} className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500">{JOB_ROLES.map(roleName => <option key={roleName} value={roleName}>{getRoleLabel(roleName)}</option>)}</select></div>
                   <div><label className="mb-1 block text-xs font-bold text-slate-600">State</label><select value={recruiterJob.state} onChange={e => setRecruiterJob({ ...recruiterJob, state: e.target.value })} className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500">{LOCATIONS.map(s => <option key={s} value={s}>{s}</option>)}</select></div>
-                  <div><label className="mb-1 block text-xs font-bold text-slate-600">City (HQ)</label><input value={recruiterJob.city} onChange={e => setRecruiterJob({ ...recruiterJob, city: e.target.value })} placeholder="e.g. Hyderabad" className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500" /></div>
-                  <div><label className="mb-1 block text-xs font-bold text-slate-600">HQ Area (optional)</label><input value={recruiterJob.area} onChange={e => setRecruiterJob({ ...recruiterJob, area: e.target.value })} placeholder="e.g. Ameerpet → Hyderabad - Ameerpet" className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500" /></div>
+                  <div className="sm:col-span-2"><label className="mb-1 block text-xs font-bold text-slate-600">City *</label>
+                    {recruiterJob.hqs.map((hq, i) => (
+                      <div key={i} className="mt-2 flex items-center gap-2">
+                        <input value={hq.city} onChange={e => { const hqs = recruiterJob.hqs.map((h, j) => j === i ? { ...h, city: e.target.value } : h); setRecruiterJob({ ...recruiterJob, hqs }) }} placeholder="e.g. Hyderabad" className="w-full min-w-0 rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500" />
+                        <input value={hq.area} onChange={e => { const hqs = recruiterJob.hqs.map((h, j) => j === i ? { ...h, area: e.target.value } : h); setRecruiterJob({ ...recruiterJob, hqs }) }} placeholder="HQ Area (optional)" className="w-full min-w-0 rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500" />
+                        {recruiterJob.hqs.length > 1 ? (
+                          <button type="button" aria-label="Remove this HQ" onClick={() => setRecruiterJob({ ...recruiterJob, hqs: recruiterJob.hqs.filter((_, j) => j !== i) })} className="shrink-0 rounded-xl border border-rose-300 px-3 py-2.5 text-sm font-bold text-rose-600 hover:bg-rose-50">✕</button>
+                        ) : null}
+                      </div>
+                    ))}
+                    <button type="button" onClick={() => setRecruiterJob({ ...recruiterJob, hqs: [...recruiterJob.hqs, { city: '', area: '' }] })} className="mt-2 rounded-full border border-sky-600 px-4 py-1.5 text-xs font-bold text-sky-700 hover:bg-sky-50">＋ Add another HQ</button>
+                  </div>
                   <div><label className="mb-1 block text-xs font-bold text-slate-600">Experience Required</label><select value={recruiterJob.exp} onChange={e => setRecruiterJob({ ...recruiterJob, exp: e.target.value })} className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500">{VACANCY_EXPERIENCE_OPTIONS.map(expOption => <option key={expOption} value={expOption}>{expOption}</option>)}</select></div>
                   <div><label className="mb-1 block text-xs font-bold text-slate-600">CTC / Salary *</label><input value={recruiterJob.ctc} onChange={e => setRecruiterJob({ ...recruiterJob, ctc: e.target.value })} placeholder="e.g. ₹3.5 - 4.5 LPA + TA/DA" className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500" /></div>
                   <div><label className="mb-1 block text-xs font-bold text-slate-600">No. of Openings</label><input type="number" min="1" value={recruiterJob.vacancies} onChange={e => setRecruiterJob({ ...recruiterJob, vacancies: e.target.value })} className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500" /></div>
@@ -8631,8 +8664,18 @@ export default function App() {
                     <div><label className="mb-1 block text-xs font-bold text-slate-600">Division</label><input value={newJob.division} onChange={e => setNewJob({ ...newJob, division: e.target.value })} placeholder="e.g. Cardio Diabetic" className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500" /></div>
                     <div><label className="mb-1 block text-xs font-bold text-slate-600">Role</label><select value={newJob.type} onChange={e => setNewJob({ ...newJob, type: e.target.value as Job['type'] })} className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500">{JOB_ROLES.map(roleName => <option key={roleName} value={roleName}>{getRoleLabel(roleName)}</option>)}</select></div>
                     <div><label className="mb-1 block text-xs font-bold text-slate-600">State</label><select value={newJob.state} onChange={e => setNewJob({ ...newJob, state: e.target.value })} className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500">{LOCATIONS.map(s => <option key={s} value={s}>{s}</option>)}</select></div>
-                    <div><label className="mb-1 block text-xs font-bold text-slate-600">City</label><input value={newJob.city} onChange={e => setNewJob({ ...newJob, city: e.target.value })} placeholder="e.g. Hyderabad" className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500" /></div>
-                    <div><label className="mb-1 block text-xs font-bold text-slate-600">HQ Area (optional)</label><input value={newJob.area} onChange={e => setNewJob({ ...newJob, area: e.target.value })} placeholder="e.g. Ameerpet → HQ becomes Hyderabad - Ameerpet" className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500" /></div>
+                    <div className="sm:col-span-2"><label className="mb-1 block text-xs font-bold text-slate-600">City *</label>
+                      {newJob.hqs.map((hq, i) => (
+                        <div key={i} className="mt-2 flex items-center gap-2">
+                          <input value={hq.city} onChange={e => { const hqs = newJob.hqs.map((h, j) => j === i ? { ...h, city: e.target.value } : h); setNewJob({ ...newJob, hqs }) }} placeholder="e.g. Hyderabad" className="w-full min-w-0 rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500" />
+                          <input value={hq.area} onChange={e => { const hqs = newJob.hqs.map((h, j) => j === i ? { ...h, area: e.target.value } : h); setNewJob({ ...newJob, hqs }) }} placeholder="HQ Area (optional)" className="w-full min-w-0 rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500" />
+                          {newJob.hqs.length > 1 ? (
+                            <button type="button" aria-label="Remove this HQ" onClick={() => setNewJob({ ...newJob, hqs: newJob.hqs.filter((_, j) => j !== i) })} className="shrink-0 rounded-xl border border-rose-300 px-3 py-2.5 text-sm font-bold text-rose-600 hover:bg-rose-50">✕</button>
+                          ) : null}
+                        </div>
+                      ))}
+                      <button type="button" onClick={() => setNewJob({ ...newJob, hqs: [...newJob.hqs, { city: '', area: '' }] })} className="mt-2 rounded-full border border-sky-600 px-4 py-1.5 text-xs font-bold text-sky-700 hover:bg-sky-50">＋ Add another HQ</button>
+                    </div>
                     <div><label className="mb-1 block text-xs font-bold text-slate-600">Experience</label><select value={newJob.exp} onChange={e => setNewJob({ ...newJob, exp: e.target.value })} className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500">{VACANCY_EXPERIENCE_OPTIONS.map(expOption => <option key={expOption} value={expOption}>{expOption}</option>)}</select></div>
                     <div><label className="mb-1 block text-xs font-bold text-slate-600">CTC / Salary *</label><input value={newJob.ctc} onChange={e => setNewJob({ ...newJob, ctc: e.target.value })} placeholder="e.g. ₹3.5 - 4.5 LPA + TA/DA" className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500" /></div>
                     <div><label className="mb-1 block text-xs font-bold text-slate-600">No. of Openings</label><input type="number" min="1" value={newJob.vacancies} onChange={e => setNewJob({ ...newJob, vacancies: e.target.value })} className="w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500" /></div>

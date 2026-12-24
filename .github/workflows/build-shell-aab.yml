@@ -143,7 +143,7 @@ jobs:
           echo "WEB_VERSION=$LIVE" >> "$GITHUB_ENV"
           echo "::notice::Pinned web version for update gate: $LIVE"
 
-      - name: Build shell AAB
+      - name: Build shell AAB + APK
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/android.keystore
           KEYSTORE_PASSWORD: ${{ steps.keystore.outputs.password }}
@@ -169,12 +169,36 @@ jobs:
           test -f shell/app/build/outputs/bundle/release/app-release.aab
           cp shell/app/build/outputs/bundle/release/app-release.aab shell-release-bundle.aab
           echo "::notice::shell-release-bundle.aab ready ($(wc -c < shell-release-bundle.aab) bytes)"
+          # Side-loadable signed APK for direct device testing (same keystore
+          # and versionCode as the AAB, so it installs as an update).
+          if ! gradle -p shell assembleRelease --no-daemon > shell-apk-build.log 2>&1; then
+            echo "::error::gradle assembleRelease failed"
+            grep -E "What went wrong|error:|FAILURE:" shell-apk-build.log | head -40 | while IFS= read -r line; do
+              echo "::error::APK-GRADLE: $line"
+            done
+            tail -n 80 shell-apk-build.log | while IFS= read -r line; do
+              echo "::error::APK-TAIL: $line"
+            done
+            exit 1
+          fi
+          tail -n 3 shell-apk-build.log
+          test -f shell/app/build/outputs/apk/release/app-release.apk
+          cp shell/app/build/outputs/apk/release/app-release.apk shell-release.apk
+          echo "::notice::shell-release.apk ready ($(wc -c < shell-release.apk) bytes)"
 
       - name: Upload AAB
         uses: actions/upload-artifact@v4
         with:
           name: shell-release-bundle
           path: shell-release-bundle.aab
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: shell-release-apk
+          path: shell-release.apk
           if-no-files-found: error
           retention-days: 90
 
