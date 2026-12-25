@@ -5,6 +5,7 @@ import {
   ActivityIndicator,
   Alert,
   Linking,
+  Modal,
   Platform,
   ScrollView,
   StyleSheet,
@@ -12,7 +13,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EmptyState } from '@/components/EmptyState';
 import { useAuth } from '@/context/auth';
@@ -73,11 +74,91 @@ const HqRow = ({ value }: { value: string }) =>
     </View>
   ) : null;
 
-const Pill = ({ label, bg, fg }: { label: string; bg: string; fg: string }) => (
-  <View style={[styles.pill, { backgroundColor: bg }]}>
+const Pill = ({ label, bg, fg }: { label: string; bg: string; fg: string }) => (  <View style={[styles.pill, { backgroundColor: bg }]}>
     <Text style={[styles.pillText, { color: fg }]}>{label}</Text>
   </View>
 );
+
+
+/* ── Apply handoff helpers ────────────────────────────────────────────── */
+
+/** Play Store link attached to every application. */
+const APP_PLAY_LINK = 'https://play.google.com/store/apps/details?id=in.pharmajobssales.app';
+
+const MONTH_LBL = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+type YM = { y: number; m: number };
+
+const parseMY = (s: unknown): YM | null => {
+  const t = String(s ?? '').trim();
+  let mm = /^(\d{1,2})[/\-.](\d{4})$/.exec(t); // MM/YYYY
+  if (mm) {
+    const m = Number(mm[1]); const y = Number(mm[2]);
+    if (m >= 1 && m <= 12 && y >= 1950 && y <= 2100) return { y, m };
+  }
+  mm = /^(\d{4})-(\d{1,2})(?:-\d{1,2})?$/.exec(t); // YYYY-MM(-DD)
+  if (mm) {
+    const y = Number(mm[1]); const m = Number(mm[2]);
+    if (m >= 1 && m <= 12 && y >= 1950 && y <= 2100) return { y, m };
+  }
+  return null;
+};
+
+const fmtMY = (s: unknown): string => {
+  const ym = parseMY(s);
+  return ym ? `${MONTH_LBL[ym.m - 1]} ${ym.y}` : String(s ?? '').trim() || '—';
+};
+
+const monthDiffIncl = (a: YM, b: YM): number => (b.y - a.y) * 12 + (b.m - a.m) + 1;
+
+const durLabel = (n: number): string => {
+  if (!n || n < 1) return '—';
+  const y = Math.floor(n / 12);
+  const r = n % 12;
+  const parts: string[] = [];
+  if (y) parts.push(`${y} ${y === 1 ? 'yr' : 'yrs'}`);
+  if (r) parts.push(`${r} ${r === 1 ? 'mo' : 'mos'}`);
+  return parts.join(' ');
+};
+
+const ageFromIso = (iso: string): number | null => {
+  const mm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!mm) return null;
+  const d = new Date(Number(mm[1]), Number(mm[2]) - 1, Number(mm[3]));
+  if (Number.isNaN(d.getTime())) return null;
+  const now = new Date();
+  let age = now.getFullYear() - d.getFullYear();
+  if (now.getMonth() < d.getMonth() || (now.getMonth() === d.getMonth() && now.getDate() < d.getDate())) age -= 1;
+  return age >= 0 && age < 120 ? age : null;
+};
+
+/** Respectful greeting to the hiring manager: "Hi Santhosh sir,". Existing
+    honorifics in the stored name are kept as-is; unknown name -> Hiring Team. */
+const recruiterGreeting = (name: string): string => {
+  const clean = name.trim().replace(/\s+/g, ' ');
+  if (!clean) return 'Hi Hiring Team,';
+  if (/\b(sir|madam|ma'?am|maam|sir')\b/i.test(clean)) return `Hi ${clean},`;
+  const first = clean.split(' ')[0];
+  const pretty = first.charAt(0).toUpperCase() + first.slice(1);
+  return `Hi ${pretty} sir,`;
+};
+
+type ProfileLike = { name?: string; mobile?: string; email?: string; profile?: Record<string, unknown> | null } | null;
+
+/** Required My-Profile fields the candidate must fill before applying. */
+const missingProfileFields = (profile: ProfileLike): string[] => {
+  if (!profile) return ['sign in first'];
+  const p = (profile.profile ?? {}) as Record<string, unknown>;
+  const txt = (v: unknown) => String(v ?? '').trim();
+  const missing: string[] = [];
+  const expType = txt(p.experienceType);
+  if (expType !== 'fresher' && expType !== 'experienced') missing.push('Fresher / Experienced choice');
+  if (!txt(p.city)) missing.push('City');
+  if (!txt(p.twoWheeler)) missing.push('Two-wheeler');
+  const edu = Array.isArray(p.education) ? p.education : [];
+  if (edu.length === 0) missing.push('Education (at least one entry)');
+  if (expType === 'experienced' && (!txt(p.currentCompany) || !txt(p.currentRole))) missing.push('Current company & role');
+  return missing;
+};
 
 export default function JobDetailsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -94,6 +175,8 @@ export default function JobDetailsScreen() {
   const [applied, setApplied] = useState<string[]>([]);
   const [adBusy, setAdBusy] = useState(false);
   const [applyBusy, setApplyBusy] = useState(false);
+  const [sendOpen, setSendOpen] = useState(false);
+  const insets = useSafeAreaInsets();
   const [ready, setReady] = useState(false);
 
   const load = useCallback(async () => {
@@ -306,19 +389,18 @@ export default function JobDetailsScreen() {
   };
 
   const buildApplicationMessage = (): string => {
-    const p = (profile?.profile ?? {}) as Record<string, string | undefined>;
+    const p = (profile?.profile ?? {}) as Record<string, unknown>;
+    const txt = (v: unknown) => String(v ?? '').trim();
     const companyLabel = companyVisible ? job.company : job.title;
-    const experienceLine =
-      p.experienceType === 'fresher'
-        ? 'Fresher'
-        : [p.totalExperience, p.currentRole ? `at ${p.currentRole}` : '', p.currentCompany]
-            .filter(Boolean)
-            .join(' ') || '—';
-    const locationLine = [p.city, p.state].filter(Boolean).join(', ') || '—';
+    const isExp = txt(p.experienceType) === 'experienced';
+    const edu = Array.isArray(p.education) ? (p.education as Array<Record<string, unknown>>) : [];
+    const prev = Array.isArray(p.experience) ? (p.experience as Array<Record<string, unknown>>) : [];
+    const locationLine = [txt(p.city), txt(p.state)].filter(Boolean).join(', ') || '—';
     const filled = (label: string, value?: string) =>
       value && value.trim() ? `• ${label}: ${value.trim()}` : undefined;
-    return [
-      `Hi ${job.contactPerson || 'Hiring Team'},`,
+
+    const lines: (string | undefined)[] = [
+      recruiterGreeting(job.contactPerson),
       '',
       `I would like to apply for the ${job.title} vacancy at ${companyLabel}${job.hq ? ` (${job.hq})` : ''} posted on Pharma Jobs Sales.`,
       '',
@@ -327,87 +409,112 @@ export default function JobDetailsScreen() {
       `• Mobile: ${profile?.mobile ? `+91 ${profile.mobile}` : '—'}`,
       `• Email: ${profile?.email || '—'}`,
       `• Applied role: ${job.type}`,
-      `• Experience: ${experienceLine}`,
-      `• Location: ${locationLine}`,
-      filled('Qualification', p.qualification),
-      filled('Expected package', p.expectedPackage),
-      filled('Notice period', p.noticePeriod),
-      filled('Skills', p.skills),
+    ];
+
+    if (isExp) {
+      lines.push(`• Experience: ${txt(p.totalExperience) || '—'}`);
+      const cur = parseMY(p.currentStartDate);
+      const curDur = cur ? durLabel(monthDiffIncl(cur, { y: new Date().getFullYear(), m: new Date().getMonth() + 1 })) : '';
+      if (txt(p.currentCompany)) {
+        lines.push(
+          `• Current: ${txt(p.currentRole) || '—'} at ${txt(p.currentCompany)}${cur ? ` (${fmtMY(cur)} – Present${curDur ? ` · ${curDur}` : ''})` : ''}`,
+        );
+      }
+    } else {
+      lines.push('• Experience: Fresher');
+    }
+
+    lines.push(`• Location: ${locationLine}`);
+    if (txt(p.preferredHq)) lines.push(`• Preferred HQ: ${txt(p.preferredHq)}`);
+    const dobIso = txt(p.dob);
+    if (dobIso) {
+      const age = ageFromIso(dobIso);
+      lines.push(`• Age: ${age !== null ? `${age} yrs` : '—'} (DOB: ${dobIso.split('-').reverse().join('/')})`);
+    }
+    if (txt(p.gender)) lines.push(`• Gender: ${txt(p.gender)}`);
+    lines.push(
+      `• Two-wheeler: ${txt(p.twoWheeler) || '—'}${txt(p.license) ? ` · Licence: ${txt(p.license)}` : ''}`,
+    );
+    if (txt(p.willingToRelocate)) lines.push(`• Willing to relocate: ${txt(p.willingToRelocate)}`);
+    if (txt(p.languages)) lines.push(`• Languages: ${txt(p.languages)}`);
+    lines.push(
+      filled('Qualification', txt(p.qualification) || undefined),
+      filled('Expected package', txt(p.expectedPackage) || undefined),
+      filled('Notice period', txt(p.noticePeriod) || undefined),
+      filled('Skills', txt(p.skills) || undefined),
+    );
+
+    if (edu.length > 0) {
+      lines.push('', 'Education:');
+      for (const e of edu) {
+        const head = [txt(e.level) || 'Education', txt(e.college)].filter(Boolean).join(' — ');
+        const meta = [txt(e.year), txt(e.percentage) ? `${txt(e.percentage)}%` : ''].filter(Boolean).join(', ');
+        lines.push(`• ${head}${meta ? ` (${meta})` : ''}`);
+      }
+    }
+
+    if (prev.length > 0) {
+      lines.push('', 'Previous experience:');
+      for (const e of prev) {
+        const s = parseMY(e.start);
+        const en = parseMY(e.end);
+        const n = s && en ? monthDiffIncl(s, en) : 0;
+        lines.push(
+          `• ${txt(e.role) || '—'} at ${txt(e.company) || '—'} (${fmtMY(e.start)} – ${fmtMY(e.end)}${n >= 1 ? ` · ${durLabel(n)}` : ''})`,
+        );
+      }
+    }
+
+    lines.push(
       '',
-      '📱 Source: Pharma Jobs Sales app (in.pharmajobssales.app)',
+      '📱 Sent from the Pharma Jobs Sales app',
+      `📲 ${APP_PLAY_LINK}`,
       'Since 2026 • The MR to NSM Jobs Network',
-    ]
-      .filter((line) => line !== undefined)
-      .join('\n');
+    );
+
+    return lines.filter((line) => line !== undefined).join('\n');
   };
 
-  const finishApply = (channel: 'auto' | 'whatsapp' | 'mail' = 'auto') => {
+  const markApplied = () => {
     const next = applied.includes(job.id) ? applied : [...applied, job.id];
     setApplied(next);
     void saveApplied(next);
-    const companyLabel = companyVisible ? job.company : job.title;
+  };
+
+  const openWhatsApp = () => {
     const message = buildApplicationMessage();
-    const subject = `Job application: ${profile?.name || 'Candidate'} — ${job.title} at ${companyLabel}`;
     const digits = job.phone.replace(/\D/g, '');
     const waDigits = digits.length === 10 ? `91${digits}` : digits;
-    const hasWa = waDigits.length >= 11;
-    const hasMail = Boolean(job.email);
-
-    const openWhatsApp = () => {
-      if (Platform.OS === 'web') {
-        openUrl(
-          `https://wa.me/${waDigits}?text=${encodeURIComponent(message)}`,
-          'WhatsApp could not open here.',
-        );
-        return;
-      }
-      // Direct WhatsApp app deep-link first (chat opens with your profile
-      // filled in); browser wa.me as fallback. Nothing sends until you tap
-      // Send inside WhatsApp.
-      Linking.openURL(
-        `whatsapp://send?phone=${waDigits}&text=${encodeURIComponent(message)}`,
-      ).catch(() =>
-        openUrl(
-          `https://wa.me/${waDigits}?text=${encodeURIComponent(message)}`,
-          'WhatsApp is not installed or could not open.',
-        ),
-      );
-    };
-    const openEmail = () => {
+    if (Platform.OS === 'web') {
       openUrl(
-        `mailto:${job.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(message)}`,
-        'No email app available on this device.',
+        `https://wa.me/${waDigits}?text=${encodeURIComponent(message)}`,
+        'WhatsApp could not open here.',
       );
-    };
-
-    if (!hasWa && !hasMail) {
-      Alert.alert('Applied successfully ✅', `${companyLabel} — recruiter will contact you within 24h.`);
       return;
     }
-
-    if (channel === 'whatsapp') {
-      if (hasWa) openWhatsApp();
-      else Alert.alert('No WhatsApp number', 'This vacancy has no WhatsApp contact — use Apply via Mail instead.');
-      return;
-    }
-    if (channel === 'mail') {
-      if (hasMail) openEmail();
-      else Alert.alert('No email address', 'This vacancy has no email contact listed.');
-      return;
-    }
-
-    // Pick the app: it OPENS with your candidate profile + source app
-    // details prefilled. Only you tap Send inside that app.
-    const buttons: { text: string; style?: 'cancel' | 'destructive'; onPress?: () => void }[] = [];
-    if (hasWa) buttons.push({ text: 'WhatsApp 💬', onPress: openWhatsApp });
-    if (hasMail) buttons.push({ text: 'Email 📧', onPress: openEmail });
-    buttons.push({ text: 'Cancel', style: 'cancel' });
-    Alert.alert(
-      'Send your application ✅',
-      `${companyLabel} — your profile and source details are filled in. The app opens; just tap Send.`,
-      buttons,
+    // Direct WhatsApp app deep-link first (chat opens with your profile
+    // filled in); browser wa.me as fallback. Nothing sends until you tap
+    // Send inside WhatsApp.
+    Linking.openURL(
+      `whatsapp://send?phone=${waDigits}&text=${encodeURIComponent(message)}`,
+    ).catch(() =>
+      openUrl(
+        `https://wa.me/${waDigits}?text=${encodeURIComponent(message)}`,
+        'WhatsApp is not installed or could not open.',
+      ),
     );
   };
+
+  const openEmail = () => {
+    const companyLabel = companyVisible ? job.company : job.title;
+    const subject = `Job application: ${profile?.name || 'Candidate'} — ${job.title} at ${companyLabel}`;
+    openUrl(
+      `mailto:${job.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(buildApplicationMessage())}`,
+      'No email app available on this device.',
+    );
+  };
+
+  const companyLabelText = companyVisible ? job.company : job.title;
 
   /** Apply plays ONE real AdMob interstitial for every plan, then hands off. */
   const onApply = async (channel: 'auto' | 'whatsapp' | 'mail' = 'auto') => {
@@ -417,6 +524,19 @@ export default function JobDetailsScreen() {
     }
     if (appliedNow) {
       Alert.alert('Already applied ✅', 'You have already applied to this vacancy.');
+      return;
+    }
+    // Required profile details must be filled in My Profile before applying.
+    const missing = missingProfileFields(profile);
+    if (missing.length > 0) {
+      Alert.alert(
+        'Complete your profile',
+        `Before applying, fill these required details: ${missing.join(', ')}.`,
+        [
+          { text: 'Not now', style: 'cancel' },
+          { text: 'Complete Profile', onPress: () => router.push('/my-profile') },
+        ],
+      );
       return;
     }
     if (accessKind === 'hidden') {
@@ -441,13 +561,40 @@ export default function JobDetailsScreen() {
     setApplyBusy(true);
     const ad = await showInterstitialAd(); // real AdMob interstitial
     setApplyBusy(false);
-    finishApply(channel);
-    if (ad !== 'shown') {
-      // Real ad could not serve (preview/no fill) — apply still completes;
-      // unlock NEVER falls back like this (rewarded must be earned).
-      const channelLabel = channel === 'mail' ? 'email' : 'application';
-      Alert.alert('Applied ✅', `Opening your ${channelLabel} now.`);
+    markApplied();
+
+    const digits = job.phone.replace(/\D/g, '');
+    const waDigits = digits.length === 10 ? `91${digits}` : digits;
+    const hasWa = waDigits.length >= 11;
+    const hasMail = Boolean(job.email);
+
+    if (channel === 'mail') {
+      if (hasMail) openEmail();
+      else Alert.alert('No email address', 'This vacancy has no email contact listed.');
+      return;
     }
+    if (channel === 'whatsapp') {
+      if (hasWa) openWhatsApp();
+      else Alert.alert('No WhatsApp number', 'This vacancy has no WhatsApp contact — use Gmail / email instead.');
+      return;
+    }
+    // Apply Now: handoff chooser — WhatsApp or Gmail, prefilled either way.
+    if (!hasWa && !hasMail) {
+      Alert.alert('Applied successfully ✅', `${companyLabelText} — recruiter will contact you within 24h.`);
+      return;
+    }
+    if (hasWa !== hasMail) {
+      // Only one channel exists on this vacancy — open it directly.
+      if (hasWa) openWhatsApp();
+      else openEmail();
+      if (ad !== 'shown') {
+        // Real ad could not serve (preview/no fill) — apply still completes;
+        // unlock NEVER falls back like this (rewarded must be earned).
+        Alert.alert('Applied ✅', 'Opening your application now.');
+      }
+      return;
+    }
+    setSendOpen(true);
   };
 
   const unlockBtnLabel = adBusy
@@ -629,8 +776,8 @@ export default function JobDetailsScreen() {
             {appliedNow
               ? 'Your details were handed off to the recruiter.'
               : contactVisible
-                ? 'Contact revealed — your filled profile goes with the application. One real ad plays first.'
-                : 'Reveal the hiring contact first, then Apply opens WhatsApp or email (Apply via Mail) with your profile filled.'}
+                ? 'Contact revealed — Apply Now lets you pick WhatsApp or Gmail; your greeting, full profile and app link go prefilled. One real ad plays first.'
+                : 'Reveal the hiring contact first, then Apply Now opens a WhatsApp / Gmail choice — message prefilled with your profile and the app link.'}
           </Text>
         </Section>
 
@@ -652,6 +799,53 @@ export default function JobDetailsScreen() {
           {tier !== 'free' ? ` • ${tier === 'pro' ? 'Pro' : 'Starter'} plan active` : ''}
         </Text>
       </ScrollView>
+
+      {/* ── Apply handoff chooser: WhatsApp or Gmail ── */}
+      <Modal visible={sendOpen} transparent animationType="slide" onRequestClose={() => setSendOpen(false)}>
+        <View style={styles.sendWrap}>
+          <TouchableOpacity style={styles.sendBackdrop} activeOpacity={1} onPress={() => setSendOpen(false)} />
+          <View style={[styles.sendSheet, { paddingBottom: 16 + insets.bottom }]}>
+            <View style={styles.sendHandle} />
+            <Text style={styles.sendTitle}>Send your application</Text>
+            <Text style={styles.sendSub} numberOfLines={2}>
+              {recruiterGreeting(job.contactPerson).replace(',', '')} · full profile filled · app link attached
+            </Text>
+            {(() => {
+              const digits = job.phone.replace(/\D/g, '');
+              const waDigits = digits.length === 10 ? `91${digits}` : digits;
+              const hasWa = waDigits.length >= 11;
+              if (!hasWa) return null;
+              return (
+                <TouchableOpacity
+                  style={[styles.sendBtn, styles.sendBtnWa]}
+                  activeOpacity={0.85}
+                  onPress={() => {
+                    setSendOpen(false);
+                    openWhatsApp();
+                  }}
+                >
+                  <Text style={styles.sendBtnWaText}>💬 Send on WhatsApp</Text>
+                </TouchableOpacity>
+              );
+            })()}
+            {job.email ? (
+              <TouchableOpacity
+                style={[styles.sendBtn, styles.sendBtnMail]}
+                activeOpacity={0.85}
+                onPress={() => {
+                  setSendOpen(false);
+                  openEmail();
+                }}
+              >
+                <Text style={styles.sendBtnMailText}>📧 Send on Gmail / Email</Text>
+              </TouchableOpacity>
+            ) : null}
+            <TouchableOpacity style={styles.sendCancel} onPress={() => setSendOpen(false)} activeOpacity={0.85}>
+              <Text style={styles.sendCancelText}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -852,6 +1046,22 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   applyMailBtnText: { color: '#0284c7', fontSize: 16, fontWeight: '900' },
+  sendWrap: { flex: 1, justifyContent: 'flex-end' },
+  sendBackdrop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(2,6,23,0.55)' },
+  sendSheet: {
+    backgroundColor: '#fff', borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingHorizontal: 16,
+    paddingTop: 10, gap: 10,
+  },
+  sendHandle: { width: 44, height: 5, borderRadius: 3, backgroundColor: '#cbd5e1', alignSelf: 'center', marginBottom: 4 },
+  sendTitle: { fontSize: 17, fontWeight: '900', color: '#0f172a' },
+  sendSub: { fontSize: 12.5, color: '#64748b', fontWeight: '600', lineHeight: 17 },
+  sendBtn: { borderRadius: 999, paddingVertical: 15, alignItems: 'center' },
+  sendBtnWa: { backgroundColor: '#16a34a' },
+  sendBtnWaText: { color: '#fff', fontSize: 15.5, fontWeight: '900' },
+  sendBtnMail: { backgroundColor: '#0284c7' },
+  sendBtnMailText: { color: '#fff', fontSize: 15.5, fontWeight: '900' },
+  sendCancel: { alignItems: 'center', paddingVertical: 8, marginBottom: 4 },
+  sendCancelText: { color: '#64748b', fontWeight: '800', fontSize: 13.5 },
   contactHint: {
     marginTop: 10,
     fontSize: 12,
