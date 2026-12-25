@@ -19,7 +19,6 @@ import { supabase } from '@/lib/supabase';
 import {
   APP_VERSION,
   PLAY_STORE_URL,
-  PRIVACY_POLICY_URL,
   colors,
   radius,
 } from '@/lib/theme';
@@ -114,8 +113,11 @@ export default function ProfileScreen() {
     }
   };
 
+  // Privacy Policy lives inside the app (Legal & Support screen, Privacy tab)
+  // — the external privacy-policy.html URL never existed on the website, so
+  // the in-app copy is the single source of truth.
   const openPrivacy = () => {
-    openExternal(PRIVACY_POLICY_URL, 'Could not open the Privacy Policy right now.');
+    router.push('/legal');
   };
 
   const confirmSignOut = () => {

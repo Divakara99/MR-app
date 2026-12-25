@@ -25,7 +25,6 @@ export const radius = {
 } as const;
 
 export const APP_VERSION = '1.0.0';
-export const PRIVACY_POLICY_URL = 'https://pharmajobssales.in/privacy-policy.html';
 export const WEBSITE_URL = 'https://pharmajobssales.in';
 export const PLAY_STORE_URL =
   'https://play.google.com/store/apps/details?id=in.pharmajobssales.app';

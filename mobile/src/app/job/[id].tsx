@@ -447,7 +447,7 @@ export default function JobDetailsScreen() {
     if (edu.length > 0) {
       lines.push('', 'Education:');
       for (const e of edu) {
-        const head = [txt(e.level) || 'Education', txt(e.college)].filter(Boolean).join(' — ');
+        const head = [txt(e.detail) || txt(e.level) || 'Education', txt(e.college)].filter(Boolean).join(' — ');
         const meta = [txt(e.year), txt(e.percentage) ? `${txt(e.percentage)}%` : ''].filter(Boolean).join(', ');
         lines.push(`• ${head}${meta ? ` (${meta})` : ''}`);
       }

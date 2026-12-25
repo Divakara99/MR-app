@@ -21,8 +21,8 @@ const MOBILE_RE = /^[6-9]\d{9}$/;
 
 /* ── Seeker profile JSON (merged with web-written keys — never clobbered) ── */
 
-type EduLevel = '10th' | '12th' | 'ITI' | 'Diploma' | 'Degree' | 'Postgraduate' | 'PhD';
-const EDU_LEVELS: EduLevel[] = ['10th', '12th', 'ITI', 'Diploma', 'Degree', 'Postgraduate', 'PhD'];
+type EduLevel = '10th' | '12th' | 'ITI' | 'Diploma' | 'Degree' | 'Postgraduate' | 'PhD' | 'Other';
+const EDU_LEVELS: EduLevel[] = ['10th', '12th', 'ITI', 'Diploma', 'Degree', 'Postgraduate', 'PhD', 'Other'];
 const eduInstituteLabel = (l: EduLevel): string =>
   l === 'Degree' || l === 'Postgraduate'
     ? 'College / University *'
@@ -34,9 +34,10 @@ const eduInstitutePlaceholder = (l: EduLevel): string => {
   if (l === 'Postgraduate') return 'e.g. M.Sc / MBA — college name';
   if (l === 'PhD') return 'e.g. University name — PhD subject';
   if (l === 'ITI' || l === 'Diploma') return 'e.g. Institute name — trade / branch';
+  if (l === 'Other') return 'e.g. Institute / Board / Online platform name';
   return 'e.g. Govt PU College / School name';
 };
-type EducationEntry = { id: string; level: EduLevel; college: string; year: string; percentage: string };
+type EducationEntry = { id: string; level: EduLevel; college: string; year: string; percentage: string; detail?: string };
 type ExperienceEntry = { id: string; role: string; company: string; start: string; end: string };
 
 type ProfileJSON = Record<string, unknown> & {
@@ -322,7 +323,7 @@ export default function MyProfileScreen() {
   const [cCompany, setCCompany] = useState('');
   const [cStart, setCStart] = useState('');
 
-  const [eduModal, setEduModal] = useState<null | { index: number; level: EduLevel; college: string; year: string; percentage: string }>(null);
+  const [eduModal, setEduModal] = useState<null | { index: number; level: EduLevel; college: string; year: string; percentage: string; detail: string }>(null);
   const [expModal, setExpModal] = useState<null | { index: number; role: string; company: string; start: string; end: string }>(null);
 
   const applyProfile = (p: ProfileJSON) => {
@@ -505,7 +506,7 @@ export default function MyProfileScreen() {
     setCurrentOpen(false);
   };
 
-  const openEduAdd = () => setEduModal({ index: -1, level: 'Degree', college: '', year: '', percentage: '' });
+  const openEduAdd = () => setEduModal({ index: -1, level: 'Degree', college: '', year: '', percentage: '', detail: '' });
   const openEduEdit = (index: number) => {
     const e = education[index];
     // unknown stored levels pass through unchanged (chip just shows unselected);
@@ -513,7 +514,7 @@ export default function MyProfileScreen() {
     const lvl = (EDU_LEVELS as string[]).includes(e.level)
       ? e.level
       : ((asText(e.level) || 'Degree') as EduLevel);
-    setEduModal({ index, level: lvl, college: asText(e.college), year: asText(e.year), percentage: asText(e.percentage) });
+    setEduModal({ index, level: lvl, college: asText(e.college), year: asText(e.year), percentage: asText(e.percentage), detail: asText(e.detail) });
   };
 
   const saveEdu = () => {
@@ -526,12 +527,18 @@ export default function MyProfileScreen() {
       Alert.alert('Education', 'Year of passing should be a 4-digit year (e.g. 2023).');
       return;
     }
+    const detail = asText(eduModal.detail).trim();
+    if (eduModal.level === 'Other' && !detail) {
+      Alert.alert('Education', 'Enter the course / education details (e.g. D.Pharm, B.Ed, Tally certification).');
+      return;
+    }
     const entry: EducationEntry = {
       id: eduModal.index >= 0 ? education[eduModal.index].id : newId(),
       level: eduModal.level,
       college: asText(eduModal.college).trim(),
       year: asText(eduModal.year).trim(),
       percentage: asText(eduModal.percentage).trim(),
+      ...(detail ? { detail } : {}),
     };
     const next = [...education];
     if (eduModal.index >= 0) next[eduModal.index] = entry;
@@ -733,7 +740,7 @@ export default function MyProfileScreen() {
                     <View key={e.id} style={styles.entryRow}>
                       <View style={{ flex: 1 }}>
                         <Text style={styles.entryTitle}>
-                          {e.level}
+                          {e.level === 'Other' ? asText(e.detail) || 'Other' : e.level}
                           {e.year ? ` · ${e.year}` : ''}
                           {e.percentage ? ` · ${e.percentage}%` : ''}
                         </Text>
@@ -954,6 +961,18 @@ export default function MyProfileScreen() {
                 autoCapitalize="words"
               />
             </Field>
+            {eduModal.level === 'Other' ? (
+              <Field label="Course / details *">
+                <TextInput
+                  value={eduModal.detail}
+                  onChangeText={(t) => setEduModal({ ...eduModal, detail: t })}
+                  placeholder="e.g. D.Pharm, B.Ed, Tally certification"
+                  placeholderTextColor="#94a3b8"
+                  style={styles.input}
+                  autoCapitalize="words"
+                />
+              </Field>
+            ) : null}
             <Field label="Year of passing">
               <TextInput
                 value={eduModal.year}
