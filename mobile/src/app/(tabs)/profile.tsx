@@ -2,6 +2,7 @@ import Constants from 'expo-constants';
 import { useEffect, useState } from 'react';
 import {
   Alert,
+  Image,
   ScrollView,
   Share,
   StyleSheet,
@@ -22,6 +23,8 @@ import {
   colors,
   radius,
 } from '@/lib/theme';
+
+const founderPhoto = require('@/assets/images/founder.jpg');
 
 const Row = ({
   glyph,
@@ -205,6 +208,16 @@ export default function ProfileScreen() {
         <View style={styles.group}>
           <Row glyph="📱" label="App version" value={`v${appVersion}`} />
         </View>
+
+        {/* App founder — shown beside the version for authenticity */}
+        <View style={styles.founderCard}>
+          <Image source={founderPhoto} style={styles.founderPhoto} />
+          <View style={styles.founderBody}>
+            <Text style={styles.founderName}>M Divakar Reddy</Text>
+            <Text style={styles.founderRole}>App Founder • Since 2026</Text>
+            <Text style={styles.founderNote}>The MR to NSM Jobs Network — managed personally with verified vacancies only.</Text>
+          </View>
+        </View>
       </ScrollView>
     </View>
   );
@@ -282,6 +295,22 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: colors.textMuted,
   },
+  founderCard: {
+    marginTop: 12,
+    backgroundColor: colors.card,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  founderPhoto: { width: 54, height: 54, borderRadius: 27 },
+  founderBody: { flex: 1 },
+  founderName: { fontSize: 14.5, fontWeight: '900', color: colors.text },
+  founderRole: { marginTop: 2, fontSize: 11.5, fontWeight: '800', color: colors.primary },
+  founderNote: { marginTop: 3, fontSize: 11, color: colors.textMuted, fontWeight: '600', lineHeight: 15 },
   footerMuted: {
     marginTop: 4,
     textAlign: 'center',

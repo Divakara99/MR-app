@@ -762,22 +762,12 @@ export default function JobDetailsScreen() {
               {appliedNow ? '✓ Applied' : applyBusy ? 'Preparing real ad…' : 'Apply Now'}
             </Text>
           </TouchableOpacity>
-          {job.email ? (
-            <TouchableOpacity
-              disabled={applyBusy || appliedNow}
-              onPress={() => void onApply('mail')}
-              style={[styles.applyMailBtn, applyBusy && { opacity: 0.7 }]}
-              activeOpacity={0.85}
-            >
-              <Text style={styles.applyMailBtnText}>📧 Apply via Mail</Text>
-            </TouchableOpacity>
-          ) : null}
           <Text style={styles.contactHint}>
             {appliedNow
               ? 'Your details were handed off to the recruiter.'
               : contactVisible
-                ? 'Contact revealed — Apply Now lets you pick WhatsApp or Gmail; your greeting, full profile and app link go prefilled. One real ad plays first.'
-                : 'Reveal the hiring contact first, then Apply Now opens a WhatsApp / Gmail choice — message prefilled with your profile and the app link.'}
+                ? 'Contact revealed — tap Apply Now and choose WhatsApp or Gmail. Your greeting, full profile and app link go prefilled. One real ad plays first.'
+                : 'Reveal the hiring contact first, then Apply Now shows the WhatsApp / Gmail choice with your message prefilled.'}
           </Text>
         </Section>
 
@@ -1033,19 +1023,6 @@ const styles = StyleSheet.create({
   },
   applyBtnDone: { backgroundColor: '#059669' },
   applyBtnText: { color: '#fff', fontSize: 16, fontWeight: '900' },
-  applyMailBtn: {
-    flexDirection: 'row',
-    gap: 8,
-    backgroundColor: colors.white,
-    borderWidth: 2,
-    borderColor: '#0284c7',
-    borderRadius: 999,
-    paddingVertical: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 10,
-  },
-  applyMailBtnText: { color: '#0284c7', fontSize: 16, fontWeight: '900' },
   sendWrap: { flex: 1, justifyContent: 'flex-end' },
   sendBackdrop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(2,6,23,0.55)' },
   sendSheet: {

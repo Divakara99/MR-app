@@ -19,6 +19,47 @@ import { colors } from '@/lib/theme';
 const SUPPORT_EMAIL = 'akhildivakara@gmail.com';
 const AI_ENDPOINT = 'https://pharmajobssales.in/api/gemini';
 
+// App-side Gemini (founder's own key). When EXPO_PUBLIC_GEMINI_API_KEY is set
+// (mobile/.env.local or EAS secrets), the assistant talks to Google's Gemini
+// API directly from the app — no dependence on the website server. Without a
+// key, it uses the website endpoint as before (which needs GEMINI_API_KEY on
+// Netlify for live answers).
+const GEMINI_KEY = process.env.EXPO_PUBLIC_GEMINI_API_KEY?.trim() || '';
+const GEMINI_MODEL = process.env.EXPO_PUBLIC_GEMINI_MODEL?.trim() || 'gemini-3.5-flash';
+
+const AI_SYSTEM_SEEKER =
+  'You are Pharma Jobs Sales AI — expert assistant for pharma field-force professionals in India seeking Trainee MR, Field MR, Senior MR, ASM, RSM, ZSM and NSM roles. You help with job search, resume, interview prep, pharma knowledge, RCPA, detailing, territory planning and sales-leadership growth. Be concise, friendly, use Indian pharma context (Sun, Cipla, Dr Reddy\'s, Mankind, Alkem, Torrent, Zydus, Lupin, Abbott, Glenmark, etc). Managed by M Divakar Reddy.';
+const AI_SYSTEM_RECRUITER =
+  'You are Pharma Jobs Sales AI for a logged-in Recruiter in India. The Recruiter gives jobs; they are not job searching. Help only with vacancy writing, hiring process, field-force interview questions across Trainee MR, Field MR, Senior MR, ASM, RSM, ZSM and NSM roles, candidate screening/shortlisting and support. Do not recommend job searching, Apply Now, saved jobs or Free/Starter/Pro subscriptions to the Recruiter. Clearly state that Recruiters do not need a plan if pricing is mentioned. Candidate name, mobile and email remain hidden; contact goes through Admin after candidate consent. Be concise and practical. Managed by M Divakar Reddy.';
+
+type ChatTurn = { role: 'user' | 'model'; text: string };
+
+/** Direct Gemini REST call from the app. Returns null when the key is absent. */
+const callGeminiDirect = async (prompt: string, audience: 'seeker' | 'recruiter', history: ChatTurn[]): Promise<string | null> => {
+  if (!GEMINI_KEY) return null;
+  const contents = history.slice(-6).map((item) => ({ role: item.role, parts: [{ text: item.text }] }));
+  contents.push({ role: 'user', parts: [{ text: prompt }] });
+  const res = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${GEMINI_KEY}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: audience === 'recruiter' ? AI_SYSTEM_RECRUITER : AI_SYSTEM_SEEKER }] },
+        contents,
+      }),
+    },
+  );
+  const data = (await res.json().catch(() => ({}))) as {
+    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+    error?: { message?: string };
+  };
+  if (!res.ok) throw new Error(data.error?.message || 'Gemini request failed. Please try again.');
+  const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
+  if (!text.trim()) throw new Error('AI returned an empty response. Please try again.');
+  return text;
+};
+
 const SUPPORT_TICKET_REASONS = [
   'Login / account issue',
   'Job Seeker profile issue',
@@ -147,24 +188,37 @@ export default function AiChatScreen() {
     }
 
     setLoading(true);
+    const history: ChatTurn[] = messages
+      .map((m) => ({ role: m.role === 'user' ? ('user' as const) : ('model' as const), text: m.text }))
+      .slice(-6);
     try {
-      const { data: sessionData } = await supabase.auth.getSession();
-      const token = sessionData.session?.access_token;
-      const res = await fetch(AI_ENDPOINT, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({
-          prompt,
-          audience: role,
-          history: messages.map((m) => ({ role: m.role === 'user' ? 'user' : 'model', text: m.text })).slice(-6),
-        }),
-      });
-      const data = (await res.json().catch(() => ({}))) as { text?: string };
-      if (!res.ok) throw new Error(data.text || 'AI request failed. Please try again.');
-      setMessages((prev) => [...prev, { role: 'assistant', text: data.text || 'No response' }]);
+      let reply: string | null = null;
+      try {
+        // 1) App's own Gemini key (works even when the website is unreachable).
+        reply = await callGeminiDirect(prompt, role, history);
+      } catch (directError) {
+        // 2) Website endpoint fallback (shared server logic + rate limits).
+        const { data: sessionData } = await supabase.auth.getSession();
+        const token = sessionData.session?.access_token;
+        const res = await fetch(AI_ENDPOINT, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({ prompt, audience: role, history }),
+        });
+        const data = (await res.json().catch(() => ({}))) as { text?: string };
+        if (!res.ok) {
+          throw new Error(
+            directError instanceof Error && directError.message
+              ? directError.message
+              : data.text || 'AI request failed. Please try again.',
+          );
+        }
+        reply = data.text || 'No response';
+      }
+      setMessages((prev) => [...prev, { role: 'assistant', text: reply || 'No response' }]);
     } catch (error) {
       setMessages((prev) => [
         ...prev,
