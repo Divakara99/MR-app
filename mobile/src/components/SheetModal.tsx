@@ -46,7 +46,7 @@ export function SheetModal({
           accessibilityLabel="Close"
         />
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           style={styles.kav}
         >
           <View style={styles.sheet}>
@@ -58,7 +58,11 @@ export function SheetModal({
                 <X size={18} color={colors.text} strokeWidth={2.6} />
               </TouchableOpacity>
             </View>
-            <ScrollView contentContainerStyle={styles.sheetBody} keyboardShouldPersistTaps="handled">
+            <ScrollView
+              style={styles.sheetScroll}
+              contentContainerStyle={styles.sheetBody}
+              keyboardShouldPersistTaps="handled"
+            >
               {children}
             </ScrollView>
             {onSave ? (
@@ -83,7 +87,7 @@ export function SheetModal({
 const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,0.45)', justifyContent: 'flex-end' },
   backdropTap: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-  kav: { justifyContent: 'flex-end' },
+  kav: { justifyContent: 'flex-end', flex: 1 },
   sheet: {
     backgroundColor: colors.background,
     borderTopLeftRadius: radius.xl,
@@ -110,6 +114,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  sheetScroll: { flexGrow: 1, flexShrink: 1 },
   sheetBody: { padding: 16, gap: 10, paddingBottom: 24 },
   sheetFooter: {
     paddingHorizontal: 16,

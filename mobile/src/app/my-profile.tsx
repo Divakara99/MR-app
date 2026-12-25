@@ -83,6 +83,23 @@ const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 const strList = (v: unknown): string[] =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
 
+/** Native Alert on device; browser confirm on web (react-native-web Alert is a no-op). */
+function confirmDestructive(title: string, message: string, onConfirm: () => void): void {
+  if (Platform.OS === 'web') {
+    const g = globalThis as { confirm?: (m: string) => boolean };
+    if (typeof g.confirm === 'function') {
+      if (g.confirm(`${title}\n${message}`)) onConfirm();
+      return;
+    }
+    onConfirm();
+    return;
+  }
+  Alert.alert(title, message, [
+    { text: 'Cancel', style: 'cancel' },
+    { text: 'Remove', style: 'destructive', onPress: onConfirm },
+  ]);
+}
+
 export default function MyProfileScreen() {
   const { session } = useAuth();
   const [loading, setLoading] = useState(true);
@@ -349,21 +366,14 @@ export default function MyProfileScreen() {
 
   const deleteEdu = (index: number) => {
     const entry = education[index];
-    Alert.alert('Remove education?', `${entry.degree || 'This entry'} will be removed.`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Remove',
-        style: 'destructive',
-        onPress: () => {
-          const snapshot = education;
-          const nextList = education.filter((_, i) => i !== index);
-          setEducation(nextList);
-          void persist({ education: nextList }, 'Education removed ✓').then((ok) => {
-            if (!ok) setEducation(snapshot);
-          });
-        },
-      },
-    ]);
+    confirmDestructive('Remove education?', `${entry.degree || 'This entry'} will be removed.`, () => {
+      const snapshot = education;
+      const nextList = education.filter((_, i) => i !== index);
+      setEducation(nextList);
+      void persist({ education: nextList }, 'Education removed ✓').then((ok) => {
+        if (!ok) setEducation(snapshot);
+      });
+    });
   };
 
   // ---- Work experience modal -------------------------------------------
@@ -453,35 +463,28 @@ export default function MyProfileScreen() {
 
   const deleteWork = (index: number) => {
     const entry = work[index];
-    Alert.alert('Remove company?', `${entry.company_name || 'This entry'} will be removed.`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Remove',
-        style: 'destructive',
-        onPress: () => {
-          const snapshot = work;
-          const nextList = work.filter((_, i) => i !== index);
-          setWork(nextList);
-          const current = nextList.find((w) => w.is_current) ?? null;
-          const latest = nextList.length
-            ? [...nextList].sort((a, b) => (a.start_date < b.start_date ? 1 : -1))[0]
-            : null;
-          const patch: Record<string, unknown> = { work_experience: nextList };
-          if (nextList.length === 0) {
-            patch.totalExperience = '';
-            patch.currentCompany = '';
-            patch.currentRole = '';
-          } else {
-            patch.totalExperience = formatDuration(totalWorkMonths(nextList));
-            patch.currentCompany = current?.company_name ?? latest?.company_name ?? '';
-            patch.currentRole = current?.role ?? latest?.role ?? '';
-          }
-          void persist(patch, 'Company removed ✓').then((ok) => {
-            if (!ok) setWork(snapshot);
-          });
-        },
-      },
-    ]);
+    confirmDestructive('Remove company?', `${entry.company_name || 'This entry'} will be removed.`, () => {
+      const snapshot = work;
+      const nextList = work.filter((_, i) => i !== index);
+      setWork(nextList);
+      const current = nextList.find((w) => w.is_current) ?? null;
+      const latest = nextList.length
+        ? [...nextList].sort((a, b) => (a.start_date < b.start_date ? 1 : -1))[0]
+        : null;
+      const patch: Record<string, unknown> = { work_experience: nextList };
+      if (nextList.length === 0) {
+        patch.totalExperience = '';
+        patch.currentCompany = '';
+        patch.currentRole = '';
+      } else {
+        patch.totalExperience = formatDuration(totalWorkMonths(nextList));
+        patch.currentCompany = current?.company_name ?? latest?.company_name ?? '';
+        patch.currentRole = current?.role ?? latest?.role ?? '';
+      }
+      void persist(patch, 'Company removed ✓').then((ok) => {
+        if (!ok) setWork(snapshot);
+      });
+    });
   };
 
   // ---- Derived view data -------------------------------------------------
@@ -526,7 +529,7 @@ export default function MyProfileScreen() {
         </View>
       ) : null}
 
-      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         {/* 1 — Identity header */}
         <View style={styles.identity}>
           <View style={styles.avatar}>
@@ -539,7 +542,7 @@ export default function MyProfileScreen() {
             <View style={styles.identityLine}>
               <MapPin size={13} color={colors.primary} strokeWidth={2.6} />
               <Text style={styles.identityMeta} numberOfLines={1}>
-                HQ / City: {jsonStr('currentHq') || jsonStr('city') || '—'}
+                HQ / City: {jsonStr('currentHq') || jsonStr('city') || jsonStr('preferredHq') || '—'}
               </Text>
             </View>
             <View style={styles.identityLine}>
@@ -1109,7 +1112,7 @@ const styles = StyleSheet.create({
   loadingText: { fontSize: 13.5, fontWeight: '700', color: colors.textMuted },
   toast: {
     position: 'absolute',
-    top: Platform.OS === 'ios' ? 64 : 58,
+    bottom: Platform.OS === 'ios' ? 36 : 26,
     alignSelf: 'center',
     backgroundColor: '#0F172A',
     borderRadius: 999,
@@ -1123,6 +1126,7 @@ const styles = StyleSheet.create({
     elevation: 8,
   },
   toastText: { color: '#fff', fontSize: 13.5, fontWeight: '800' },
+  scroll: { flex: 1 },
   body: { padding: 16, gap: 12 },
 
   identity: {
