@@ -39,6 +39,7 @@ import {
   formatDobLabel,
   formatDuration,
   formatMonthLabel,
+  monthsBetween,
   parseIsoDate,
   sortEducation,
   totalWorkMonths,
@@ -497,7 +498,7 @@ export default function MyProfileScreen() {
   const dobLabel = jsonStr('dob') ? formatDobLabel(jsonStr('dob')) : null;
 
   const workDuration = (w: WorkEntry): string =>
-    formatDuration(monthsBetweenLocal(w.start_date, w.is_current ? null : w.end_date));
+    formatDuration(monthsBetween(w.start_date, w.is_current ? null : w.end_date));
 
   const header = (
     <View style={styles.header}>
@@ -1071,25 +1072,6 @@ export default function MyProfileScreen() {
       </SheetModal>
     </SafeAreaView>
   );
-}
-
-/** Local months helper (kept here so the import list stays tidy). */
-function monthsBetweenLocal(start: string, end?: string | null): number {
-  const [sy, sm] = start.split('-').map(Number);
-  if (!sy || !sm) return 0;
-  let ey: number;
-  let em: number;
-  if (end) {
-    const [y, m] = end.split('-').map(Number);
-    if (!y || !m) return 0;
-    ey = y;
-    em = m;
-  } else {
-    const now = new Date();
-    ey = now.getFullYear();
-    em = now.getMonth() + 1;
-  }
-  return Math.max(0, (ey - sy) * 12 + (em - sm));
 }
 
 const styles = StyleSheet.create({

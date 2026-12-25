@@ -38,6 +38,7 @@ import { openExternal } from '@/lib/open';
 import { shareJob } from '@/lib/share';
 import { supabase } from '@/lib/supabase';
 import { colors, radius } from '@/lib/theme';
+import { SheetModal } from '@/components/SheetModal';
 
 type Profile = {
   role: string;
@@ -45,6 +46,15 @@ type Profile = {
   mobile: string;
   email: string;
   profile?: Record<string, unknown> | null;
+};
+
+/** Prefilled application payload handed to the WhatsApp / email chooser. */
+type ApplyDraft = {
+  message: string;
+  subject: string;
+  wa: string;
+  mail: string;
+  label: string;
 };
 
 const Section = ({ title, children }: { title: string; children: ReactNode }) => (
@@ -94,6 +104,8 @@ export default function JobDetailsScreen() {
   const [applied, setApplied] = useState<string[]>([]);
   const [adBusy, setAdBusy] = useState(false);
   const [applyBusy, setApplyBusy] = useState(false);
+  const [applyChooser, setApplyChooser] = useState(false);
+  const [applyDraft, setApplyDraft] = useState<ApplyDraft | null>(null);
   const [ready, setReady] = useState(false);
 
   const load = useCallback(async () => {
@@ -306,21 +318,37 @@ export default function JobDetailsScreen() {
   };
 
   const buildApplicationMessage = (): string => {
-    const p = (profile?.profile ?? {}) as Record<string, string | undefined>;
+    const p = (profile?.profile ?? {}) as Record<string, unknown>;
+    const s = (key: string): string => {
+      const v = p[key];
+      if (typeof v === 'string') return v.trim();
+      if (Array.isArray(v)) return v.filter((x): x is string => typeof x === 'string').join(', ');
+      return '';
+    };
     const companyLabel = companyVisible ? job.company : job.title;
     const experienceLine =
-      p.experienceType === 'fresher'
+      s('experienceType') === 'fresher'
         ? 'Fresher'
-        : [p.totalExperience, p.currentRole ? `at ${p.currentRole}` : '', p.currentCompany]
+        : [s('totalExperience'), s('currentRole') ? `at ${s('currentRole')}` : '', s('currentCompany')]
             .filter(Boolean)
-            .join(' ') || p.bioExp || '—';
-    const locationLine = [p.city, p.state].filter(Boolean).join(', ') || '—';
+            .join(' ') || s('bioExp') || '—';
+    const locationLine = [s('city'), s('state')].filter(Boolean).join(', ') || '—';
     const filled = (label: string, value?: string) =>
       value && value.trim() ? `• ${label}: ${value.trim()}` : undefined;
+    // Highest qualification first — the education list is kept sorted on save.
+    const education = (Array.isArray(p.education) ? (p.education as Record<string, unknown>[]) : [])
+      .filter((e) => e && typeof e === 'object')
+      .slice(0, 2)
+      .map((e) => {
+        const part = (k: string): string => (typeof e[k] === 'string' ? (e[k] as string).trim() : '');
+        return [part('degree'), part('institution'), part('year')].filter(Boolean).join(' — ');
+      })
+      .filter((line) => line.length > 0)
+      .join('; ');
     return [
-      `Hi ${job.contactPerson || 'Hiring Team'},`,
+      `Respected ${job.contactPerson || 'Hiring Manager'},`,
       '',
-      `I would like to apply for the ${job.title} vacancy at ${companyLabel}${job.hq ? ` (${job.hq})` : ''} posted on Pharma Jobs Sales.`,
+      `I wish to apply for the ${job.title} vacancy at ${companyLabel}${job.hq ? ` (${job.hq})` : ''}, posted on Pharma Jobs Sales.`,
       '',
       'Candidate details:',
       `• Name: ${profile?.name || '—'}`,
@@ -328,15 +356,23 @@ export default function JobDetailsScreen() {
       `• Email: ${profile?.email || '—'}`,
       `• Applied role: ${job.type}`,
       `• Experience: ${experienceLine}`,
-      filled('Basic Bio', p.bio),
+      filled('Basic Bio', s('bio')),
       `• Location: ${locationLine}`,
-      filled('Qualification', p.qualification),
-      filled('Expected package', p.expectedPackage),
-      filled('Notice period', p.noticePeriod),
-      filled('Skills', p.skills),
+      filled('Preferred HQ / Territory', s('preferredHq')),
+      filled('Education', education),
+      filled('Languages', s('languages')),
+      filled('Qualification', s('qualification')),
+      filled('Expected package', s('expectedPackage')),
+      filled('Notice period', s('noticePeriod')),
+      filled('Skills', s('skills')),
       '',
+      ...(job.source ? [`• Job source: ${job.source}`] : []),
       '📱 Source: Pharma Jobs Sales app (in.pharmajobssales.app)',
       'Since 2026 • The MR to NSM Jobs Network',
+      '',
+      'Regards,',
+      profile?.name || 'Candidate',
+      profile?.mobile ? `+91 ${profile.mobile}` : undefined,
     ]
       .filter((line) => line !== undefined)
       .join('\n');
@@ -353,48 +389,42 @@ export default function JobDetailsScreen() {
     const waDigits = digits.length === 10 ? `91${digits}` : digits;
     const hasWa = waDigits.length >= 11;
     const hasMail = Boolean(job.email);
-
-    const openWhatsApp = () => {
-      if (Platform.OS === 'web') {
-        openUrl(
-          `https://wa.me/${waDigits}?text=${encodeURIComponent(message)}`,
-          'WhatsApp could not open here.',
-        );
-        return;
-      }
-      // Direct WhatsApp app deep-link first (chat opens with your profile
-      // filled in); browser wa.me as fallback. Nothing sends until you tap
-      // Send inside WhatsApp.
-      Linking.openURL(
-        `whatsapp://send?phone=${waDigits}&text=${encodeURIComponent(message)}`,
-      ).catch(() =>
-        openUrl(
-          `https://wa.me/${waDigits}?text=${encodeURIComponent(message)}`,
-          'WhatsApp is not installed or could not open.',
-        ),
-      );
-    };
-    const openEmail = () => {
-      openUrl(
-        `mailto:${job.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(message)}`,
-        'No email app available on this device.',
-      );
-    };
-
     if (!hasWa && !hasMail) {
       Alert.alert('Applied successfully ✅', `${companyLabel} — recruiter will contact you within 24h.`);
       return;
     }
-    // Pick the app: it OPENS with your candidate profile + source app
-    // details prefilled. Only you tap Send inside that app.
-    const buttons: { text: string; style?: 'cancel' | 'destructive'; onPress?: () => void }[] = [];
-    if (hasWa) buttons.push({ text: 'WhatsApp 💬', onPress: openWhatsApp });
-    if (hasMail) buttons.push({ text: 'Email 📧', onPress: openEmail });
-    buttons.push({ text: 'Cancel', style: 'cancel' });
-    Alert.alert(
-      'Send your application ✅',
-      `${companyLabel} — your profile and source details are filled in. The app opens; just tap Send.`,
-      buttons,
+    // In-app chooser (works on native AND web): opens WhatsApp / email with
+    // the candidate profile + job source prefilled. Nothing sends until you
+    // tap Send inside that app.
+    setApplyDraft({ message, subject, wa: waDigits, mail: job.email, label: companyLabel });
+    setApplyChooser(true);
+  };
+
+  const sendViaWhatsApp = (draft: ApplyDraft) => {
+    setApplyChooser(false);
+    if (Platform.OS === 'web') {
+      openUrl(
+        `https://wa.me/${draft.wa}?text=${encodeURIComponent(draft.message)}`,
+        'WhatsApp could not open here.',
+      );
+      return;
+    }
+    // Direct WhatsApp app deep-link first; browser wa.me as fallback.
+    Linking.openURL(
+      `whatsapp://send?phone=${draft.wa}&text=${encodeURIComponent(draft.message)}`,
+    ).catch(() =>
+      openUrl(
+        `https://wa.me/${draft.wa}?text=${encodeURIComponent(draft.message)}`,
+        'WhatsApp is not installed or could not open.',
+      ),
+    );
+  };
+
+  const sendViaEmail = (draft: ApplyDraft) => {
+    setApplyChooser(false);
+    openUrl(
+      `mailto:${draft.mail}?subject=${encodeURIComponent(draft.subject)}&body=${encodeURIComponent(draft.message)}`,
+      'No email app available on this device.',
     );
   };
 
@@ -644,6 +674,38 @@ export default function JobDetailsScreen() {
           {tier !== 'free' ? ` • ${tier === 'pro' ? 'Pro' : 'Starter'} plan active` : ''}
         </Text>
       </ScrollView>
+
+      <SheetModal
+        visible={applyChooser}
+        title="Send your application"
+        onClose={() => setApplyChooser(false)}
+      >
+        <Text style={styles.chooserLead}>
+          {applyDraft ? applyDraft.label : ''} — your profile and the job source are prefilled below. The
+          app opens next; review the message and tap Send.
+        </Text>
+        <TouchableOpacity
+          onPress={() => applyDraft && sendViaWhatsApp(applyDraft)}
+          activeOpacity={0.85}
+          style={[styles.chooserBtn, styles.chooserWa]}
+        >
+          <Text style={styles.chooserBtnText}>WhatsApp 💬 — open with profile filled</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() => applyDraft && sendViaEmail(applyDraft)}
+          activeOpacity={0.85}
+          style={[styles.chooserBtn, styles.chooserMail]}
+        >
+          <Text style={styles.chooserBtnText}>Email 📧 — open with profile filled</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() => setApplyChooser(false)}
+          activeOpacity={0.85}
+          style={[styles.chooserBtn, styles.chooserCancel]}
+        >
+          <Text style={styles.chooserCancelText}>Cancel</Text>
+        </TouchableOpacity>
+      </SheetModal>
     </SafeAreaView>
   );
 }
@@ -831,6 +893,19 @@ const styles = StyleSheet.create({
   },
   applyBtnDone: { backgroundColor: '#059669' },
   applyBtnText: { color: '#fff', fontSize: 16, fontWeight: '900' },
+  chooserLead: {
+    fontSize: 13.5,
+    color: colors.textMuted,
+    lineHeight: 20,
+    fontWeight: '600',
+    marginBottom: 4,
+  },
+  chooserBtn: { borderRadius: 999, paddingVertical: 15, alignItems: 'center', marginTop: 8 },
+  chooserWa: { backgroundColor: colors.whatsapp },
+  chooserMail: { backgroundColor: '#0284c7' },
+  chooserCancel: { backgroundColor: '#E8EEF6' },
+  chooserBtnText: { color: colors.white, fontSize: 15, fontWeight: '900' },
+  chooserCancelText: { color: colors.textMuted, fontSize: 15, fontWeight: '800' },
   contactHint: {
     marginTop: 10,
     fontSize: 12,

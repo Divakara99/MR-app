@@ -32,6 +32,8 @@ export type Job = {
   postedByRole: string;
   /** Optional expiry — tolerated from payload if present, never required. */
   expiresAt: string;
+  /** Optional where-the-vacancy-came-from — passthrough, never required. */
+  source: string;
 };
 
 type RawRow = {
@@ -85,6 +87,7 @@ export const normalizeJob = (payload: Record<string, unknown>, id: string): Job 
   postedBy: str(payload.postedBy),
   postedByRole: str(payload.postedByRole),
   expiresAt: str(payload.expiresAt) || str(payload.expires_at),
+  source: str(payload.source),
 });
 
 /** Loads live vacancies for the signed-in member. */
