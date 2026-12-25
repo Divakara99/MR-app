@@ -185,9 +185,17 @@ jobs:
           new2 = "            signingConfig signingConfigs.release\n            def enableShrinkResources"
           assert old2 in g, 'release buildType signing line not found in build.gradle'
           g = g.replace(old2, new2, 1)
-          # Ship only real-device ABIs: x86/x86_64 are emulator-only and
-          # roughly double the native-lib payload for no user benefit.
-          # Keeps the sideload APK comfortably under the 50 MB limit.
+          # AGP8: ndk.abiFilters alone does not strip dependency-AAR jniLibs
+          # (measured no-op) — packaging.jniLibs.excludes is the effective
+          # lever to drop emulator-only x86/x86_64 and stay under 50 MB.
+          pkg_anchor = "android {\n"
+          assert g.count(pkg_anchor) == 1, 'android block anchor not found in build.gradle'
+          g = g.replace(
+              pkg_anchor,
+              pkg_anchor + "    packaging {\n        jniLibs {\n            excludes += ['lib/x86/**', 'lib/x86_64/**']\n        }\n    }\n",
+              1,
+          )
+          # Ship only real-device ABIs (kept as a second, belt-and-braces filter).
           ndk_anchor = "defaultConfig {\n"
           assert g.count(ndk_anchor) == 1, 'defaultConfig anchor not found in build.gradle'
           g = g.replace(
@@ -224,6 +232,7 @@ jobs:
           cp app/build/outputs/bundle/release/app-release.aab ../../expo-release-bundle.aab
           echo "::notice::expo-release.apk ready ($(wc -c < ../../expo-release.apk) bytes)"
           echo "::notice::expo-release-bundle.aab ready ($(wc -c < ../../expo-release-bundle.aab) bytes)"
+          unzip -l ../../expo-release.apk | awk 'NR>3 && $1 ~ /^[0-9]+$/ { total += $1 } $4 ~ /^lib\// { split($4,a,"/"); libs += $1; per[a[2]] += $1 } $4 ~ /^classes[0-9]*\.dex$/ { dex += $1 } END { printf "::notice::APK parts: lib=%d dex=%d other=%d total=%d\n", libs, dex, total-libs-dex, total; for (k in per) printf "::notice::lib/%s = %d bytes\n", k, per[k] }'
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

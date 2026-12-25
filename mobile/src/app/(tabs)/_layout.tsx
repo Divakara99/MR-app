@@ -28,11 +28,11 @@ export default function TabsLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: colors.primary,
+        tabBarActiveTintColor: colors.white,
         tabBarInactiveTintColor: '#94A3B8',
         tabBarStyle: {
-          backgroundColor: colors.white,
-          borderTopColor: colors.border,
+          backgroundColor: '#0F172A',
+          borderTopColor: '#1E293B',
         },
         tabBarLabelStyle: { fontWeight: '800', fontSize: 11 },
       }}

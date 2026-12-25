@@ -143,7 +143,8 @@ export default function AdminLoginScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+    <View style={styles.safe}>
+      <SafeAreaView edges={['top']} style={styles.topInset} />
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         {/* Back + brand card */}
         <View style={styles.topRow}>
@@ -296,11 +297,12 @@ export default function AdminLoginScreen() {
           ) : null}
         </View>
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  topInset: { backgroundColor: colors.primary },
   safe: { flex: 1, backgroundColor: colors.background },
   scroll: { padding: 16, paddingBottom: 36 },
   topRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 16 },

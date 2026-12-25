@@ -1,3 +1,4 @@
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useState } from 'react';
 import { Linking, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { router } from 'expo-router';
@@ -18,6 +19,7 @@ export default function LegalScreen() {
 
   return (
     <View style={styles.screen}>
+      <SafeAreaView edges={['top']} style={styles.topInset} />
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn} hitSlop={10}>
           <Text style={styles.backGlyph}>‹</Text>
@@ -112,6 +114,7 @@ function Alert2(title: string, message: string) {
 }
 
 const styles = StyleSheet.create({
+  topInset: { backgroundColor: colors.primary },
   screen: { flex: 1, backgroundColor: colors.background },
   header: {
     backgroundColor: colors.primary, flexDirection: 'row', alignItems: 'center',

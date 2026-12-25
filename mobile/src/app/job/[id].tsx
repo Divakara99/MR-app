@@ -154,7 +154,8 @@ export default function JobDetailsScreen() {
 
   if (!job) {
     return (
-      <SafeAreaView style={styles.safe} edges={['top']}>
+      <View style={styles.safe}>
+      <SafeAreaView edges={['top']} style={styles.topInset} />
         <Header title="Job Details" onBack={() => router.back()} />
         <View style={styles.body}>
           {loading || !ready ? (
@@ -169,7 +170,7 @@ export default function JobDetailsScreen() {
             />
           )}
         </View>
-      </SafeAreaView>
+      </View>
     );
   }
 
@@ -489,7 +490,8 @@ export default function JobDetailsScreen() {
       : '🔓 Unlock Contact (included in your plan)';
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
+    <View style={styles.safe}>
+      <SafeAreaView edges={['top']} style={styles.topInset} />
       <Header
         title="Job Details"
         onBack={() => router.back()}
@@ -706,7 +708,7 @@ export default function JobDetailsScreen() {
           <Text style={styles.chooserCancelText}>Cancel</Text>
         </TouchableOpacity>
       </SheetModal>
-    </SafeAreaView>
+    </View>
   );
 }
 
@@ -761,6 +763,7 @@ function Header({
 }
 
 const styles = StyleSheet.create({
+  topInset: { backgroundColor: colors.primary },
   safe: { flex: 1, backgroundColor: colors.background },
   header: {
     backgroundColor: colors.primary,

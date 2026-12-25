@@ -1,3 +1,4 @@
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -66,6 +67,8 @@ export default function PlansScreen() {
   const planIds = ['starter', 'pro'] as const;
 
   return (
+    <>
+      <SafeAreaView edges={['top']} style={styles.topInset} />
     <ScrollView
       style={styles.screen}
       contentContainerStyle={styles.body}
@@ -307,10 +310,12 @@ export default function PlansScreen() {
 
       <View style={{ height: 36 }} />
     </ScrollView>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
+  topInset: { backgroundColor: colors.primary },
   screen: { flex: 1, backgroundColor: '#f0f7ff' },
   body: { padding: 14, gap: 10 },
   hero: { backgroundColor: '#075985', borderRadius: 22, padding: 16, gap: 10 },

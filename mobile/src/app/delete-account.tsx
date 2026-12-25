@@ -1,3 +1,4 @@
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -168,6 +169,7 @@ export default function DeleteAccountScreen() {
 
   return (
     <View style={styles.screen}>
+      <SafeAreaView edges={['top']} style={styles.topInset} />
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn} hitSlop={10}>
           <Text style={styles.backGlyph}>‹</Text>
@@ -240,6 +242,7 @@ export default function DeleteAccountScreen() {
 }
 
 const styles = StyleSheet.create({
+  topInset: { backgroundColor: colors.primary },
   screen: { flex: 1, backgroundColor: colors.background },
   header: {
     backgroundColor: colors.primary, flexDirection: 'row', alignItems: 'center',

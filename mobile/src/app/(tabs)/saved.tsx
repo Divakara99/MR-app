@@ -35,7 +35,8 @@ export default function SavedJobsScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
+    <View style={styles.safe}>
+      <SafeAreaView edges={['top']} style={styles.topInset} />
       <View style={styles.header}>
         <Text style={styles.title}>Saved Jobs</Text>
         <Text style={styles.subtitle}>
@@ -66,11 +67,12 @@ export default function SavedJobsScreen() {
         }
         showsVerticalScrollIndicator={false}
       />
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  topInset: { backgroundColor: colors.primary },
   safe: { flex: 1, backgroundColor: colors.background },
   header: {
     backgroundColor: colors.primary,

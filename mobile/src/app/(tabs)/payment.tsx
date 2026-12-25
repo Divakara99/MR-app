@@ -1,3 +1,4 @@
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -194,6 +195,8 @@ export default function PaymentScreen() {
   };
 
   return (
+    <>
+      <SafeAreaView edges={['top']} style={styles.topInset} />
     <ScrollView
       style={styles.screen}
       contentContainerStyle={styles.body}
@@ -404,10 +407,12 @@ export default function PaymentScreen() {
       </TouchableOpacity>
       <View style={{ height: 36 }} />
     </ScrollView>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
+  topInset: { backgroundColor: colors.primary },
   screen: { flex: 1, backgroundColor: '#f0f7ff' },
   body: { padding: 14, gap: 12 },
   card: { backgroundColor: '#fff', borderRadius: 18, borderWidth: 1, borderColor: '#e2e8f0', padding: 15, gap: 10 },

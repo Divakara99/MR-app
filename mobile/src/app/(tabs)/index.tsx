@@ -93,7 +93,8 @@ export default function JobFeedScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
+    <View style={styles.safe}>
+      <SafeAreaView edges={['top']} style={styles.topInset} />
       <View style={styles.header}>
         <Text style={styles.brand}>Pharma Jobs Sales</Text>
         <Text style={styles.tagline}>The MR to NSM Jobs Network</Text>
@@ -260,11 +261,12 @@ export default function JobFeedScreen() {
           </View>
         </TouchableOpacity>
       </Modal>
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  topInset: { backgroundColor: colors.primary },
   safe: { flex: 1, backgroundColor: colors.background },
   header: {
     backgroundColor: colors.primary,

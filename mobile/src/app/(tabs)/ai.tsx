@@ -1,3 +1,4 @@
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
@@ -275,6 +276,7 @@ export default function AiChatScreen() {
 
   return (
     <View style={styles.screen}>
+      <SafeAreaView edges={['top']} style={styles.topInset} />
       <View style={styles.header}>
         <View style={styles.headerIcon}>
           <Text style={styles.headerIconText}>✨</Text>
@@ -484,6 +486,7 @@ function Field({
 }
 
 const styles = StyleSheet.create({
+  topInset: { backgroundColor: colors.primary },
   screen: { flex: 1, backgroundColor: colors.background },
   header: {
     flexDirection: 'row',

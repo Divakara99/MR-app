@@ -511,18 +511,20 @@ export default function MyProfileScreen() {
 
   if (loading) {
     return (
-      <SafeAreaView style={styles.safe} edges={['top']}>
+      <View style={styles.safe}>
+      <SafeAreaView edges={['top']} style={styles.topInset} />
         {header}
         <View style={styles.loading}>
           <ActivityIndicator size="large" color={colors.primary} />
           <Text style={styles.loadingText}>Loading your profile…</Text>
         </View>
-      </SafeAreaView>
+      </View>
     );
   }
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
+    <View style={styles.safe}>
+      <SafeAreaView edges={['top']} style={styles.topInset} />
       {header}
       {toast ? (
         <View style={styles.toast} pointerEvents="none">
@@ -1070,11 +1072,12 @@ export default function MyProfileScreen() {
           <Text style={styles.calcHint}>End date hidden — duration runs up to today.</Text>
         )}
       </SheetModal>
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  topInset: { backgroundColor: colors.primary },
   safe: { flex: 1, backgroundColor: colors.background },
   header: {
     backgroundColor: colors.primary,

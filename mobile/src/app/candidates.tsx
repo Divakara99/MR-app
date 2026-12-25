@@ -1,3 +1,4 @@
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -89,6 +90,7 @@ export default function CandidatesScreen() {
   if (!allowed && candidates !== null) {
     return (
       <View style={styles.screen}>
+      <SafeAreaView edges={['top']} style={styles.topInset} />
         <Header onBack={() => router.back()} />
         <View style={styles.gate}>
           <Text style={styles.gateEmoji}>🔒</Text>
@@ -256,6 +258,7 @@ function Header({ onBack }: { onBack: () => void }) {
 }
 
 const styles = StyleSheet.create({
+  topInset: { backgroundColor: colors.primary },
   screen: { flex: 1, backgroundColor: colors.background },
   header: {
     backgroundColor: colors.primary, flexDirection: 'row', alignItems: 'center',

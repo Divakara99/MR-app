@@ -1,3 +1,4 @@
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useEffect, useState } from 'react';
 import { router } from 'expo-router';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
@@ -32,6 +33,7 @@ export default function RecruitersScreen() {
   if (role === 'seeker') {
     return (
       <View style={styles.screen}>
+      <SafeAreaView edges={['top']} style={styles.topInset} />
         <View style={styles.header}>
           <TouchableOpacity onPress={() => router.back()} style={styles.backBtn} hitSlop={10}>
             <Text style={styles.backGlyph}>‹</Text>
@@ -132,6 +134,7 @@ export default function RecruitersScreen() {
 }
 
 const styles = StyleSheet.create({
+  topInset: { backgroundColor: colors.primary },
   screen: { flex: 1, backgroundColor: colors.background },
   header: {
     backgroundColor: colors.primary, flexDirection: 'row', alignItems: 'center',
