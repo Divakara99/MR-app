@@ -21,8 +21,23 @@ const MOBILE_RE = /^[6-9]\d{9}$/;
 
 /* ── Seeker profile JSON (merged with web-written keys — never clobbered) ── */
 
-type EduLevel = 'Degree' | '12th' | '10th';
-type EducationEntry = { id: string; level: EduLevel; college: string; year: string; percentage: string };
+type EduLevel = '10th' | '12th' | 'ITI' | 'Diploma' | 'Degree' | 'Postgraduate' | 'PhD' | 'Other';
+const EDU_LEVELS: EduLevel[] = ['10th', '12th', 'ITI', 'Diploma', 'Degree', 'Postgraduate', 'PhD', 'Other'];
+const eduInstituteLabel = (l: EduLevel): string =>
+  l === 'Degree' || l === 'Postgraduate'
+    ? 'College / University *'
+    : l === 'PhD'
+      ? 'University / Research Centre *'
+      : 'School / College / Institute *';
+const eduInstitutePlaceholder = (l: EduLevel): string => {
+  if (l === 'Degree') return 'e.g. Bangalore University — B.Sc';
+  if (l === 'Postgraduate') return 'e.g. M.Sc / MBA — college name';
+  if (l === 'PhD') return 'e.g. University name — PhD subject';
+  if (l === 'ITI' || l === 'Diploma') return 'e.g. Institute name — trade / branch';
+  if (l === 'Other') return 'e.g. Institute / Board / Online platform name';
+  return 'e.g. Govt PU College / School name';
+};
+type EducationEntry = { id: string; level: EduLevel; college: string; year: string; percentage: string; detail?: string };
 type ExperienceEntry = { id: string; role: string; company: string; start: string; end: string };
 
 type ProfileJSON = Record<string, unknown> & {
@@ -49,8 +64,8 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 
 type YearMonth = { y: number; m: number };
 
-const parseMonth = (s: string): YearMonth | null => {
-  const t = (s || '').trim();
+const parseMonth = (s: unknown): YearMonth | null => {
+  const t = asText(s).trim();
   let m: YearMonth | null = null;
   let mm = /^(\d{1,2})[/\-.](\d{4})$/.exec(t); // MM/YYYY
   if (mm) m = { y: Number(mm[2]), m: Number(mm[1]) };
@@ -63,8 +78,8 @@ const parseMonth = (s: string): YearMonth | null => {
   return m;
 };
 
-const parseDobIso = (t: string): string | null => {
-  const s = (t || '').trim();
+const parseDobIso = (t: unknown): string | null => {
+  const s = asText(t).trim();
   let y = 0, mo = 0, d = 0;
   let mm = /^(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{4})$/.exec(s); // DD/MM/YYYY
   if (mm) { d = Number(mm[1]); mo = Number(mm[2]); y = Number(mm[3]); }
@@ -132,11 +147,21 @@ const totalExperienceLabel = (p: ProfileJSON): string => {
     }
   }
   if (total >= 1) return durationLabel(total);
-  const legacy = (p.totalExperience || '').trim();
+  const legacy = asText(p.totalExperience).trim();
   return legacy || '—';
 };
 
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+
+/** Robust text coercion — the profile JSONB may hold non-strings written by
+    other clients (e.g. languages as an array). Arrays become "A, B, C",
+    numbers/booleans stringify, null/undefined become ''. */
+const asText = (v: unknown): string => {
+  if (Array.isArray(v)) return v.map((x) => (x == null ? '' : String(x))).filter((s) => s.trim()).join(', ');
+  if (typeof v === 'string') return v;
+  if (v == null) return '';
+  return String(v);
+};
 
 /* ── small reusable UI pieces ── */
 
@@ -161,6 +186,35 @@ function Segmented({
             activeOpacity={0.85}
           >
             <Text style={[styles.segText, active && styles.segTextActive]}>{opt}</Text>
+          </TouchableOpacity>
+        );
+      })}
+    </View>
+  );
+}
+
+/** Wrapping chip grid — for pickers with more options than fit a row. */
+function ChipPicker({
+  value, options, onChange, disabled,
+}: {
+  value: string;
+  options: string[];
+  onChange: (v: string) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <View style={[styles.chipWrap, disabled && { opacity: 0.6 }]}>
+      {options.map((opt) => {
+        const active = value === opt;
+        return (
+          <TouchableOpacity
+            key={opt}
+            disabled={disabled}
+            onPress={() => onChange(opt)}
+            style={[styles.chip, active && styles.chipActive]}
+            activeOpacity={0.85}
+          >
+            <Text style={[styles.chipText, active && styles.chipTextActive]}>{opt}</Text>
           </TouchableOpacity>
         );
       })}
@@ -269,19 +323,19 @@ export default function MyProfileScreen() {
   const [cCompany, setCCompany] = useState('');
   const [cStart, setCStart] = useState('');
 
-  const [eduModal, setEduModal] = useState<null | { index: number; level: EduLevel; college: string; year: string; percentage: string }>(null);
+  const [eduModal, setEduModal] = useState<null | { index: number; level: EduLevel; college: string; year: string; percentage: string; detail: string }>(null);
   const [expModal, setExpModal] = useState<null | { index: number; role: string; company: string; start: string; end: string }>(null);
 
   const applyProfile = (p: ProfileJSON) => {
     setExperienceType(p.experienceType === 'experienced' ? 'experienced' : p.experienceType === 'fresher' ? 'fresher' : '');
-    setDob(p.dob ?? '');
-    setGender(p.gender ?? '');
-    setCity(p.city ?? '');
-    setPreferredHq(p.preferredHq ?? '');
-    setTwoWheeler(p.twoWheeler ?? '');
-    setLicense(p.license ?? '');
-    setRelocate(p.willingToRelocate ?? '');
-    setLanguages(p.languages ?? '');
+    setDob(asText(p.dob));
+    setGender(asText(p.gender));
+    setCity(asText(p.city));
+    setPreferredHq(asText(p.preferredHq));
+    setTwoWheeler(asText(p.twoWheeler));
+    setLicense(asText(p.license));
+    setRelocate(asText(p.willingToRelocate));
+    setLanguages(asText(p.languages));
     setEducation(Array.isArray(p.education) ? p.education : []);
     setPrevCompanies(Array.isArray(p.experience) ? p.experience : []);
   };
@@ -378,13 +432,13 @@ export default function MyProfileScreen() {
 
   const openPersonal = () => {
     setPDob(dob ? dob.split('-').reverse().join('/') : '');
-    setPGender(gender);
-    setPCity(city);
-    setPHq(preferredHq);
-    setPTwo(twoWheeler);
-    setPLic(license);
-    setPReloc(relocate);
-    setPLangs(languages);
+    setPGender(asText(gender));
+    setPCity(asText(city));
+    setPHq(asText(preferredHq));
+    setPTwo(asText(twoWheeler));
+    setPLic(asText(license));
+    setPReloc(asText(relocate));
+    setPLangs(asText(languages));
     setPersonalOpen(true);
   };
 
@@ -405,13 +459,13 @@ export default function MyProfileScreen() {
     void persistProfile(
       {
         dob: dobIso ?? '',
-        gender: pGender,
-        city: pCity.trim(),
-        preferredHq: pHq.trim(),
-        twoWheeler: pTwo,
-        license: pLic,
-        willingToRelocate: pReloc,
-        languages: pLangs.trim(),
+        gender: asText(pGender),
+        city: asText(pCity).trim(),
+        preferredHq: asText(pHq).trim(),
+        twoWheeler: asText(pTwo),
+        license: asText(pLic),
+        willingToRelocate: asText(pReloc),
+        languages: asText(pLangs).trim(),
       },
       'Personal details updated.',
     );
@@ -419,9 +473,9 @@ export default function MyProfileScreen() {
   };
 
   const openCurrent = () => {
-    setCRole(experienceType === 'experienced' ? (profileRef.current.currentRole ?? '') : '');
-    setCCompany(profileRef.current.currentCompany ?? '');
-    setCStart(profileRef.current.currentStartDate ?? '');
+    setCRole(experienceType === 'experienced' ? asText(profileRef.current.currentRole) : '');
+    setCCompany(asText(profileRef.current.currentCompany));
+    setCStart(asText(profileRef.current.currentStartDate));
     setCurrentOpen(true);
   };
 
@@ -440,8 +494,8 @@ export default function MyProfileScreen() {
       return;
     }
     void persistProfile({
-      currentRole: cRole.trim(),
-      currentCompany: cCompany.trim(),
+      currentRole: asText(cRole).trim(),
+      currentCompany: asText(cCompany).trim(),
       currentStartDate: `${String(start.m).padStart(2, '0')}/${start.y}`,
       totalExperience: totalExperienceLabel({
         ...profileRef.current,
@@ -452,10 +506,15 @@ export default function MyProfileScreen() {
     setCurrentOpen(false);
   };
 
-  const openEduAdd = () => setEduModal({ index: -1, level: 'Degree', college: '', year: '', percentage: '' });
+  const openEduAdd = () => setEduModal({ index: -1, level: 'Degree', college: '', year: '', percentage: '', detail: '' });
   const openEduEdit = (index: number) => {
     const e = education[index];
-    setEduModal({ index, level: e.level, college: e.college, year: e.year, percentage: e.percentage });
+    // unknown stored levels pass through unchanged (chip just shows unselected);
+    // corrupt/missing ones fall back to Degree
+    const lvl = (EDU_LEVELS as string[]).includes(e.level)
+      ? e.level
+      : ((asText(e.level) || 'Degree') as EduLevel);
+    setEduModal({ index, level: lvl, college: asText(e.college), year: asText(e.year), percentage: asText(e.percentage), detail: asText(e.detail) });
   };
 
   const saveEdu = () => {
@@ -468,12 +527,18 @@ export default function MyProfileScreen() {
       Alert.alert('Education', 'Year of passing should be a 4-digit year (e.g. 2023).');
       return;
     }
+    const detail = asText(eduModal.detail).trim();
+    if (eduModal.level === 'Other' && !detail) {
+      Alert.alert('Education', 'Enter the course / education details (e.g. D.Pharm, B.Ed, Tally certification).');
+      return;
+    }
     const entry: EducationEntry = {
       id: eduModal.index >= 0 ? education[eduModal.index].id : newId(),
       level: eduModal.level,
-      college: eduModal.college.trim(),
-      year: eduModal.year.trim(),
-      percentage: eduModal.percentage.trim(),
+      college: asText(eduModal.college).trim(),
+      year: asText(eduModal.year).trim(),
+      percentage: asText(eduModal.percentage).trim(),
+      ...(detail ? { detail } : {}),
     };
     const next = [...education];
     if (eduModal.index >= 0) next[eduModal.index] = entry;
@@ -497,7 +562,7 @@ export default function MyProfileScreen() {
   const openExpAdd = () => setExpModal({ index: -1, role: '', company: '', start: '', end: '' });
   const openExpEdit = (index: number) => {
     const e = prevCompanies[index];
-    setExpModal({ index, role: e.role, company: e.company, start: e.start, end: e.end });
+    setExpModal({ index, role: asText(e.role), company: asText(e.company), start: asText(e.start), end: asText(e.end) });
   };
 
   const saveExp = () => {
@@ -522,8 +587,8 @@ export default function MyProfileScreen() {
     }
     const entry: ExperienceEntry = {
       id: expModal.index >= 0 ? prevCompanies[expModal.index].id : newId(),
-      role: expModal.role.trim(),
-      company: expModal.company.trim(),
+      role: asText(expModal.role).trim(),
+      company: asText(expModal.company).trim(),
       start: `${String(start.m).padStart(2, '0')}/${start.y}`,
       end: `${String(end.m).padStart(2, '0')}/${end.y}`,
     };
@@ -675,7 +740,7 @@ export default function MyProfileScreen() {
                     <View key={e.id} style={styles.entryRow}>
                       <View style={{ flex: 1 }}>
                         <Text style={styles.entryTitle}>
-                          {e.level}
+                          {e.level === 'Other' ? asText(e.detail) || 'Other' : e.level}
                           {e.year ? ` · ${e.year}` : ''}
                           {e.percentage ? ` · ${e.percentage}%` : ''}
                         </Text>
@@ -880,22 +945,34 @@ export default function MyProfileScreen() {
         {eduModal ? (
           <>
             <Field label="Level">
-              <Segmented
+              <ChipPicker
                 value={eduModal.level}
-                options={['Degree', '12th', '10th']}
+                options={EDU_LEVELS}
                 onChange={(v) => setEduModal({ ...eduModal, level: v as EduLevel })}
               />
             </Field>
-            <Field label={eduModal.level === 'Degree' ? 'College / University *' : 'School *'}>
+            <Field label={eduInstituteLabel(eduModal.level)}>
               <TextInput
                 value={eduModal.college}
                 onChangeText={(t) => setEduModal({ ...eduModal, college: t })}
-                placeholder={eduModal.level === 'Degree' ? 'e.g. Bangalore University — B.Sc' : 'e.g. Govt PU College'}
+                placeholder={eduInstitutePlaceholder(eduModal.level)}
                 placeholderTextColor="#94a3b8"
                 style={styles.input}
                 autoCapitalize="words"
               />
             </Field>
+            {eduModal.level === 'Other' ? (
+              <Field label="Course / details *">
+                <TextInput
+                  value={eduModal.detail}
+                  onChangeText={(t) => setEduModal({ ...eduModal, detail: t })}
+                  placeholder="e.g. D.Pharm, B.Ed, Tally certification"
+                  placeholderTextColor="#94a3b8"
+                  style={styles.input}
+                  autoCapitalize="words"
+                />
+              </Field>
+            ) : null}
             <Field label="Year of passing">
               <TextInput
                 value={eduModal.year}
@@ -1059,6 +1136,16 @@ const styles = StyleSheet.create({
   segBtnActive: { backgroundColor: '#0284c7' },
   segText: { fontSize: 13.5, fontWeight: '800', color: '#475569' },
   segTextActive: { color: '#fff' },
+
+  /* chip picker (wrapping) */
+  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: {
+    paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999,
+    backgroundColor: '#f1f5f9', borderWidth: 1, borderColor: '#f1f5f9',
+  },
+  chipActive: { backgroundColor: '#eff6ff', borderColor: '#0284c7' },
+  chipText: { fontSize: 13, fontWeight: '800', color: '#475569' },
+  chipTextActive: { color: '#0284c7' },
 
   /* summary rows */
   sRow: {

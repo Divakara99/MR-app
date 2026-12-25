@@ -10,7 +10,7 @@
     "android": {
       "package": "in.pharmajobssales.app",
       "adaptiveIcon": {
-        "backgroundColor": "#0A4D8C",
+        "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/images/android-icon-foreground.png"
       },
       "predictiveBackGestureEnabled": false
@@ -38,7 +38,8 @@
     ],
     "experiments": {
       "typedRoutes": true,
-      "reactCompiler": true
+      "reactCompiler": true,
+      "asyncRoutes": false
     }
   }
 }

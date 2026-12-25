@@ -18,8 +18,7 @@ const brandLogo = require('@/assets/images/icon.png');
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { useAuth } from '@/context/auth';
-import { colors, PRIVACY_POLICY_URL, radius } from '@/lib/theme';
-import { openExternal } from '@/lib/open';
+import { colors, radius } from '@/lib/theme';
 import { supabase } from '@/lib/supabase';
 
 type Mode = 'in' | 'up';
@@ -49,8 +48,10 @@ export default function SignInScreen() {
     else router.replace('/welcome');
   };
 
+  // In-app Privacy Policy (Legal & Support screen) — the external
+  // privacy-policy.html URL does not exist on the website.
   const openPrivacy = () => {
-    openExternal(PRIVACY_POLICY_URL, 'Could not open the Privacy Policy right now.');
+    router.push('/legal');
   };
 
   const submit = async () => {

@@ -12,7 +12,6 @@ import {
 import { useAuth } from '@/context/auth';
 import {
   colors,
-  PRIVACY_POLICY_URL,
   radius,
   WEBSITE_URL,
 } from '@/lib/theme';
@@ -180,11 +179,11 @@ export default function WelcomeScreen() {
         </Text>
 
         <View style={styles.linksRow}>
-          <TouchableOpacity onPress={() => openLink(PRIVACY_POLICY_URL)}>
+          <TouchableOpacity onPress={() => router.push('/legal')}>
             <Text style={styles.link}>Privacy Policy</Text>
           </TouchableOpacity>
           <Text style={styles.linkDot}>•</Text>
-          <TouchableOpacity onPress={() => openLink(PRIVACY_POLICY_URL)}>
+          <TouchableOpacity onPress={() => router.push('/legal')}>
             <Text style={styles.link}>Terms &amp; Privacy</Text>
           </TouchableOpacity>
           <Text style={styles.linkDot}>•</Text>
