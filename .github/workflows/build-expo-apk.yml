@@ -1,0 +1,252 @@
+name: Build Expo App APK (preview parity)
+
+# Builds the actual Expo app (mobile/) — the same UI as the Arena preview —
+# into a side-loadable release APK (and Play-ready AAB) signed with the SAME
+# keystore and package name as the shell app, so it installs as an update.
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Set up Android SDK
+        run: |
+          set -euo pipefail
+          SDK="$HOME/android_sdk"
+          mkdir -p "$SDK/cmdline-tools"
+          if [ ! -x "$SDK/cmdline-tools/latest/bin/sdkmanager" ]; then
+            echo "::notice::Downloading Android cmdline-tools"
+            curl -fsSL -o /tmp/cmdtools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+            rm -rf /tmp/cmdtools && mkdir -p /tmp/cmdtools
+            unzip -q /tmp/cmdtools.zip -d /tmp/cmdtools
+            rm -rf "$SDK/cmdline-tools/latest"
+            mv /tmp/cmdtools/cmdline-tools "$SDK/cmdline-tools/latest"
+          fi
+          SDKMAN="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -e "$SDK/tools" ]; then ln -s "$SDK/cmdline-tools/latest" "$SDK/tools"; fi
+          echo "y" | "$SDKMAN" --sdk_root="$SDK" --licenses > /dev/null 2>&1 || true
+          echo "y" | "$SDKMAN" --sdk_root="$SDK" \
+            "platform-tools" "platforms;android-36" \
+            "build-tools;36.1.0" "build-tools;36.0.0" > /dev/null 2>&1 || true
+          echo "SDK contents:" && ls "$SDK"
+          if [ ! -d "$SDK/platforms/android-36" ]; then
+            echo "::error::platforms;android-36 failed to install"
+            exit 1
+          fi
+          echo "ANDROID_SDK_PATH=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+
+      - name: Read keystore state
+        id: state
+        run: |
+          RID=$(cat .github/aab-keystore-run-id 2>/dev/null || true)
+          echo "run_id=$RID" >> "$GITHUB_OUTPUT"
+          echo "Recorded keystore run: ${RID:-none}"
+
+      - name: Restore keystore from recorded run
+        id: restore
+        env:
+          STATE_RUN: ${{ steps.state.outputs.run_id }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          trap 'echo "::error::restore failed at line ${LINENO} (exit $?)"' ERR
+          if [ -z "$STATE_RUN" ]; then
+            echo "::notice::No keystore pointer yet — will generate a fresh key"
+            exit 0
+          fi
+          ART_ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$STATE_RUN/artifacts" --jq '.artifacts[] | select(.name=="keystore-backup") | .id' | head -n1 || true)
+          echo "::notice::ART_ID=${ART_ID:-EMPTY}"
+          if [ -z "$ART_ID" ]; then
+            echo "::error::Keystore pointer run $STATE_RUN has no keystore-backup artifact. Restore android.keystore from your saved backup download — do NOT regenerate (it would break Google Play signing)."
+            exit 1
+          fi
+          if ! gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ART_ID/zip" -o /tmp/keystore.zip 2>/tmp/gherr.txt; then
+            echo "::warning::gh zip failed: $(tr '\n' ' ' < /tmp/gherr.txt | head -c 400)"
+            CODE=$(curl -sS -L -o /tmp/keystore.zip -w '%{http_code}' \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$ART_ID/zip" || echo 000)
+            echo "::notice::curl http=$CODE bytes=$(wc -c < /tmp/keystore.zip 2>/dev/null || echo 0)"
+            if [ "$CODE" != "200" ]; then
+              echo "::error::zip download failed: $(head -c 300 /tmp/keystore.zip 2>/dev/null | tr '\n' ' ')"
+              exit 1
+            fi
+          fi
+          echo "::notice::zip bytes=$(wc -c < /tmp/keystore.zip)"
+          rm -rf restored-keystore && mkdir -p restored-keystore
+          unzip -q /tmp/keystore.zip -d restored-keystore
+          echo "::notice::unzipped: $(ls restored-keystore | tr '\n' ' ')"
+          test -f restored-keystore/android.keystore
+          test -f restored-keystore/KEYSTORE_PASSWORD.txt
+          echo "::notice::Keystore restored from artifact $ART_ID (run $STATE_RUN)"
+
+      - name: Prepare signing key
+        id: keystore
+        env:
+          STATE_RUN: ${{ steps.state.outputs.run_id }}
+        run: |
+          set -euo pipefail
+          trap 'echo "::error::Prepare signing key failed at line ${LINENO}"' ERR
+          if [ -f restored-keystore/android.keystore ] && [ -f restored-keystore/KEYSTORE_PASSWORD.txt ]; then
+            cp restored-keystore/android.keystore android.keystore
+            cp restored-keystore/KEYSTORE_PASSWORD.txt KEYSTORE_PASSWORD.txt
+            echo "restored=true" >> "$GITHUB_OUTPUT"
+            echo "generated=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Keystore restored from run ${STATE_RUN}"
+          elif [ -n "$STATE_RUN" ]; then
+            echo "::error::Keystore state points to run ${STATE_RUN} but its artifact could not be downloaded (expired or missing). Restore android.keystore from the saved keystore-backup download before rebuilding — do NOT regenerate, that would break Google Play signing."
+            exit 1
+          else
+            echo "::error::No keystore available"
+            exit 1
+          fi
+          echo "password=$(cat KEYSTORE_PASSWORD.txt)" >> "$GITHUB_OUTPUT"
+
+      - name: Configure Expo env and versionCode
+        env:
+          GH_RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          # Public client config (same values the live website ships in its JS).
+          cp mobile/.env.ci mobile/.env
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          p = Path('mobile/app.json')
+          data = json.loads(p.read_text())
+          data.setdefault('android', {})
+          # Seed 1100 + run number: always higher than the shell app's
+          # 1000 + run-number codes so this installs as an upgrade.
+          data['android']['versionCode'] = 1100 + int(os.environ['GH_RUN_NUMBER'])
+          p.write_text(json.dumps(data, indent=2) + '\n')
+          print('versionCode =', data['android']['versionCode'])
+          PY
+
+      - name: Install JS dependencies
+        run: cd mobile && npm ci --no-audit --no-fund
+
+      - name: Generate native Android project
+        env:
+          EXPO_NO_TELEMETRY: '1'
+          CI: 'true'
+        run: cd mobile && npx expo prebuild -p android --no-install
+
+      - name: Configure release signing (same keystore as the shell app)
+        run: |
+          set -euo pipefail
+          mkdir -p mobile/android/keystore
+          cp android.keystore mobile/android/keystore/android.keystore
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('mobile/android/app/build.gradle')
+          g = p.read_text()
+          old = """    signingConfigs {
+        debug {
+            storeFile file('debug.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+    }"""
+          new = """    signingConfigs {
+        debug {
+            storeFile file('debug.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+        release {
+            storeFile rootProject.file('keystore/android.keystore')
+            storePassword project.findProperty('KEYSTORE_PASSWORD') ?: System.getenv('KEYSTORE_PASSWORD') ?: ''
+            keyAlias 'android'
+            keyPassword project.findProperty('KEYSTORE_PASSWORD') ?: System.getenv('KEYSTORE_PASSWORD') ?: ''
+        }
+    }"""
+          assert old in g, 'signingConfigs block not found in build.gradle'
+          g = g.replace(old, new, 1)
+          old2 = """        release {
+            // Caution! In production, you need to generate your own keystore file.
+            // see https://reactnative.dev/docs/signed-apk-android.
+            signingConfig signingConfigs.debug"""
+          new2 = """        release {
+            signingConfig signingConfigs.release"""
+          assert old2 in g, 'release buildType block not found in build.gradle'
+          g = g.replace(old2, new2, 1)
+          p.write_text(g)
+          print('release signing patched')
+          PY
+
+      - name: Build release APK + AAB
+        env:
+          KEYSTORE_PASSWORD: ${{ steps.keystore.outputs.password }}
+          EXPO_NO_TELEMETRY: '1'
+        run: |
+          set -euo pipefail
+          chmod +x mobile/android/gradlew
+          cd mobile/android
+          if ! ./gradlew assembleRelease bundleRelease --no-daemon -PKEYSTORE_PASSWORD="$KEYSTORE_PASSWORD" > ../../expo-build.log 2>&1; then
+            echo "::error::gradle assembleRelease/bundleRelease failed"
+            grep -E "What went wrong|error:|FAILURE:|e: " ../../expo-build.log | head -40 | while IFS= read -r line; do
+              echo "::error::GRADLE: $line"
+            done
+            tail -n 80 ../../expo-build.log | while IFS= read -r line; do
+              echo "::error::GRADLE-TAIL: $line"
+            done
+            exit 1
+          fi
+          tail -n 5 ../../expo-build.log
+          test -f app/build/outputs/apk/release/app-release.apk
+          cp app/build/outputs/apk/release/app-release.apk ../../expo-release.apk
+          test -f app/build/outputs/bundle/release/app-release.aab
+          cp app/build/outputs/bundle/release/app-release.aab ../../expo-release-bundle.aab
+          echo "::notice::expo-release.apk ready ($(wc -c < ../../expo-release.apk) bytes)"
+          echo "::notice::expo-release-bundle.aab ready ($(wc -c < ../../expo-release-bundle.aab) bytes)"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: expo-release-apk
+          path: expo-release.apk
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Upload AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: expo-release-bundle
+          path: expo-release-bundle.aab
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Publish keystore backup
+        if: always() && steps.keystore.outputs.generated == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: keystore-backup
+          path: |
+            android.keystore
+            KEYSTORE_PASSWORD.txt
+          if-no-files-found: error
+          retention-days: 90
