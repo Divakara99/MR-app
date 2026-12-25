@@ -3,10 +3,15 @@ package in.pharmajobssales.app;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.Insets;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.util.DisplayMetrics;
 import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -90,6 +95,51 @@ public class MainActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         setContentView(root);
+
+        // targetSdk 36 = edge-to-edge enforced on Android 15+: without this,
+        // the site draws behind the status (network) bar at the top and the
+        // gesture/menu bar at the bottom. Pad the whole root (WebView +
+        // banner) with the system-bar insets so both bars stay clear — but
+        // only when the content really starts at the very top (edge-to-edge).
+        // On devices whose decor already fits the bars the root starts below
+        // the status bar, so padding is skipped and no white gap appears.
+        root.post(new Runnable() {
+            @Override
+            public void run() {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    int[] loc = new int[2];
+                    root.getLocationOnScreen(loc);
+                    if (loc[1] > 0) return; // decor already fits the status bar
+                    root.setOnApplyWindowInsetsListener((v, insets) -> {
+                        Insets bars = insets.getInsetsIgnoringVisibility(
+                                WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                        v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                        return insets;
+                    });
+                    root.requestApplyInsets();
+                }
+            }
+        });
+
+        // The site header is light and the padded bar strips are white — force
+        // DARK status ("network") bar and navigation ("menu") bar icons so both
+        // stay readable instead of white-on-white (framework Material.Light
+        // leaves the icons white by default).
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            getWindow().getInsetsController().setSystemBarsAppearance(
+                    WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                            | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
+                    WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                            | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
+        } else {
+            int ui = getWindow().getDecorView().getSystemUiVisibility()
+                    | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                ui |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            }
+            getWindow().getDecorView().setSystemUiVisibility(ui);
+        }
+
         bannerView.loadAd(new AdRequest.Builder().build());
         loadInterstitial();
         loadRewarded();
@@ -98,6 +148,10 @@ public class MainActivity extends Activity {
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setDatabaseEnabled(true);
+        // Always fetch the site fresh — the update gate already requires an
+        // online, version-matched build, so the HTTP cache only ever risks
+        // showing a stale page after an APK update.
+        settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
         settings.setAllowFileAccess(false);
         settings.setLoadWithOverviewMode(true);
         settings.setUseWideViewPort(true);
@@ -139,6 +193,10 @@ public class MainActivity extends Activity {
                         interstitialRequested = true;
                         showInterstitialIfReady();
                     }, 1500);
+                    // After an APK update the previous install's
+                    // service-worker build can still be on screen (the SPA
+                    // never full-reloads itself) — clear it once per pin.
+                    scheduleFreshStart(view);
                 }
             }
         });
@@ -249,6 +307,34 @@ public class MainActivity extends Activity {
                 }
             });
         }, "version-gate").start();
+    }
+
+    /**
+     * One-time freshness pass after an APK update: the previous install's
+     * service worker + cache can keep serving the OLD site build even
+     * though the gate passed for the new pin. When the stored pin differs
+     * from this build's pin, unregister every service worker, delete every
+     * cache and reload once — the reload then lands on the fresh, network
+     * build (LOAD_NO_CACHE) and re-registers the new service worker.
+     */
+    private void scheduleFreshStart(final WebView view) {
+        SharedPreferences prefs = getSharedPreferences("shell", MODE_PRIVATE);
+        if (BuildConfig.APP_WEB_VERSION.equals(prefs.getString("web_pin", ""))) {
+            return; // Same pin as last launch — nothing stale can be showing.
+        }
+        prefs.edit().putString("web_pin", BuildConfig.APP_WEB_VERSION).apply();
+        final String fresh = "(function(){"
+                + "var u=navigator.serviceWorker?"
+                + "navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){r.unregister()})})"
+                + ":Promise.resolve();"
+                + "var c=(typeof caches!=='undefined')?"
+                + "caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k)}))})"
+                + ":Promise.resolve();"
+                + "Promise.all([u,c]).then(function(){location.reload()}).catch(function(){location.reload()})"
+                + "})()";
+        view.postDelayed(() -> {
+            if (!isFinishing() && webView == view) view.evaluateJavascript(fresh, null);
+        }, 600);
     }
 
     private String fetchLiveVersion() {

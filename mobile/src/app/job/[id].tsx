@@ -313,7 +313,7 @@ export default function JobDetailsScreen() {
         ? 'Fresher'
         : [p.totalExperience, p.currentRole ? `at ${p.currentRole}` : '', p.currentCompany]
             .filter(Boolean)
-            .join(' ') || '—';
+            .join(' ') || p.bioExp || '—';
     const locationLine = [p.city, p.state].filter(Boolean).join(', ') || '—';
     const filled = (label: string, value?: string) =>
       value && value.trim() ? `• ${label}: ${value.trim()}` : undefined;

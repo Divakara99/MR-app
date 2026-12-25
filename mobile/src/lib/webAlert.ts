@@ -53,7 +53,8 @@ export function installTouchNoiseFilter(): void {
   touchNoiseFiltered = true;
   const original = console.error.bind(console);
   console.error = (...args: unknown[]) => {
-    if (args[0] === 'Cannot find single active touch.') return;
+    // Match on any argument (RN may prepend/append context to the message).
+    if (args.some((a) => typeof a === 'string' && a.includes('Cannot find single active touch.'))) return;
     original(...args);
   };
 }

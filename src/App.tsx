@@ -97,8 +97,10 @@ type SeekerProfile = {
   twoWheeler: string
   skills: string
   // Short intro the candidate sends with every mail / WhatsApp application —
-  // required to apply (experienced candidates add work experience & companies).
+  // required to apply. Column fields (not a paragraph): bio + optional
+  // work-experience details with companies for experienced candidates.
   bio?: string
+  bioExp?: string
   updatedAt?: string
   // Optional private uploads — never shown to Recruiters (candidates stay anonymous).
   profilePhoto?: string
@@ -596,6 +598,7 @@ const EMPTY_SEEKER_PROFILE: SeekerProfile = {
   twoWheeler: '',
   skills: '',
   bio: '',
+  bioExp: '',
 }
 const seekerProfileRequiredValues = (profile?: SeekerProfile): string[] => {
   if (!profile) return ['']
@@ -3654,6 +3657,7 @@ export default function App() {
       twoWheeler: clean(seekerProfileForm.twoWheeler),
       skills: clean(seekerProfileForm.skills),
       bio: clean(seekerProfileForm.bio || ''),
+      bioExp: clean(seekerProfileForm.bioExp || ''),
       updatedAt: new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }),
     }
     if (!profile.qualification) { setSeekerProfileError('Please select your qualification.'); return }
@@ -5167,7 +5171,7 @@ export default function App() {
     const companyLabel = isCompanyVisible(job) ? job.company : job.title
     const experienceLine = profile?.experienceType === 'fresher'
       ? 'Fresher'
-      : [profile?.totalExperience, profile?.currentRole ? `at ${profile.currentRole}` : '', profile?.currentCompany].filter(Boolean).join(' ') || '—'
+      : [profile?.totalExperience, profile?.currentRole ? `at ${profile.currentRole}` : '', profile?.currentCompany].filter(Boolean).join(' ') || profile?.bioExp || '—'
     const locationLine = [profile?.city, profile?.state].filter(Boolean).join(', ') || '—'
     // Every filled profile field travels with the application; private
     // uploads (photo/resume) never do — the recruiter can ask for them.
@@ -6937,6 +6941,7 @@ export default function App() {
                     {renderSeekerProfileEditRow('twoWheeler', 'Two-Wheeler', accountSeekerProfile.twoWheeler, true)}
                     {renderSeekerProfileEditRow('skills', 'Skills', accountSeekerProfile.skills)}
                     {renderSeekerProfileEditRow('bio', 'Basic Bio', accountSeekerProfile.bio)}
+                    {accountSeekerProfile.bioExp && renderSeekerProfileEditRow('bioExp', 'Work Experience & Companies', accountSeekerProfile.bioExp)}
                     {renderSeekerProfileEditRow('profilePhoto', 'Profile Photo', accountSeekerProfile.profilePhoto ? 'Photo added' : undefined)}
                     {renderSeekerProfileEditRow('resumeName', 'Resume', accountSeekerProfile.resumeName)}
                   </div>
@@ -7205,10 +7210,15 @@ export default function App() {
                       <label className="mb-1 flex items-center justify-between gap-2 text-xs font-bold text-slate-600"><span>Skills (Optional, comma separated)</span><Pencil className="h-3.5 w-3.5 shrink-0 text-sky-500" /></label>
                       <input data-profile-field="skills" value={seekerProfileForm.skills} onChange={e => updateSeekerProfileField('skills', e.target.value)} placeholder="e.g. RCPA, Doctor Calling, Stockist Handling" className={`w-full rounded-xl border bg-white px-3 py-3 text-sm outline-none focus:border-sky-500 ${profileEditField === 'skills' ? 'border-sky-500 ring-4 ring-sky-100' : ''}`} />
                     </div>
-                    <div className="sm:col-span-2">
+                    <div>
                       <label className="mb-1 flex items-center justify-between gap-2 text-xs font-bold text-slate-600"><span>Basic Bio * (required to apply)</span><Pencil className="h-3.5 w-3.5 shrink-0 text-sky-500" /></label>
-                      <textarea data-profile-field="bio" value={seekerProfileForm.bio ?? ''} onChange={e => updateSeekerProfileField('bio', e.target.value)} rows={3} maxLength={600} placeholder="Fresher: 2-3 line intro. Experienced: include your work experience & company details." className={`w-full rounded-xl border bg-white px-3 py-3 text-sm outline-none focus:border-sky-500 ${profileEditField === 'bio' ? 'border-sky-500 ring-4 ring-sky-100' : ''}`} />
-                      <p className="mt-1 text-xs font-semibold text-slate-500">Travels with your mail / WhatsApp application — required to apply for jobs.</p>
+                      <input data-profile-field="bio" value={seekerProfileForm.bio ?? ''} onChange={e => updateSeekerProfileField('bio', e.target.value)} maxLength={300} placeholder="Short intro — e.g. Trainee MR, 1 yr, Hyderabad" className={`w-full rounded-xl border bg-white px-3 py-3 text-sm outline-none focus:border-sky-500 ${profileEditField === 'bio' ? 'border-sky-500 ring-4 ring-sky-100' : ''}`} />
+                      <p className="mt-1 text-xs font-semibold text-slate-500">Travels with your mail / WhatsApp application.</p>
+                    </div>
+                    <div>
+                      <label className="mb-1 flex items-center justify-between gap-2 text-xs font-bold text-slate-600"><span>Work Experience &amp; Companies (experienced)</span><Pencil className="h-3.5 w-3.5 shrink-0 text-sky-500" /></label>
+                      <input data-profile-field="bioExp" value={seekerProfileForm.bioExp ?? ''} onChange={e => updateSeekerProfileField('bioExp', e.target.value)} maxLength={300} placeholder="e.g. 2 yrs — Sunrise Pharma, Zenith Labs" className={`w-full rounded-xl border bg-white px-3 py-3 text-sm outline-none focus:border-sky-500 ${profileEditField === 'bioExp' ? 'border-sky-500 ring-4 ring-sky-100' : ''}`} />
+                      <p className="mt-1 text-xs font-semibold text-slate-500">Freshers can leave this empty.</p>
                     </div>
                   </div>
 
