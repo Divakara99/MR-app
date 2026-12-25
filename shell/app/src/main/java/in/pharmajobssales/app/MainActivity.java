@@ -11,6 +11,7 @@ import android.os.Bundle;
 import android.util.DisplayMetrics;
 import android.view.View;
 import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -95,18 +96,46 @@ public class MainActivity extends Activity {
 
         setContentView(root);
 
-        // targetSdk 36 = edge-to-edge enforced: without this, the site draws
-        // behind the status (network) bar at the top and the gesture/menu bar
-        // at the bottom. Pad the whole root (WebView + banner) with the
-        // system-bar insets so both bars stay clear. Where the decor already
-        // fits the bars, the delivered insets are zero and this is a no-op.
+        // targetSdk 36 = edge-to-edge enforced on Android 15+: without this,
+        // the site draws behind the status (network) bar at the top and the
+        // gesture/menu bar at the bottom. Pad the whole root (WebView +
+        // banner) with the system-bar insets so both bars stay clear — but
+        // only when the content really starts at the very top (edge-to-edge).
+        // On devices whose decor already fits the bars the root starts below
+        // the status bar, so padding is skipped and no white gap appears.
+        root.post(new Runnable() {
+            @Override
+            public void run() {
+                int[] loc = new int[2];
+                root.getLocationOnScreen(loc);
+                if (loc[1] > 0) return; // decor already fits the status bar
+                root.setOnApplyWindowInsetsListener((v, insets) -> {
+                    Insets bars = insets.getInsetsIgnoringVisibility(
+                            WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                    v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                    return insets;
+                });
+                root.requestApplyInsets();
+            }
+        });
+
+        // The site header is light and the padded bar strips are white — force
+        // DARK status ("network") bar and navigation ("menu") bar icons so both
+        // stay readable instead of white-on-white (framework Material.Light
+        // leaves the icons white by default).
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            root.setOnApplyWindowInsetsListener((v, insets) -> {
-                Insets bars = insets.getInsetsIgnoringVisibility(
-                        WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-                v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
-                return insets;
-            });
+            getWindow().getInsetsController().setSystemBarsAppearance(
+                    WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                            | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BAR,
+                    WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                            | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BAR);
+        } else {
+            int ui = getWindow().getDecorView().getSystemUiVisibility()
+                    | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                ui |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            }
+            getWindow().getDecorView().setSystemUiVisibility(ui);
         }
 
         bannerView.loadAd(new AdRequest.Builder().build());
