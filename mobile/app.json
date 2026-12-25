@@ -9,13 +9,12 @@
     "userInterfaceStyle": "light",
     "android": {
       "package": "in.pharmajobssales.app",
-      // Same package as the live Play app (WebView shell). versionCode must
-      // exceed every code already on Play: shell builds used 1000 + its
-      // workflow run number (highest ever 1015, TWA era reached 16–17).
-      // CI overrides this with 2000 + ITS OWN run number (2001, 2002, …) so
-      // Expo releases keep rising independently of the shell. Local builds
-      // fall back to 2001.
-      "versionCode": 2001,
+      // Same package as the live Play app (WebView shell). Play currently has
+      // versionCode 1007, so the first Expo upload must be ≥ 1008. CI stamps
+      // 1007 + THIS workflow's run number (its first run → 1008, then 1009,
+      // 1010 …). Local builds fall back to 1008. The shell build workflow is
+      // retired — do not run it again (it would emit 1016+ and collide).
+      "versionCode": 1008,
       "adaptiveIcon": {
         "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/images/android-icon-foreground.png"

@@ -7,9 +7,10 @@
 #     "android". Never regenerate — that would break Play signing.
 #   • Same production AdMob app + units (app.json androidAppId and
 #     mobile/src/lib/ads.ts already carry the shell's live IDs).
-#   • versionCode = 2000 + THIS workflow's run number (2001, 2002, …) —
-#     strictly above the shell's highest (1000 + run 15 = 1015) and
-#     independent of it, so Expo releases keep rising after the shell stops.
+#   • versionCode = 1007 + THIS workflow's run number (1008, 1009, …) —
+#     strictly above the code live on Play (1007). The shell build workflow
+#     is RETIRED: never run build-shell-aab.yml again, it would emit
+#     1016+ and collide with this counter.
 #
 # Run from the Actions tab (workflow_dispatch) → download
 # expo-release-bundle (upload to Play) and expo-release-apk (device test).
@@ -151,8 +152,8 @@ jobs:
           KEYSTORE_PASSWORD: ${{ steps.keystore.outputs.password }}
         run: |
           set -euo pipefail
-          export APP_VERSION_CODE=$((2000 + GITHUB_RUN_NUMBER))
-          echo "::notice::versionCode=$APP_VERSION_CODE (2000 + Expo workflow run number; must exceed shell's 1015)"
+          export APP_VERSION_CODE=$((1007 + GITHUB_RUN_NUMBER))
+          echo "::notice::versionCode=$APP_VERSION_CODE (1007 + Expo workflow run number; first build = 1008, must exceed Play's live 1007)"
           python3 - "$APP_VERSION_CODE" <<'PY'
           import re, sys
           p = 'mobile/android/app/build.gradle'

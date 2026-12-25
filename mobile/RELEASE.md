@@ -12,11 +12,18 @@ shell's listing needs changing in Play Console.
 | Upload keystore | same `android.keystore` (K3), alias `android` | GitHub artifact `keystore-backup` (pointer `.github/aab-keystore-run-id`) |
 | AdMob app ID | `ca-app-pub-3694622521401615~3240843484` | `mobile/app.json` (plugin) |
 | Ad units | rewarded `…/5019287023`, interstitial `…/6901400241` | `mobile/src/lib/ads.ts` |
-| versionCode | 2000 + run number of *Build Expo AAB* (2001, 2002, …) | CI stamps it; `app.json` fallback 2001 |
+| versionCode | 1007 + run number of *Build Expo AAB* (first build 1008, then 1009, …) | CI stamps it; `app.json` fallback 1008 |
 
-The shell's highest code ever uploaded was **1015** (1000 + its run 15), so
-2001+ always wins. Never regenerate the keystore — Play compares the upload
-certificate; a new key would be rejected.
+Play currently has versionCode **1007**, so 1008 is the lowest valid next
+code — every upload must be higher than anything Play has seen before.
+Never regenerate the keystore — Play compares the upload certificate; a new
+key would be rejected.
+
+> ⚠️ **The shell build workflow (`build-shell-aab.yml`) is retired.** Its
+> next build would be 1000 + 16 = 1016, which collides with the Expo counter
+> after Expo's 9th build. Don't run it; if you ever truly need a shell
+> emergency build, switch the Expo formula to a higher offset first (e.g.
+> `2000 + run number`) in both the workflow and this table.
 
 ## Ship a release
 
