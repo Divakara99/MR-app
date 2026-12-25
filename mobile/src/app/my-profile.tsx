@@ -21,7 +21,21 @@ const MOBILE_RE = /^[6-9]\d{9}$/;
 
 /* ── Seeker profile JSON (merged with web-written keys — never clobbered) ── */
 
-type EduLevel = 'Degree' | '12th' | '10th';
+type EduLevel = '10th' | '12th' | 'ITI' | 'Diploma' | 'Degree' | 'Postgraduate' | 'PhD';
+const EDU_LEVELS: EduLevel[] = ['10th', '12th', 'ITI', 'Diploma', 'Degree', 'Postgraduate', 'PhD'];
+const eduInstituteLabel = (l: EduLevel): string =>
+  l === 'Degree' || l === 'Postgraduate'
+    ? 'College / University *'
+    : l === 'PhD'
+      ? 'University / Research Centre *'
+      : 'School / College / Institute *';
+const eduInstitutePlaceholder = (l: EduLevel): string => {
+  if (l === 'Degree') return 'e.g. Bangalore University — B.Sc';
+  if (l === 'Postgraduate') return 'e.g. M.Sc / MBA — college name';
+  if (l === 'PhD') return 'e.g. University name — PhD subject';
+  if (l === 'ITI' || l === 'Diploma') return 'e.g. Institute name — trade / branch';
+  return 'e.g. Govt PU College / School name';
+};
 type EducationEntry = { id: string; level: EduLevel; college: string; year: string; percentage: string };
 type ExperienceEntry = { id: string; role: string; company: string; start: string; end: string };
 
@@ -171,6 +185,35 @@ function Segmented({
             activeOpacity={0.85}
           >
             <Text style={[styles.segText, active && styles.segTextActive]}>{opt}</Text>
+          </TouchableOpacity>
+        );
+      })}
+    </View>
+  );
+}
+
+/** Wrapping chip grid — for pickers with more options than fit a row. */
+function ChipPicker({
+  value, options, onChange, disabled,
+}: {
+  value: string;
+  options: string[];
+  onChange: (v: string) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <View style={[styles.chipWrap, disabled && { opacity: 0.6 }]}>
+      {options.map((opt) => {
+        const active = value === opt;
+        return (
+          <TouchableOpacity
+            key={opt}
+            disabled={disabled}
+            onPress={() => onChange(opt)}
+            style={[styles.chip, active && styles.chipActive]}
+            activeOpacity={0.85}
+          >
+            <Text style={[styles.chipText, active && styles.chipTextActive]}>{opt}</Text>
           </TouchableOpacity>
         );
       })}
@@ -465,7 +508,12 @@ export default function MyProfileScreen() {
   const openEduAdd = () => setEduModal({ index: -1, level: 'Degree', college: '', year: '', percentage: '' });
   const openEduEdit = (index: number) => {
     const e = education[index];
-    setEduModal({ index, level: e.level, college: asText(e.college), year: asText(e.year), percentage: asText(e.percentage) });
+    // unknown stored levels pass through unchanged (chip just shows unselected);
+    // corrupt/missing ones fall back to Degree
+    const lvl = (EDU_LEVELS as string[]).includes(e.level)
+      ? e.level
+      : ((asText(e.level) || 'Degree') as EduLevel);
+    setEduModal({ index, level: lvl, college: asText(e.college), year: asText(e.year), percentage: asText(e.percentage) });
   };
 
   const saveEdu = () => {
@@ -890,17 +938,17 @@ export default function MyProfileScreen() {
         {eduModal ? (
           <>
             <Field label="Level">
-              <Segmented
+              <ChipPicker
                 value={eduModal.level}
-                options={['Degree', '12th', '10th']}
+                options={EDU_LEVELS}
                 onChange={(v) => setEduModal({ ...eduModal, level: v as EduLevel })}
               />
             </Field>
-            <Field label={eduModal.level === 'Degree' ? 'College / University *' : 'School *'}>
+            <Field label={eduInstituteLabel(eduModal.level)}>
               <TextInput
                 value={eduModal.college}
                 onChangeText={(t) => setEduModal({ ...eduModal, college: t })}
-                placeholder={eduModal.level === 'Degree' ? 'e.g. Bangalore University — B.Sc' : 'e.g. Govt PU College'}
+                placeholder={eduInstitutePlaceholder(eduModal.level)}
                 placeholderTextColor="#94a3b8"
                 style={styles.input}
                 autoCapitalize="words"
@@ -1069,6 +1117,16 @@ const styles = StyleSheet.create({
   segBtnActive: { backgroundColor: '#0284c7' },
   segText: { fontSize: 13.5, fontWeight: '800', color: '#475569' },
   segTextActive: { color: '#fff' },
+
+  /* chip picker (wrapping) */
+  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: {
+    paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999,
+    backgroundColor: '#f1f5f9', borderWidth: 1, borderColor: '#f1f5f9',
+  },
+  chipActive: { backgroundColor: '#eff6ff', borderColor: '#0284c7' },
+  chipText: { fontSize: 13, fontWeight: '800', color: '#475569' },
+  chipTextActive: { color: '#0284c7' },
 
   /* summary rows */
   sRow: {
