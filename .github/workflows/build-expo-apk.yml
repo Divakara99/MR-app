@@ -164,6 +164,13 @@ jobs:
       - name: Configure release signing (same keystore as the shell app)
         run: |
           set -euo pipefail
+          # The SDK58 template ships with R8 minification ON; with the app's
+          # library set it strips classes the runtime needs and the app dies
+          # right after the splash ("keeps stopping"). Ship unminified.
+          sed -i 's/^android.enableMinifyInReleaseBuilds=.*/android.enableMinifyInReleaseBuilds=false/' mobile/android/gradle.properties
+          grep -q '^android.enableMinifyInReleaseBuilds=false$' mobile/android/gradle.properties \
+            || echo 'android.enableMinifyInReleaseBuilds=false' >> mobile/android/gradle.properties
+          echo "::notice::R8 minification disabled for this release build"
           mkdir -p mobile/android/keystore
           cp android.keystore mobile/android/keystore/android.keystore
           python3 - <<'PY'
