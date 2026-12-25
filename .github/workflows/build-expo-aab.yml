@@ -185,6 +185,16 @@ jobs:
                           a.buildTypes.release.signingConfig = a.signingConfigs.ciRelease
                           println("CI signing applied: alias android, keystore ${ksFile}")
                       }
+                      // Release builds ship WITHOUT R8 shrinking: RN 0.88
+                      // enables android.enableMinifyInReleaseBuilds by
+                      // default, and R8 breaks androidx.startup/WorkManager
+                      // init on device — "Failed to create an instance of
+                      // androidx.work.impl.WorkDatabase" → instant crash
+                      // (confirmed on a real device, build 1010). The shell
+                      // app never minified either.
+                      a.buildTypes.release.minifyEnabled = false
+                      a.buildTypes.release.shrinkResources = false
+                      println("CI release: R8 shrinking disabled (WorkManager/Room startup crash fix)")
                   }
               }
           }
