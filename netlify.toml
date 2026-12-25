@@ -7,6 +7,14 @@
 [build.environment]
   NODE_VERSION = "22"
 
+# Website AI chat: POST /api/gemini must reach the Netlify Function
+# (netlify/functions/gemini.mts) — registered before the SPA catch-all so the
+# API path never falls through to index.html.
+[[redirects]]
+  from = "/api/gemini"
+  to = "/.netlify/functions/gemini"
+  status = 200
+
 # The application uses client-side page state and OAuth return parameters at
 # the site root. Let the compiled SPA handle non-file routes.
 [[redirects]]
