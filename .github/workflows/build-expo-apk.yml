@@ -170,37 +170,13 @@ jobs:
           from pathlib import Path
           p = Path('mobile/android/app/build.gradle')
           g = p.read_text()
-          old = """    signingConfigs {
-        debug {
-            storeFile file('debug.keystore')
-            storePassword 'android'
-            keyAlias 'androiddebugkey'
-            keyPassword 'android'
-        }
-    }"""
-          new = """    signingConfigs {
-        debug {
-            storeFile file('debug.keystore')
-            storePassword 'android'
-            keyAlias 'androiddebugkey'
-            keyPassword 'android'
-        }
-        release {
-            storeFile rootProject.file('keystore/android.keystore')
-            storePassword project.findProperty('KEYSTORE_PASSWORD') ?: System.getenv('KEYSTORE_PASSWORD') ?: ''
-            keyAlias 'android'
-            keyPassword project.findProperty('KEYSTORE_PASSWORD') ?: System.getenv('KEYSTORE_PASSWORD') ?: ''
-        }
-    }"""
-          assert old in g, 'signingConfigs block not found in build.gradle'
-          g = g.replace(old, new, 1)
-          old2 = """        release {
-            // Caution! In production, you need to generate your own keystore file.
-            // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug"""
-          new2 = """        release {
-            signingConfig signingConfigs.release"""
-          assert old2 in g, 'release buildType block not found in build.gradle'
+          anchor = "            keyPassword 'android'\n        }\n    }"
+          release_cfg = "            keyPassword 'android'\n        }\n        release {\n            storeFile rootProject.file('keystore/android.keystore')\n            storePassword project.findProperty('KEYSTORE_PASSWORD') ?: System.getenv('KEYSTORE_PASSWORD') ?: ''\n            keyAlias 'android'\n            keyPassword project.findProperty('KEYSTORE_PASSWORD') ?: System.getenv('KEYSTORE_PASSWORD') ?: ''\n        }\n    }"
+          assert anchor in g, 'signingConfigs anchor not found in build.gradle'
+          g = g.replace(anchor, release_cfg, 1)
+          old2 = "            signingConfig signingConfigs.debug\n            def enableShrinkResources"
+          new2 = "            signingConfig signingConfigs.release\n            def enableShrinkResources"
+          assert old2 in g, 'release buildType signing line not found in build.gradle'
           g = g.replace(old2, new2, 1)
           p.write_text(g)
           print('release signing patched')
