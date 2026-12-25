@@ -313,7 +313,7 @@ export default function JobDetailsScreen() {
         ? 'Fresher'
         : [p.totalExperience, p.currentRole ? `at ${p.currentRole}` : '', p.currentCompany]
             .filter(Boolean)
-            .join(' ') || p.bioExp || '—';
+            .join(' ') || '—';
     const locationLine = [p.city, p.state].filter(Boolean).join(', ') || '—';
     const filled = (label: string, value?: string) =>
       value && value.trim() ? `• ${label}: ${value.trim()}` : undefined;
@@ -328,7 +328,6 @@ export default function JobDetailsScreen() {
       `• Email: ${profile?.email || '—'}`,
       `• Applied role: ${job.type}`,
       `• Experience: ${experienceLine}`,
-      filled('Basic Bio', p.bio),
       `• Location: ${locationLine}`,
       filled('Qualification', p.qualification),
       filled('Expected package', p.expectedPackage),
@@ -342,7 +341,7 @@ export default function JobDetailsScreen() {
       .join('\n');
   };
 
-  const finishApply = () => {
+  const finishApply = (channel: 'auto' | 'whatsapp' | 'mail' = 'auto') => {
     const next = applied.includes(job.id) ? applied : [...applied, job.id];
     setApplied(next);
     void saveApplied(next);
@@ -385,6 +384,18 @@ export default function JobDetailsScreen() {
       Alert.alert('Applied successfully ✅', `${companyLabel} — recruiter will contact you within 24h.`);
       return;
     }
+
+    if (channel === 'whatsapp') {
+      if (hasWa) openWhatsApp();
+      else Alert.alert('No WhatsApp number', 'This vacancy has no WhatsApp contact — use Apply via Mail instead.');
+      return;
+    }
+    if (channel === 'mail') {
+      if (hasMail) openEmail();
+      else Alert.alert('No email address', 'This vacancy has no email contact listed.');
+      return;
+    }
+
     // Pick the app: it OPENS with your candidate profile + source app
     // details prefilled. Only you tap Send inside that app.
     const buttons: { text: string; style?: 'cancel' | 'destructive'; onPress?: () => void }[] = [];
@@ -399,7 +410,7 @@ export default function JobDetailsScreen() {
   };
 
   /** Apply plays ONE real AdMob interstitial for every plan, then hands off. */
-  const onApply = async () => {
+  const onApply = async (channel: 'auto' | 'whatsapp' | 'mail' = 'auto') => {
     if (recruiterBlocked) {
       Alert.alert('Job Seeker account only', 'Login with your Job Seeker account to apply — your filled profile goes with the application.');
       return;
@@ -407,20 +418,6 @@ export default function JobDetailsScreen() {
     if (appliedNow) {
       Alert.alert('Already applied ✅', 'You have already applied to this vacancy.');
       return;
-    }
-    if (!isAdmin) {
-      const bio = (((profile?.profile ?? {}) as Record<string, unknown>).bio as string | undefined)?.trim();
-      if (!bio) {
-        Alert.alert(
-          'Basic Bio required',
-          'Add your Basic Bio in My Profile — it travels with your application by mail / WhatsApp.',
-          [
-            { text: 'Not now', style: 'cancel' },
-            { text: 'Add Bio', onPress: () => router.push('/my-profile') },
-          ],
-        );
-        return;
-      }
     }
     if (accessKind === 'hidden') {
       Alert.alert('Locked', 'This job opens after today’s Free access step is complete.');
@@ -444,11 +441,12 @@ export default function JobDetailsScreen() {
     setApplyBusy(true);
     const ad = await showInterstitialAd(); // real AdMob interstitial
     setApplyBusy(false);
-    finishApply();
+    finishApply(channel);
     if (ad !== 'shown') {
       // Real ad could not serve (preview/no fill) — apply still completes;
       // unlock NEVER falls back like this (rewarded must be earned).
-      Alert.alert('Applied ✅', 'Opening your application now.');
+      const channelLabel = channel === 'mail' ? 'email' : 'application';
+      Alert.alert('Applied ✅', `Opening your ${channelLabel} now.`);
     }
   };
 
@@ -617,12 +615,22 @@ export default function JobDetailsScreen() {
               {appliedNow ? '✓ Applied' : applyBusy ? 'Preparing real ad…' : 'Apply Now'}
             </Text>
           </TouchableOpacity>
+          {job.email ? (
+            <TouchableOpacity
+              disabled={applyBusy || appliedNow}
+              onPress={() => void onApply('mail')}
+              style={[styles.applyMailBtn, applyBusy && { opacity: 0.7 }]}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.applyMailBtnText}>📧 Apply via Mail</Text>
+            </TouchableOpacity>
+          ) : null}
           <Text style={styles.contactHint}>
             {appliedNow
               ? 'Your details were handed off to the recruiter.'
               : contactVisible
                 ? 'Contact revealed — your filled profile goes with the application. One real ad plays first.'
-                : 'Reveal the hiring contact first, then Apply opens WhatsApp/email with your profile filled.'}
+                : 'Reveal the hiring contact first, then Apply opens WhatsApp or email (Apply via Mail) with your profile filled.'}
           </Text>
         </Section>
 
@@ -831,6 +839,19 @@ const styles = StyleSheet.create({
   },
   applyBtnDone: { backgroundColor: '#059669' },
   applyBtnText: { color: '#fff', fontSize: 16, fontWeight: '900' },
+  applyMailBtn: {
+    flexDirection: 'row',
+    gap: 8,
+    backgroundColor: colors.white,
+    borderWidth: 2,
+    borderColor: '#0284c7',
+    borderRadius: 999,
+    paddingVertical: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 10,
+  },
+  applyMailBtnText: { color: '#0284c7', fontSize: 16, fontWeight: '900' },
   contactHint: {
     marginTop: 10,
     fontSize: 12,

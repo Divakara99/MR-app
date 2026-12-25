@@ -27,9 +27,6 @@ export default function MyProfileScreen() {
   const [email, setEmail] = useState('');
   const [role, setRole] = useState('');
   const [memberSince, setMemberSince] = useState('—');
-  const [bio, setBio] = useState('');
-  const [bioExp, setBioExp] = useState('');
-  const [profileJson, setProfileJson] = useState<Record<string, unknown> | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -46,10 +43,6 @@ export default function MyProfileScreen() {
             setMobile(p.mobile ?? '');
             setEmail(p.email ?? session?.user.email ?? '');
             setRole(p.role ?? '');
-            const json = (p as { profile?: Record<string, unknown> }).profile;
-            setProfileJson(json ?? null);
-            setBio(typeof json?.bio === 'string' ? json.bio : '');
-            setBioExp(typeof json?.bioExp === 'string' ? json.bioExp : '');
             setMemberSince(
               p.created_at
                 ? new Date(p.created_at).toLocaleDateString('en-IN', {
@@ -85,22 +78,6 @@ export default function MyProfileScreen() {
       Alert.alert('Account not linked', 'Please sign out and sign in again, then retry.');
       return;
     }
-    const bioText = bio.trim();
-    const bioExpText = bioExp.trim();
-    if (role === 'seeker') {
-      if (bioText.length > 0 && bioText.length < 15) {
-        Alert.alert('Basic Bio', 'Write at least 15 characters — a short intro about you.');
-        return;
-      }
-      if (bioText.length > 300) {
-        Alert.alert('Basic Bio', 'Keep the bio under 300 characters.');
-        return;
-      }
-      if (bioExpText.length > 300) {
-        Alert.alert('Work Experience', 'Keep the work experience details under 300 characters.');
-        return;
-      }
-    }
     setSaving(true);
     try {
       const { error } = await supabase.rpc('upsert_auth_profile', {
@@ -110,23 +87,8 @@ export default function MyProfileScreen() {
         p_email: email,
       });
       if (error) throw new Error(error.message);
-      if (role === 'seeker') {
-        const nextProfile = { ...(profileJson ?? {}), bio: bioText, bioExp: bioExpText };
-        const { error: bioError } = await supabase.rpc('update_auth_seeker_profile', {
-          p_profile: nextProfile,
-        });
-        if (bioError) throw new Error(bioError.message);
-        setProfileJson(nextProfile);
-        setBio(bioText);
-        setBioExp(bioExpText);
-      }
       setMobile(digits);
-      Alert.alert(
-        'Profile saved ✅',
-        role === 'seeker' && !bioText
-          ? 'Name and mobile updated. Add your Basic Bio — it is required to apply for jobs.'
-          : 'Your profile details are updated.',
-      );
+      Alert.alert('Profile saved ✅', 'Your profile details are updated.');
     } catch (e) {
       Alert.alert('Could not save', e instanceof Error ? e.message : 'Please try again.');
     } finally {
@@ -191,43 +153,6 @@ export default function MyProfileScreen() {
             <Text style={styles.roleHint}>Contact support to switch Job Seeker ↔ Recruiter</Text>
           </View>
 
-          {role === 'seeker' ? (
-            <>
-              <View style={styles.row2}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.label}>Basic Bio *</Text>
-                  <TextInput
-                    value={bio}
-                    onChangeText={setBio}
-                    placeholder="Short intro — required to apply"
-                    placeholderTextColor="#94a3b8"
-                    multiline
-                    style={[styles.input, styles.bioCol]}
-                    editable={!loading}
-                    maxLength={300}
-                  />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.label}>Work Experience</Text>
-                  <TextInput
-                    value={bioExp}
-                    onChangeText={setBioExp}
-                    placeholder="Experienced? Companies & roles"
-                    placeholderTextColor="#94a3b8"
-                    multiline
-                    style={[styles.input, styles.bioCol]}
-                    editable={!loading}
-                    maxLength={300}
-                  />
-                </View>
-              </View>
-              <Text style={styles.bioHint}>
-                Column fields, not a paragraph — Bio is required to apply and travels with your mail /
-                WhatsApp application. Freshers can leave Work Experience empty.
-              </Text>
-            </>
-          ) : null}
-
           <TouchableOpacity
             disabled={saving || loading}
             onPress={() => void save()}
@@ -274,9 +199,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12, paddingVertical: 11, fontSize: 15, color: '#0f172a',
   },
   inputLocked: { backgroundColor: '#f1f5f9', color: '#64748b' },
-  row2: { flexDirection: 'row', gap: 10 },
-  bioCol: { minHeight: 92, textAlignVertical: 'top', fontSize: 13.5, lineHeight: 19 },
-  bioHint: { fontSize: 11.5, color: '#0369a1', fontWeight: '700', lineHeight: 16 },
   roleRow: {
     backgroundColor: '#fff', borderColor: '#cbd5e1', borderWidth: 1, borderRadius: 10,
     paddingHorizontal: 12, paddingVertical: 11, gap: 4,
