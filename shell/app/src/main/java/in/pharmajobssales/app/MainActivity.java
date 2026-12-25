@@ -128,9 +128,9 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             getWindow().getInsetsController().setSystemBarsAppearance(
                     WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
-                            | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BAR,
+                            | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
                     WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
-                            | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BAR);
+                            | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
         } else {
             int ui = getWindow().getDecorView().getSystemUiVisibility()
                     | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
