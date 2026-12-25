@@ -1,7 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { FlatList, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 
 import { EmptyState } from '@/components/EmptyState';
@@ -35,7 +34,7 @@ export default function SavedJobsScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
+    <View style={styles.safe}>
       <View style={styles.header}>
         <Text style={styles.title}>Saved Jobs</Text>
         <Text style={styles.subtitle}>
@@ -66,7 +65,7 @@ export default function SavedJobsScreen() {
         }
         showsVerticalScrollIndicator={false}
       />
-    </SafeAreaView>
+    </View>
   );
 }
 

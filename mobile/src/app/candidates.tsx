@@ -15,6 +15,7 @@ import { useAuth } from '@/context/auth';
 import { checkIsAdmin } from '@/lib/admin';
 import { supabase } from '@/lib/supabase';
 import { colors } from '@/lib/theme';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 type CandidateProfile = {
   experienceType?: string; desiredRole?: string; qualification?: string; passingYear?: string;
@@ -88,7 +89,7 @@ export default function CandidatesScreen() {
 
   if (!allowed && candidates !== null) {
     return (
-      <View style={styles.screen}>
+      <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
         <Header onBack={() => router.back()} />
         <View style={styles.gate}>
           <Text style={styles.gateEmoji}>🔒</Text>
@@ -104,7 +105,7 @@ export default function CandidatesScreen() {
             <Text style={styles.gateBtnText}>Go Back</Text>
           </TouchableOpacity>
         </View>
-      </View>
+      </SafeAreaView>
     );
   }
 
@@ -112,7 +113,7 @@ export default function CandidatesScreen() {
   const freshers = list.filter((c) => c.profile.experienceType === 'fresher').length;
 
   return (
-    <View style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
       <Header onBack={() => router.back()} />
       <ScrollView
         contentContainerStyle={styles.body}
@@ -237,7 +238,7 @@ export default function CandidatesScreen() {
         })}
         <View style={{ height: 40 }} />
       </ScrollView>
-    </View>
+    </SafeAreaView>
   );
 }
 

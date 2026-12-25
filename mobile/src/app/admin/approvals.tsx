@@ -13,6 +13,7 @@ import { AdminHeader } from '@/components/AdminHeader';
 import { useJobs } from '@/context/jobs';
 import { supabase } from '@/lib/supabase';
 import { colors as Colors } from '@/lib/theme';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 type PendingRow = {
   id: string;
@@ -129,7 +130,7 @@ export default function ApprovalsScreen() {
   };
 
   return (
-    <View style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
       <AdminHeader title="Approvals" />
       <ScrollView
         contentContainerStyle={styles.body}
@@ -181,7 +182,7 @@ export default function ApprovalsScreen() {
         ))}
         <View style={{ height: 40 }} />
       </ScrollView>
-    </View>
+    </SafeAreaView>
   );
 }
 

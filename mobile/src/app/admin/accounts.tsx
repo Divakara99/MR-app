@@ -13,6 +13,7 @@ import {
 import { AdminHeader } from '@/components/AdminHeader';
 import { supabase } from '@/lib/supabase';
 import { colors } from '@/lib/theme';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 type DeletionRow = {
   id: string;
@@ -164,7 +165,7 @@ export default function AccountRequestsScreen() {
   };
 
   return (
-    <View style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
       <AdminHeader title="Account Requests" />
       <ScrollView
         contentContainerStyle={styles.body}
@@ -268,7 +269,7 @@ export default function AccountRequestsScreen() {
         )}
         <View style={{ height: 40 }} />
       </ScrollView>
-    </View>
+    </SafeAreaView>
   );
 }
 

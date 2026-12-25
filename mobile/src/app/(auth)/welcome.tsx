@@ -8,7 +8,6 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/context/auth';
 import {
@@ -67,7 +66,7 @@ export default function WelcomeScreen() {
   const roleLabel = role === 'recruiter' ? 'Recruiter' : 'Job Seeker';
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+    <View style={styles.safe}>
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         {/* Brand card — logo is a secret tap target */}
         <View style={styles.brandCard}>
@@ -198,7 +197,7 @@ export default function WelcomeScreen() {
           © 2026 Pharma Jobs Sales • Since 2026 • Managed by M Divakar Reddy
         </Text>
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }
 

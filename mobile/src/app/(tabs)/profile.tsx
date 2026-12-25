@@ -10,7 +10,6 @@ import {
   View,
 } from 'react-native';
 import { router } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/context/auth';
 import { checkIsAdmin } from '@/lib/admin';
@@ -133,7 +132,7 @@ export default function ProfileScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
+    <View style={styles.safe}>
       <View style={styles.header}>
         <Text style={styles.title}>Profile</Text>
         <Text style={styles.subtitle}>Your account & app settings</Text>
@@ -207,7 +206,7 @@ export default function ProfileScreen() {
           <Row glyph="📱" label="App version" value={`v${appVersion}`} />
         </View>
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }
 

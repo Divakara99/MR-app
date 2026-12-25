@@ -3,6 +3,7 @@ import { useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Image,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -12,7 +13,8 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+
+const brandLogo = require('@/assets/images/icon.png');
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { useAuth } from '@/context/auth';
@@ -160,7 +162,7 @@ export default function SignInScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+    <View style={styles.safe}>
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -175,7 +177,7 @@ export default function SignInScreen() {
           </TouchableOpacity>
           <View style={styles.brandPanel}>
             <View style={styles.logoBox}>
-              <Text style={styles.logoMark}>Rx</Text>
+              <Image source={brandLogo} style={styles.logoImg} />
             </View>
             <Text style={styles.brand}>Pharma Jobs Sales</Text>
             <Text style={styles.tagline}>The MR to NSM Jobs Network</Text>
@@ -301,7 +303,7 @@ export default function SignInScreen() {
           <Text style={styles.footer}>Pharma Jobs Sales • Since 2026</Text>
         </ScrollView>
       </KeyboardAvoidingView>
-    </SafeAreaView>
+    </View>
   );
 }
 
@@ -337,7 +339,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: 14,
   },
-  logoMark: { fontSize: 30, fontWeight: '900', color: colors.primary },
+  logoImg: { width: 72, height: 72, borderRadius: 20 },
   brand: { fontSize: 26, fontWeight: '900', color: colors.white, letterSpacing: 0.2 },
   tagline: { marginTop: 5, fontSize: 13, fontWeight: '700', color: '#BBD9F2' },
   card: {

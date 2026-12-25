@@ -13,6 +13,7 @@ import {
 import { AdminHeader } from '@/components/AdminHeader';
 import { supabase } from '@/lib/supabase';
 import { colors as Colors } from '@/lib/theme';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 type AccountRow = {
   role: string;
@@ -95,7 +96,7 @@ export default function UsersListScreen() {
   });
 
   return (
-    <View style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
       <AdminHeader title="Users List" />
       <ScrollView
         contentContainerStyle={styles.body}
@@ -190,7 +191,7 @@ export default function UsersListScreen() {
         ))}
         <View style={{ height: 40 }} />
       </ScrollView>
-    </View>
+    </SafeAreaView>
   );
 }
 

@@ -16,6 +16,7 @@ import { AdminHeader } from '@/components/AdminHeader';
 import { useJobs } from '@/context/jobs';
 import { supabase } from '@/lib/supabase';
 import { colors as Colors } from '@/lib/theme';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 // Exactly the Job Seeker "Post a Vacancy" field system — same dropdowns,
 // same HQ rows, same validation. Only the destination differs: admin posts
@@ -154,7 +155,7 @@ export default function AdminPostScreen() {
   };
 
   return (
-    <View style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
       <AdminHeader title="Post Vacancy" />
       <KeyboardAvoidingView
         style={{ flex: 1 }}
@@ -259,7 +260,7 @@ export default function AdminPostScreen() {
           <View style={{ height: 44 }} />
         </ScrollView>
       </KeyboardAvoidingView>
-    </View>
+    </SafeAreaView>
   );
 }
 
