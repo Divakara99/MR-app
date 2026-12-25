@@ -56,12 +56,13 @@ export default function TabsLayout() {
           name="ai"
           options={{ title: 'AI Chat', tabBarIcon: tabIcon('✨') }}
         />
+        {/* Plans & Payment are real screens reached from the Account tab's APP
+            list ("Plans & Benefits", "Payment & My Plan") — keep them registered
+            with the tabs navigator but hidden from the tab bar. */}
         <Tabs.Screen
           name="plans"
-          options={{ title: 'Plans', tabBarIcon: tabIcon('👑') }}
+          options={{ href: null, title: 'Plans' }}
         />
-        {/* Payment is a real screen reached from Plans/Account rows — keep it
-            registered with the tabs navigator but hidden from the tab bar. */}
         <Tabs.Screen
           name="payment"
           options={{ href: null, title: 'Payment' }}
