@@ -49,3 +49,13 @@ key would be rejected.
   (`build-shell-aab.yml`) — or keep it as an emergency fallback; both share
   the same keystore artifact, so they never conflict.
 - Version name (`1.2.0`) lives in `mobile/app.json` — bump it per release.
+
+## ⚠️ Keep R8 shrinking OFF
+
+RN 0.88's template enables `android.enableMinifyInReleaseBuilds=true`, but
+R8 breaks androidx.startup/WorkManager initialization in this app — the
+release APK crashed instantly on device ("Failed to create an instance of
+androidx.work.impl.WorkDatabase", build 1010). `mobile/gradle.properties`
+and the CI init script both force it off. Don't re-enable minification
+unless you also add working keep rules for `androidx.work.impl.**` and
+`androidx.room` generated classes — and verify on a real device.
