@@ -14,6 +14,7 @@ import { AdminHeader } from '@/components/AdminHeader';
 import { useJobs } from '@/context/jobs';
 import { supabase } from '@/lib/supabase';
 import { colors as Colors } from '@/lib/theme';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 type MenuEntry = {
   key: string;
@@ -93,7 +94,7 @@ export default function AdminDashboard() {
   };
 
   return (
-    <View style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
       <AdminHeader title="Admin Dashboard" onBack={() => router.replace('/')} />
       <ScrollView
         contentContainerStyle={styles.body}
@@ -175,7 +176,7 @@ export default function AdminDashboard() {
           <ActivityIndicator color="#0A4D8C" />
         </View>
       )}
-    </View>
+    </SafeAreaView>
   );
 }
 

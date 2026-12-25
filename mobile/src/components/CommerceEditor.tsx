@@ -21,6 +21,7 @@ import {
   saveCommerceSettings,
 } from '@/lib/commerce';
 import { colors } from '@/lib/theme';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 type Mode = 'plan' | 'payment';
 
@@ -110,17 +111,17 @@ export function CommerceEditor({ mode }: { mode: Mode }) {
 
   if (loading || !draft) {
     return (
-      <View style={styles.screen}>
+      <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
         <AdminHeader title={mode === 'plan' ? 'Plan Settings' : 'Payment Settings'} />
         <ActivityIndicator color={colors.primary} style={{ marginTop: 40 }} />
-      </View>
+      </SafeAreaView>
     );
   }
 
   const payment = draft.payment;
 
   return (
-    <View style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
       <AdminHeader
         title={mode === 'plan' ? 'Plan Settings' : 'Payment Settings'}
       />
@@ -400,7 +401,7 @@ export function CommerceEditor({ mode }: { mode: Mode }) {
         </View>
         <View style={{ height: 48 }} />
       </ScrollView>
-    </View>
+    </SafeAreaView>
   );
 }
 

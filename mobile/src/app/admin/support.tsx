@@ -13,6 +13,7 @@ import {
 import { AdminHeader } from '@/components/AdminHeader';
 import { supabase } from '@/lib/supabase';
 import { colors } from '@/lib/theme';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 const SUPPORT_EMAIL = 'akhildivakara@gmail.com';
 
@@ -151,7 +152,7 @@ export default function SupportTicketsScreen() {
   };
 
   return (
-    <View style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
       <AdminHeader title="Support Tickets" />
       <ScrollView
         contentContainerStyle={styles.body}
@@ -259,7 +260,7 @@ export default function SupportTicketsScreen() {
         </Text>
         <View style={{ height: 40 }} />
       </ScrollView>
-    </View>
+    </SafeAreaView>
   );
 }
 

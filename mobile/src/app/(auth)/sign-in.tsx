@@ -13,7 +13,6 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
 const brandLogo = require('@/assets/images/icon.png');
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -163,7 +162,7 @@ export default function SignInScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+    <View style={styles.safe}>
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -304,7 +303,7 @@ export default function SignInScreen() {
           <Text style={styles.footer}>Pharma Jobs Sales • Since 2026</Text>
         </ScrollView>
       </KeyboardAvoidingView>
-    </SafeAreaView>
+    </View>
   );
 }
 

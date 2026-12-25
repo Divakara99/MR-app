@@ -12,6 +12,7 @@ import {
 import { AdminHeader } from '@/components/AdminHeader';
 import { supabase } from '@/lib/supabase';
 import { colors } from '@/lib/theme';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 type PurchaseRow = {
   id: string;
@@ -108,7 +109,7 @@ export default function PaymentsListScreen() {
   };
 
   return (
-    <View style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
       <AdminHeader title="Payment List" />
       <ScrollView
         contentContainerStyle={styles.body}
@@ -250,7 +251,7 @@ export default function PaymentsListScreen() {
         })}
         <View style={{ height: 40 }} />
       </ScrollView>
-    </View>
+    </SafeAreaView>
   );
 }
 

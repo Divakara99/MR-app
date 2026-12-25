@@ -3,6 +3,7 @@ import { Linking, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'r
 import { router } from 'expo-router';
 import { LEGAL_POLICY_DATE, PRIVACY_SECTIONS, SUPPORT_EMAIL, SUPPORT_TICKET_REASONS, TERMS_SECTIONS } from '@/lib/legal';
 import { colors } from '@/lib/theme';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 type Tab = 'privacy' | 'terms' | 'support';
 
@@ -17,7 +18,7 @@ export default function LegalScreen() {
   };
 
   return (
-    <View style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn} hitSlop={10}>
           <Text style={styles.backGlyph}>‹</Text>
@@ -100,7 +101,7 @@ export default function LegalScreen() {
         )}
         <View style={{ height: 44 }} />
       </ScrollView>
-    </View>
+    </SafeAreaView>
   );
 }
 

@@ -11,7 +11,6 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { EmptyState } from '@/components/EmptyState';
 import { JobCard } from '@/components/JobCard';
@@ -93,7 +92,7 @@ export default function JobFeedScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
+    <View style={styles.safe}>
       <View style={styles.header}>
         <Text style={styles.brand}>Pharma Jobs Sales</Text>
         <Text style={styles.tagline}>The MR to NSM Jobs Network</Text>
@@ -260,7 +259,7 @@ export default function JobFeedScreen() {
           </View>
         </TouchableOpacity>
       </Modal>
-    </SafeAreaView>
+    </View>
   );
 }
 

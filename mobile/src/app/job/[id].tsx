@@ -142,7 +142,7 @@ export default function JobDetailsScreen() {
 
   if (!job) {
     return (
-      <SafeAreaView style={styles.safe} edges={['top']}>
+      <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
         <Header title="Job Details" onBack={() => router.back()} />
         <View style={styles.body}>
           {loading || !ready ? (
@@ -457,7 +457,7 @@ export default function JobDetailsScreen() {
       : '🔓 Unlock Contact (included in your plan)';
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
+    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <Header
         title="Job Details"
         onBack={() => router.back()}

@@ -13,6 +13,7 @@ import { useAuth } from '@/context/auth';
 import { supabase } from '@/lib/supabase';
 import { fetchCommerceSettings, formatINR } from '@/lib/commerce';
 import { colors } from '@/lib/theme';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 export default function AdminSettingsScreen() {
   const { session } = useAuth();
@@ -71,7 +72,7 @@ export default function AdminSettingsScreen() {
   };
 
   return (
-    <View style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
       <AdminHeader title="Settings" />
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         <View style={styles.card}>
@@ -122,7 +123,7 @@ export default function AdminSettingsScreen() {
         </Text>
         <View style={{ height: 40 }} />
       </ScrollView>
-    </View>
+    </SafeAreaView>
   );
 }
 
