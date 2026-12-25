@@ -49,8 +49,8 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 
 type YearMonth = { y: number; m: number };
 
-const parseMonth = (s: string): YearMonth | null => {
-  const t = (s || '').trim();
+const parseMonth = (s: unknown): YearMonth | null => {
+  const t = asText(s).trim();
   let m: YearMonth | null = null;
   let mm = /^(\d{1,2})[/\-.](\d{4})$/.exec(t); // MM/YYYY
   if (mm) m = { y: Number(mm[2]), m: Number(mm[1]) };
@@ -63,8 +63,8 @@ const parseMonth = (s: string): YearMonth | null => {
   return m;
 };
 
-const parseDobIso = (t: string): string | null => {
-  const s = (t || '').trim();
+const parseDobIso = (t: unknown): string | null => {
+  const s = asText(t).trim();
   let y = 0, mo = 0, d = 0;
   let mm = /^(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{4})$/.exec(s); // DD/MM/YYYY
   if (mm) { d = Number(mm[1]); mo = Number(mm[2]); y = Number(mm[3]); }
@@ -132,11 +132,21 @@ const totalExperienceLabel = (p: ProfileJSON): string => {
     }
   }
   if (total >= 1) return durationLabel(total);
-  const legacy = (p.totalExperience || '').trim();
+  const legacy = asText(p.totalExperience).trim();
   return legacy || '—';
 };
 
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+
+/** Robust text coercion — the profile JSONB may hold non-strings written by
+    other clients (e.g. languages as an array). Arrays become "A, B, C",
+    numbers/booleans stringify, null/undefined become ''. */
+const asText = (v: unknown): string => {
+  if (Array.isArray(v)) return v.map((x) => (x == null ? '' : String(x))).filter((s) => s.trim()).join(', ');
+  if (typeof v === 'string') return v;
+  if (v == null) return '';
+  return String(v);
+};
 
 /* ── small reusable UI pieces ── */
 
@@ -274,14 +284,14 @@ export default function MyProfileScreen() {
 
   const applyProfile = (p: ProfileJSON) => {
     setExperienceType(p.experienceType === 'experienced' ? 'experienced' : p.experienceType === 'fresher' ? 'fresher' : '');
-    setDob(p.dob ?? '');
-    setGender(p.gender ?? '');
-    setCity(p.city ?? '');
-    setPreferredHq(p.preferredHq ?? '');
-    setTwoWheeler(p.twoWheeler ?? '');
-    setLicense(p.license ?? '');
-    setRelocate(p.willingToRelocate ?? '');
-    setLanguages(p.languages ?? '');
+    setDob(asText(p.dob));
+    setGender(asText(p.gender));
+    setCity(asText(p.city));
+    setPreferredHq(asText(p.preferredHq));
+    setTwoWheeler(asText(p.twoWheeler));
+    setLicense(asText(p.license));
+    setRelocate(asText(p.willingToRelocate));
+    setLanguages(asText(p.languages));
     setEducation(Array.isArray(p.education) ? p.education : []);
     setPrevCompanies(Array.isArray(p.experience) ? p.experience : []);
   };
@@ -378,13 +388,13 @@ export default function MyProfileScreen() {
 
   const openPersonal = () => {
     setPDob(dob ? dob.split('-').reverse().join('/') : '');
-    setPGender(gender);
-    setPCity(city);
-    setPHq(preferredHq);
-    setPTwo(twoWheeler);
-    setPLic(license);
-    setPReloc(relocate);
-    setPLangs(languages);
+    setPGender(asText(gender));
+    setPCity(asText(city));
+    setPHq(asText(preferredHq));
+    setPTwo(asText(twoWheeler));
+    setPLic(asText(license));
+    setPReloc(asText(relocate));
+    setPLangs(asText(languages));
     setPersonalOpen(true);
   };
 
@@ -405,13 +415,13 @@ export default function MyProfileScreen() {
     void persistProfile(
       {
         dob: dobIso ?? '',
-        gender: pGender,
-        city: pCity.trim(),
-        preferredHq: pHq.trim(),
-        twoWheeler: pTwo,
-        license: pLic,
-        willingToRelocate: pReloc,
-        languages: pLangs.trim(),
+        gender: asText(pGender),
+        city: asText(pCity).trim(),
+        preferredHq: asText(pHq).trim(),
+        twoWheeler: asText(pTwo),
+        license: asText(pLic),
+        willingToRelocate: asText(pReloc),
+        languages: asText(pLangs).trim(),
       },
       'Personal details updated.',
     );
@@ -419,9 +429,9 @@ export default function MyProfileScreen() {
   };
 
   const openCurrent = () => {
-    setCRole(experienceType === 'experienced' ? (profileRef.current.currentRole ?? '') : '');
-    setCCompany(profileRef.current.currentCompany ?? '');
-    setCStart(profileRef.current.currentStartDate ?? '');
+    setCRole(experienceType === 'experienced' ? asText(profileRef.current.currentRole) : '');
+    setCCompany(asText(profileRef.current.currentCompany));
+    setCStart(asText(profileRef.current.currentStartDate));
     setCurrentOpen(true);
   };
 
@@ -440,8 +450,8 @@ export default function MyProfileScreen() {
       return;
     }
     void persistProfile({
-      currentRole: cRole.trim(),
-      currentCompany: cCompany.trim(),
+      currentRole: asText(cRole).trim(),
+      currentCompany: asText(cCompany).trim(),
       currentStartDate: `${String(start.m).padStart(2, '0')}/${start.y}`,
       totalExperience: totalExperienceLabel({
         ...profileRef.current,
@@ -455,7 +465,7 @@ export default function MyProfileScreen() {
   const openEduAdd = () => setEduModal({ index: -1, level: 'Degree', college: '', year: '', percentage: '' });
   const openEduEdit = (index: number) => {
     const e = education[index];
-    setEduModal({ index, level: e.level, college: e.college, year: e.year, percentage: e.percentage });
+    setEduModal({ index, level: e.level, college: asText(e.college), year: asText(e.year), percentage: asText(e.percentage) });
   };
 
   const saveEdu = () => {
@@ -471,9 +481,9 @@ export default function MyProfileScreen() {
     const entry: EducationEntry = {
       id: eduModal.index >= 0 ? education[eduModal.index].id : newId(),
       level: eduModal.level,
-      college: eduModal.college.trim(),
-      year: eduModal.year.trim(),
-      percentage: eduModal.percentage.trim(),
+      college: asText(eduModal.college).trim(),
+      year: asText(eduModal.year).trim(),
+      percentage: asText(eduModal.percentage).trim(),
     };
     const next = [...education];
     if (eduModal.index >= 0) next[eduModal.index] = entry;
@@ -497,7 +507,7 @@ export default function MyProfileScreen() {
   const openExpAdd = () => setExpModal({ index: -1, role: '', company: '', start: '', end: '' });
   const openExpEdit = (index: number) => {
     const e = prevCompanies[index];
-    setExpModal({ index, role: e.role, company: e.company, start: e.start, end: e.end });
+    setExpModal({ index, role: asText(e.role), company: asText(e.company), start: asText(e.start), end: asText(e.end) });
   };
 
   const saveExp = () => {
@@ -522,8 +532,8 @@ export default function MyProfileScreen() {
     }
     const entry: ExperienceEntry = {
       id: expModal.index >= 0 ? prevCompanies[expModal.index].id : newId(),
-      role: expModal.role.trim(),
-      company: expModal.company.trim(),
+      role: asText(expModal.role).trim(),
+      company: asText(expModal.company).trim(),
       start: `${String(start.m).padStart(2, '0')}/${start.y}`,
       end: `${String(end.m).padStart(2, '0')}/${end.y}`,
     };
