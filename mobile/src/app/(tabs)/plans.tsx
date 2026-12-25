@@ -81,9 +81,6 @@ export default function PlansScreen() {
           <View style={styles.heroTagGhost}>
             <Text style={styles.heroTagGhostText}>JOB SEEKERS ONLY</Text>
           </View>
-          <TouchableOpacity style={styles.heroPayBtn} onPress={() => router.push('/payment')}>
-            <Text style={styles.heroPayText}>💳 Payment &amp; My Plan</Text>
-          </TouchableOpacity>
         </View>
         <Text style={styles.heroTitle}>Choose how fast you want to contact hiring managers.</Text>
         <Text style={styles.heroSub}>
@@ -336,8 +333,6 @@ const styles = StyleSheet.create({
   heroTagText: { fontSize: 9.5, fontWeight: '900', letterSpacing: 1, color: '#075985' },
   heroTagGhost: { backgroundColor: 'rgba(255,255,255,0.2)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
   heroTagGhostText: { fontSize: 9.5, fontWeight: '900', letterSpacing: 1, color: '#e0f2fe' },
-  heroPayBtn: { marginLeft: 'auto', backgroundColor: '#fff', borderRadius: 999, paddingHorizontal: 11, paddingVertical: 6 },
-  heroPayText: { fontSize: 11, fontWeight: '900', color: '#075985' },
   heroTitle: { fontSize: 23, fontWeight: '900', color: '#fff', lineHeight: 28 },
   heroSub: { fontSize: 13, color: '#e0f2fe', lineHeight: 19 },
   bold: { fontWeight: '900' },
