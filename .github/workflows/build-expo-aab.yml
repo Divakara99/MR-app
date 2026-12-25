@@ -194,6 +194,17 @@ jobs:
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/android.keystore
           KEYSTORE_PASSWORD: ${{ steps.keystore.outputs.password }}
+          # EXPO_PUBLIC_* values are inlined into the JS bundle at build time
+          # by Metro (running inside gradle). Without these the app throws
+          # 'Missing Supabase environment' at launch and closes instantly.
+          # The anon key is Supabase's publishable client key — safe to embed
+          # (RLS protects the data; the deployed website bundle already
+          # carries it publicly). Never put the service_role key here.
+          EXPO_PUBLIC_SUPABASE_URL: 'https://zrkkjgxgykpnzeginbpq.supabase.co'
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: 'sb_publishable_Z0hTzZFHqvDWmf-kbtWEdg_VI-1R077'
+          # Optional — empty means AI chat uses the website endpoint fallback.
+          EXPO_PUBLIC_GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY != '' && secrets.GEMINI_API_KEY || '' }}
+          EXPO_PUBLIC_GEMINI_MODEL: ${{ secrets.GEMINI_MODEL != '' && secrets.GEMINI_MODEL || 'gemini-3.5-flash' }}
         run: |
           set -euo pipefail
           cd mobile/android
