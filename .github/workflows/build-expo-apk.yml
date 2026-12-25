@@ -5,6 +5,14 @@ name: Build Expo App APK (preview parity)
 # keystore and package name as the shell app, so it installs as an update.
 on:
   workflow_dispatch:
+  # workflow_dispatch only resolves workflows that exist on the default
+  # branch; the push trigger lets this file run from this branch until it
+  # lands on main.
+  push:
+    branches: [arena/e0855ab2-mr-app]
+    paths:
+      - 'mobile/**'
+      - '.github/workflows/build-expo-apk.yml'
 
 jobs:
   build:
