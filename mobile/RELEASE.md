@@ -1,0 +1,51 @@
+# Releasing the Expo app to Google Play (replaces the WebView shell)
+
+The Expo app takes over the **same Play listing** — installs, reviews and the
+`in.pharmajobssales.app` package carry over automatically. Nothing about the
+shell's listing needs changing in Play Console.
+
+## What stays identical (continuity contract)
+
+| Item | Value | Where |
+|---|---|---|
+| Package | `in.pharmajobssales.app` | `mobile/app.json` |
+| Upload keystore | same `android.keystore` (K3), alias `android` | GitHub artifact `keystore-backup` (pointer `.github/aab-keystore-run-id`) |
+| AdMob app ID | `ca-app-pub-3694622521401615~3240843484` | `mobile/app.json` (plugin) |
+| Ad units | rewarded `…/5019287023`, interstitial `…/6901400241` | `mobile/src/lib/ads.ts` |
+| versionCode | 1007 + run number of *Build Expo AAB* (first build 1008, then 1009, …) | CI stamps it; `app.json` fallback 1008 |
+
+Play currently has versionCode **1007**, so 1008 is the lowest valid next
+code — every upload must be higher than anything Play has seen before.
+Never regenerate the keystore — Play compares the upload certificate; a new
+key would be rejected.
+
+> ⚠️ **The shell build workflow (`build-shell-aab.yml`) is retired.** Its
+> next build would be 1000 + 16 = 1016, which collides with the Expo counter
+> after Expo's 9th build. Don't run it; if you ever truly need a shell
+> emergency build, switch the Expo formula to a higher offset first (e.g.
+> `2000 + run number`) in both the workflow and this table.
+
+## Ship a release
+
+1. **GitHub repo → Actions → "Build Expo AAB (Expo app release)" → Run workflow**
+   (on `main`, after merging the PR that has your changes).
+2. Wait ~20–35 min. Artifacts appear on the run page:
+   - `expo-release-bundle` → the AAB for Play
+   - `expo-release-apk` → sideload on a device to test first (installs as an
+     update over the shell app — same key, higher versionCode)
+3. **Play Console → your app → Testing/Production → create release → upload
+   `expo-release-bundle.aab`** → review → roll out.
+4. If your release track is closed testing, first verify the Expo build there,
+   then promote to production — same as you did for shell releases.
+
+## Notes
+
+- The generated `mobile/android/` folder is gitignored; CI regenerates it via
+  `expo prebuild`. For local builds: `npm ci` → `npx expo prebuild -p android
+  --no-install` → `cd android && KEYSTORE_PATH=… KEYSTORE_PASSWORD=…
+  ./gradlew bundleRelease --init-script <path to the CI init script>` (see
+  `.github/workflows/build-expo-aab.yml` for the exact script).
+- After the Expo build is live on Play you can retire the shell workflow
+  (`build-shell-aab.yml`) — or keep it as an emergency fallback; both share
+  the same keystore artifact, so they never conflict.
+- Version name (`1.2.0`) lives in `mobile/app.json` — bump it per release.
