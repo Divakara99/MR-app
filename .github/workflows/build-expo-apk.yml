@@ -185,8 +185,18 @@ jobs:
           new2 = "            signingConfig signingConfigs.release\n            def enableShrinkResources"
           assert old2 in g, 'release buildType signing line not found in build.gradle'
           g = g.replace(old2, new2, 1)
+          # Ship only real-device ABIs: x86/x86_64 are emulator-only and
+          # roughly double the native-lib payload for no user benefit.
+          # Keeps the sideload APK comfortably under the 50 MB limit.
+          ndk_anchor = "defaultConfig {\n"
+          assert g.count(ndk_anchor) == 1, 'defaultConfig anchor not found in build.gradle'
+          g = g.replace(
+              ndk_anchor,
+              ndk_anchor + "        ndk {\n            abiFilters 'arm64-v8a', 'armeabi-v7a'\n        }\n",
+              1,
+          )
           p.write_text(g)
-          print('release signing patched')
+          print('release signing + arm-only ABI filter patched')
           PY
 
       - name: Build release APK + AAB
