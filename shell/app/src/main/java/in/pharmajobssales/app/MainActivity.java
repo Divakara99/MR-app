@@ -106,16 +106,18 @@ public class MainActivity extends Activity {
         root.post(new Runnable() {
             @Override
             public void run() {
-                int[] loc = new int[2];
-                root.getLocationOnScreen(loc);
-                if (loc[1] > 0) return; // decor already fits the status bar
-                root.setOnApplyWindowInsetsListener((v, insets) -> {
-                    Insets bars = insets.getInsetsIgnoringVisibility(
-                            WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-                    v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
-                    return insets;
-                });
-                root.requestApplyInsets();
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    int[] loc = new int[2];
+                    root.getLocationOnScreen(loc);
+                    if (loc[1] > 0) return; // decor already fits the status bar
+                    root.setOnApplyWindowInsetsListener((v, insets) -> {
+                        Insets bars = insets.getInsetsIgnoringVisibility(
+                                WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                        v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                        return insets;
+                    });
+                    root.requestApplyInsets();
+                }
             }
         });
 
