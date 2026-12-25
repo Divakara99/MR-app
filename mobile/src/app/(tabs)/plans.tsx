@@ -39,6 +39,7 @@ export default function PlansScreen() {
   const [settings, setSettings] = useState<CommerceSettings | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [selectedPlan, setSelectedPlan] = useState<'starter' | 'pro'>('starter');
+  const [stepsOpen, setStepsOpen] = useState(false);
 
   const load = useCallback(async () => {
     setSettings(await fetchCommerceSettings());
@@ -250,29 +251,45 @@ export default function PlansScreen() {
         ))}
       </View>
 
-      {/* Step 2 */}
-      <Text style={styles.stepLabelGreen}>STEP 2 — PAYMENT IN 5 SIMPLE STEPS</Text>
+      {/* Step 2 — collapsible: tap the header to expand/collapse the 5 steps */}
+      <TouchableOpacity
+        style={styles.stepsToggle}
+        activeOpacity={0.85}
+        onPress={() => setStepsOpen((v) => !v)}
+      >
+        <View style={{ flex: 1 }}>
+          <Text style={styles.stepLabelGreen}>STEP 2 — PAYMENT IN 5 SIMPLE STEPS</Text>
+          <Text style={styles.stepsToggleSub}>
+            {stepsOpen ? 'Tap to hide the steps' : 'Tap to view the 5 steps · under a minute'}
+          </Text>
+        </View>
+        <Text style={styles.stepsChevron}>{stepsOpen ? '▴' : '▾'}</Text>
+      </TouchableOpacity>
       <Text style={styles.h2}>Pay only after checking the receiver and exact amount</Text>
-      <Text style={styles.p}>
-        The Payment page shows your current plan, available methods and payment history. The final
-        receiver, amount and new expiry are shown again inside checkout before you confirm.
-      </Text>
-      <View style={styles.stepsCard}>
-        {[
-          'Open the Payment page and choose your plan.',
-          'Pick a real method: UPI / Payment Link / Bank Transfer (or Google Play inside the app).',
-          'Pay the exact amount to the shown receiver.',
-          'Enter the transaction reference (UPI UTR) exactly as shown after payment.',
-          'Tap Payment Done — Activate Plan. Your plan activates instantly.',
-        ].map((s, i) => (
-          <View key={i} style={styles.stepRow}>
-            <View style={styles.stepNum}>
-              <Text style={styles.stepNumText}>{i + 1}</Text>
-            </View>
-            <Text style={styles.stepText}>{s}</Text>
+      {stepsOpen ? (
+        <>
+          <Text style={styles.p}>
+            The Payment page shows your current plan, available methods and payment history. The final
+            receiver, amount and new expiry are shown again inside checkout before you confirm.
+          </Text>
+          <View style={styles.stepsCard}>
+            {[
+              'Open the Payment page and choose your plan.',
+              'Pick a real method: UPI / Payment Link / Bank Transfer (or Google Play inside the app).',
+              'Pay the exact amount to the shown receiver.',
+              'Enter the transaction reference (UPI UTR) exactly as shown after payment.',
+              'Tap Payment Done — Activate Plan. Your plan activates instantly.',
+            ].map((s, i) => (
+              <View key={i} style={styles.stepRow}>
+                <View style={styles.stepNum}>
+                  <Text style={styles.stepNumText}>{i + 1}</Text>
+                </View>
+                <Text style={styles.stepText}>{s}</Text>
+              </View>
+            ))}
           </View>
-        ))}
-      </View>
+        </>
+      ) : null}
       <TouchableOpacity style={styles.openPayment} onPress={() => router.push('/payment')}>
         <Text style={styles.openPaymentText}>💳 Open Payment Page</Text>
       </TouchableOpacity>
@@ -361,6 +378,12 @@ const styles = StyleSheet.create({
   tableRow: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: '#f1f5f9', paddingVertical: 10, paddingHorizontal: 12, gap: 6 },
   tableLabel: { flex: 1.1, fontSize: 11, fontWeight: '900', color: '#64748b', textTransform: 'uppercase' },
   tableValue: { flex: 1, fontSize: 11.5, fontWeight: '700', color: '#0f172a' },
+  stepsToggle: {
+    flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 16,
+    borderWidth: 1, borderColor: '#e2e8f0', paddingHorizontal: 14, paddingVertical: 12, gap: 10,
+  },
+  stepsToggleSub: { marginTop: 3, fontSize: 11.5, fontWeight: '700', color: '#64748b' },
+  stepsChevron: { fontSize: 18, fontWeight: '900', color: '#16a34a' },
   stepsCard: { backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: '#e2e8f0', padding: 14, gap: 11 },
   stepRow: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
   stepNum: { width: 24, height: 24, borderRadius: 12, backgroundColor: '#047857', alignItems: 'center', justifyContent: 'center' },
