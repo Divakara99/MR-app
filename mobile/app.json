@@ -2,13 +2,20 @@
   "expo": {
     "name": "Pharma Jobs Sales",
     "slug": "pharmajobssales",
-    "version": "1.0.0",
+    "version": "1.2.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "pharmajobssales",
     "userInterfaceStyle": "light",
     "android": {
       "package": "in.pharmajobssales.app",
+      // Same package as the live Play app (WebView shell). versionCode must
+      // exceed every code already on Play: shell builds used 1000 + its
+      // workflow run number (highest ever 1015, TWA era reached 16–17).
+      // CI overrides this with 2000 + ITS OWN run number (2001, 2002, …) so
+      // Expo releases keep rising independently of the shell. Local builds
+      // fall back to 2001.
+      "versionCode": 2001,
       "adaptiveIcon": {
         "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/images/android-icon-foreground.png"
