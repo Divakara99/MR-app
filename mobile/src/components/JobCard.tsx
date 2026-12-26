@@ -1,5 +1,6 @@
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
+import { BookmarkButton } from '@/components/BookmarkIcon';
 import { jobFreshnessBadge, type Job } from '@/lib/jobs';
 import { shareJob } from '@/lib/share';
 import { colors, radius } from '@/lib/theme';
@@ -42,15 +43,7 @@ export function JobCard({ job, onPress, saved, onToggleSave }: Props) {
           >
             <Text style={styles.sharePill}>Share</Text>
           </TouchableOpacity>
-          {onToggleSave ? (
-            <TouchableOpacity
-              onPress={onToggleSave}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-              accessibilityLabel={saved ? 'Remove bookmark' : 'Save job'}
-            >
-              <Text style={styles.bookmark}>{saved ? '🔖' : '📑'}</Text>
-            </TouchableOpacity>
-          ) : null}
+          {onToggleSave ? <BookmarkButton saved={Boolean(saved)} onPress={onToggleSave} /> : null}
         </View>
       </View>
 

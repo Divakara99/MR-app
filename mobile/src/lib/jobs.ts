@@ -17,6 +17,8 @@ export type Job = {
   ctc: string;
   qual: string;
   posted: string;
+  /** ISO timestamp of the sync record's creation — real posting date. */
+  postedAt: string;
   desc: string;
   vacancies: number | null;
   verified: boolean;
@@ -37,6 +39,7 @@ export type Job = {
 type RawRow = {
   record_id?: string | null;
   payload?: Record<string, unknown> | null;
+  created_at?: string | null;
 };
 
 const str = (value: unknown, fallback = ''): string => {
@@ -60,7 +63,11 @@ const numOrNull = (value: unknown): number | null =>
 const bool = (value: unknown): boolean => value === true;
 
 /** Maps one app_sync_records payload into the typed Job shape. */
-export const normalizeJob = (payload: Record<string, unknown>, id: string): Job => ({
+export const normalizeJob = (
+  payload: Record<string, unknown>,
+  id: string,
+  postedAt = '',
+): Job => ({
   id: str(payload.id, id) || id,
   company: str(payload.company),
   title: str(payload.title),
@@ -71,6 +78,7 @@ export const normalizeJob = (payload: Record<string, unknown>, id: string): Job 
   ctc: str(payload.ctc),
   qual: str(payload.qual),
   posted: str(payload.posted),
+  postedAt,
   desc: str(payload.desc),
   vacancies: numOrNull(payload.vacancies),
   verified: bool(payload.verified),
@@ -96,7 +104,7 @@ export async function fetchJobs(): Promise<Job[]> {
   const rows = (data ?? []) as RawRow[];
   return rows
     .filter((row) => row && row.record_id)
-    .map((row) => normalizeJob(row.payload ?? {}, row.record_id as string));
+    .map((row) => normalizeJob(row.payload ?? {}, row.record_id as string, str(row.created_at)));
 }
 
 export type JobFilters = {
@@ -133,7 +141,25 @@ export const filterJobs = (jobs: Job[], filters: JobFilters): Job[] => {
   });
 };
 
-/** "New" for just-posted jobs, expiry date when the payload carries one. */
+/**
+ * Actual posted date in "26 Dec 2026" form — replaces the old relative
+ * labels ("Just now", "2 hours ago") which were stale strings frozen at
+ * posting time. Falls back to the raw label only when it is already an
+ * absolute date.
+ */
+export const fmtPostedDate = (job: Pick<Job, 'postedAt' | 'posted'>): string => {
+  if (job.postedAt) {
+    const date = new Date(job.postedAt);
+    if (!Number.isNaN(date.getTime())) {
+      return date.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+    }
+  }
+  const raw = (job.posted ?? '').trim();
+  if (raw && !/just now|ago/i.test(raw)) return raw;
+  return '';
+};
+
+/** Expiry date when the payload carries one; posted date otherwise. */
 export const jobFreshnessBadge = (job: Job): { label: string; tone: 'new' | 'expiry' | 'plain' } => {
   if (job.expiresAt) {
     const date = new Date(job.expiresAt);
@@ -141,8 +167,8 @@ export const jobFreshnessBadge = (job: Job): { label: string; tone: 'new' | 'exp
       return { label: `Expires ${date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`, tone: 'expiry' };
     }
   }
-  if (job.posted === 'Just now') return { label: 'New', tone: 'new' };
-  if (job.posted) return { label: job.posted, tone: 'plain' };
+  const posted = fmtPostedDate(job);
+  if (posted) return { label: posted, tone: 'plain' };
   return { label: 'Active', tone: 'plain' };
 };
 
