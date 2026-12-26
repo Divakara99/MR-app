@@ -56,7 +56,7 @@ export default function UsersListScreen() {
   const confirmDelete = (row: AccountRow) => {
     Alert.alert(
       'Delete this account?',
-      `${row.name || row.mobile || row.email || 'This account'} (${row.role}) will be removed. This cannot be undone.`,
+      `${row.name || row.mobile || row.email || 'This account'} (${row.role}) will be PERMANENTLY removed — app profile, saved activity AND the Supabase login. The same email/mobile can then register as a brand-new user. This cannot be undone.`,
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Delete', style: 'destructive', onPress: () => void doDelete(row) },
@@ -78,7 +78,10 @@ export default function UsersListScreen() {
       if (error) throw new Error(error.message);
       if (data !== true) throw new Error('Server refused the delete (admin check failed).');
       setRows((prev) => prev?.filter((r) => !(r.role === row.role && r.mobile === row.mobile)) ?? []);
-      Alert.alert('Account deleted', `${row.name || row.mobile} was removed.`);
+      Alert.alert(
+        'Account deleted ✅',
+        `${row.name || row.mobile} removed from the app AND from Supabase Auth (login deleted).`,
+      );
     } catch (e) {
       Alert.alert('Delete failed', e instanceof Error ? e.message : 'Please try again.');
     } finally {

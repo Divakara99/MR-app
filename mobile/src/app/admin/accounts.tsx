@@ -90,7 +90,7 @@ export default function AccountRequestsScreen() {
       setRows((prev) => prev?.filter((r) => r.id !== req.id) ?? []);
       Alert.alert(
         'Account deleted',
-        `Job Seeker account deleted for ${req.name ?? 'the user'}. Mobile +91 ${req.mobile} is now free.`,
+        `Job Seeker account deleted for ${req.name ?? 'the user'}. Their Supabase login was deleted too, so mobile +91 ${req.mobile} and that email are free for a fresh registration.`,
       );
     } catch (e) {
       Alert.alert('Delete failed', e instanceof Error ? e.message : 'Please try again.');
