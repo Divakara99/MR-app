@@ -136,17 +136,29 @@ function PwField({
   value: string;
   onChangeText: (t: string) => void;
 }) {
+  const [show, setShow] = useState(false);
   return (
     <View style={styles.field}>
       <Text style={styles.fieldLabel}>{label}</Text>
-      <TextInput
-        value={value}
-        onChangeText={onChangeText}
-        secureTextEntry
-        placeholder="••••••••"
-        placeholderTextColor="#94a3b8"
-        style={styles.input}
-      />
+      <View style={styles.passwordWrap}>
+        <TextInput
+          value={value}
+          onChangeText={onChangeText}
+          secureTextEntry={!show}
+          placeholder="••••••••"
+          placeholderTextColor="#94a3b8"
+          style={styles.inputPassword}
+        />
+        <TouchableOpacity
+          style={styles.eyeBtn}
+          onPress={() => setShow((v) => !v)}
+          hitSlop={{ top: 10, bottom: 10, left: 6, right: 10 }}
+          accessibilityRole="button"
+          accessibilityLabel={show ? 'Hide password' : 'Show password'}
+        >
+          <Text style={{ fontSize: 17 }}>{show ? '🙈' : '👁'}</Text>
+        </TouchableOpacity>
+      </View>
     </View>
   );
 }
@@ -181,6 +193,16 @@ const styles = StyleSheet.create({
     fontSize: 14.5,
     color: '#0f172a',
   },
+  passwordWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    borderRadius: 10,
+    backgroundColor: '#f8fafc',
+  },
+  inputPassword: { flex: 1, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14, color: '#0f172a' },
+  eyeBtn: { paddingHorizontal: 12, height: '100%', alignItems: 'center', justifyContent: 'center' },
   saveBtn: { backgroundColor: '#0f172a', borderRadius: 999, paddingVertical: 14, alignItems: 'center', marginTop: 4 },
   saveText: { color: '#fff', fontWeight: '900', fontSize: 14 },
   infoRow: {

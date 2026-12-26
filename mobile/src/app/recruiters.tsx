@@ -122,10 +122,6 @@ export default function RecruitersScreen() {
             • Free — no registration, training or placement charges to candidates
           </Text>
         </View>
-
-        <TouchableOpacity style={styles.aiBtn} onPress={() => router.push('/ai')}>
-          <Text style={styles.aiBtnText}>✨ Open AI Assistant — write your vacancy JD</Text>
-        </TouchableOpacity>
         <View style={{ height: 40 }} />
       </ScrollView>
     </SafeAreaView>
@@ -160,8 +156,6 @@ const styles = StyleSheet.create({
   card: { backgroundColor: '#fff', borderWidth: 1.5, borderColor: '#e2e8f0', borderRadius: 16, padding: 15, gap: 6 },
   cardTitle: { fontSize: 14.5, fontWeight: '900', color: '#0f172a' },
   cardBody: { fontSize: 13, color: '#475569', lineHeight: 20 },
-  aiBtn: { backgroundColor: '#7c3aed', borderRadius: 999, paddingVertical: 15, alignItems: 'center' },
-  aiBtnText: { color: '#fff', fontSize: 14.5, fontWeight: '900' },
   gate: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28, gap: 8 },
   gateEmoji: { fontSize: 44 },
   gateTitle: { fontSize: 19, fontWeight: '900', color: '#0f172a' },

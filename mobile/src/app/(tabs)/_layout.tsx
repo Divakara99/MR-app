@@ -22,10 +22,15 @@ const tabIcon = (glyph: string) =>
   };
 
 export default function TabsLayout() {
-  const { session, loading } = useAuth();
+  const { session, loading, role } = useAuth();
 
   if (loading) return <BootView />;
   if (!session) return <Redirect href="/welcome" />;
+  // Strict role separation on launch / session restore: the role comes from
+  // Supabase (AuthProvider), so a Recruiter never lands on the Job Seeker
+  // feed and an Admin goes straight to the Admin area.
+  if (role === 'recruiter') return <Redirect href="/recruiters" />;
+  if (role === 'admin') return <Redirect href="/admin" />;
 
   return (
     // Top inset here covers every tab screen (status bar). The bottom inset
@@ -51,10 +56,6 @@ export default function TabsLayout() {
         <Tabs.Screen
           name="saved"
           options={{ title: 'Saved', tabBarIcon: tabIcon('🔖') }}
-        />
-        <Tabs.Screen
-          name="ai"
-          options={{ title: 'AI Chat', tabBarIcon: tabIcon('✨') }}
         />
         {/* Plans & Payment are real screens reached from the Account tab's APP
             list ("Plans & Benefits", "Payment & My Plan") — keep them registered

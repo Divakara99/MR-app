@@ -1,5 +1,5 @@
-import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { Redirect, router, useLocalSearchParams, useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -26,17 +26,63 @@ type Mode = 'in' | 'up';
 export default function SignInScreen() {
   const router = useRouter();
   const { role } = useLocalSearchParams<{ role?: string }>();
-  const { session, loading, signIn, signUp } = useAuth();
+  const { session, loading, role: memberRole, refreshRole, signIn, signUp, signOut } = useAuth();
   const entryRole = role === 'recruiter' ? 'Recruiter' : 'Job Seeker';
   const [mode, setMode] = useState<Mode>('in');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [name, setName] = useState('');
   const [mobile, setMobile] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  if (!loading && session) return <Redirect href="/" />;
+  // STRICT ROLE ROUTING — the role always comes from the database
+  // (AuthProvider re-fetches it on every session change, including app
+  // launch/session restore). A member whose DB role does not match this
+  // page is blocked with a clear alert, never routed into the wrong
+  // dashboard.
+  if (!loading && session) {
+    if (!memberRole) {
+      // Role still being fetched from Supabase — never guess.
+      return (
+        <View style={styles.safe}>
+          <View style={styles.roleWait}>
+            <ActivityIndicator color={colors.primary} />
+            <Text style={styles.roleWaitText}>Checking your account…</Text>
+          </View>
+        </View>
+      );
+    }
+    if (memberRole === 'admin') {
+      return (
+        <RoleBlocked
+          message="This is an Admin account. Admins sign in from the Admin Login screen."
+          expected="admin"
+          onSignOut={() => void signOut()}
+        />
+      );
+    }
+    if (entryRole === 'Recruiter') {
+      if (memberRole === 'recruiter') return <Redirect href="/recruiters" />;
+      return (
+        <RoleBlocked
+          message="You are registered as a Job Seeker. Use the Job Seeker Login to continue."
+          expected="seeker"
+          onSignOut={() => void signOut()}
+        />
+      );
+    }
+    if (memberRole === 'seeker') return <Redirect href="/" />;
+    return (
+      <RoleBlocked
+        message="You are registered as a Recruiter. Opening your Recruiter Dashboard instead."
+        expected="recruiter"
+        onSignOut={() => void signOut()}
+        autoRoute="/recruiters"
+      />
+    );
+  }
 
   const switchMode = (next: Mode) => {
     setMode(next);
@@ -89,6 +135,9 @@ export default function SignInScreen() {
     try {
       if (mode === 'in') {
         await signIn(email, password);
+        // Role comes from the database, never the page — the render-level
+        // guard above routes (or blocks) as soon as it lands.
+        void refreshRole();
         // Link any registration details captured before email confirmation.
         try {
           const raw = await AsyncStorage.getItem('pjs_pending_profile');
@@ -109,6 +158,7 @@ export default function SignInScreen() {
               await AsyncStorage.removeItem('pjs_pending_profile');
             }
           }
+          void refreshRole();
         } catch {
           // Best effort — Profile completion can retry later.
         }
@@ -249,17 +299,28 @@ export default function SignInScreen() {
             />
 
             <Text style={styles.label}>Password</Text>
-            <TextInput
-              style={styles.input}
-              value={password}
-              onChangeText={setPassword}
-              placeholder="Enter your password"
-              placeholderTextColor="#94A3B8"
-              secureTextEntry
-              autoCapitalize="none"
-              textContentType={mode === 'in' ? 'password' : 'newPassword'}
-              editable={!busy}
-            />
+            <View style={styles.passwordWrap}>
+              <TextInput
+                style={styles.inputPassword}
+                value={password}
+                onChangeText={setPassword}
+                placeholder="Enter your password"
+                placeholderTextColor="#94A3B8"
+                secureTextEntry={!showPassword}
+                autoCapitalize="none"
+                textContentType={mode === 'in' ? 'password' : 'newPassword'}
+                editable={!busy}
+              />
+              <TouchableOpacity
+                style={styles.eyeBtn}
+                onPress={() => setShowPassword((v) => !v)}
+                hitSlop={{ top: 10, bottom: 10, left: 6, right: 10 }}
+                accessibilityRole="button"
+                accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+              >
+                <Text style={styles.eyeIcon}>{showPassword ? '🙈' : '👁'}</Text>
+              </TouchableOpacity>
+            </View>
 
             {error ? (
               <View style={styles.errorBox}>
@@ -376,6 +437,33 @@ const styles = StyleSheet.create({
     color: colors.text,
     marginBottom: 14,
   },
+  passwordWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    marginBottom: 14,
+  },
+  inputPassword: {
+    flex: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 12.5,
+    fontSize: 15,
+    color: colors.text,
+  },
+  eyeBtn: { paddingHorizontal: 12, height: '100%', alignItems: 'center', justifyContent: 'center' },
+  eyeIcon: { fontSize: 18 },
+  roleWait: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
+  roleWaitText: { color: colors.textMuted, fontSize: 14, fontWeight: '700' },
+  blockedBox: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28, gap: 14 },
+  blockedIcon: { fontSize: 44 },
+  blockedText: { fontSize: 15, fontWeight: '800', color: colors.text, textAlign: 'center', lineHeight: 22 },
+  blockedBtn: { backgroundColor: colors.primary, borderRadius: 999, paddingVertical: 13, paddingHorizontal: 22 },
+  blockedBtnText: { color: '#fff', fontWeight: '900', fontSize: 14 },
+  blockedGhost: { paddingVertical: 8 },
+  blockedGhostText: { color: colors.primary, fontWeight: '800', fontSize: 13.5 },
   errorBox: {
     backgroundColor: colors.dangerSoft,
     borderRadius: radius.sm,
@@ -417,3 +505,48 @@ const styles = StyleSheet.create({
     color: '#BBD9F2',
   },
 });
+
+/** Shown when the database role does not match the login page. Offers a
+    one-tap route to the correct dashboard (or sign-out for admins). */
+function RoleBlocked({
+  message,
+  expected,
+  onSignOut,
+  autoRoute,
+}: {
+  message: string;
+  expected: 'seeker' | 'recruiter' | 'admin';
+  onSignOut: () => void;
+  autoRoute?: '/recruiters';
+}) {
+  useEffect(() => {
+    Alert.alert('Wrong login page', message);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return (
+    <View style={styles.safe}>
+      <View style={styles.blockedBox}>
+        <Text style={styles.blockedIcon}>🔒</Text>
+        <Text style={styles.blockedText}>{message}</Text>
+        {autoRoute ? (
+          <TouchableOpacity
+            style={styles.blockedBtn}
+            onPress={() => router.replace(autoRoute)}
+            activeOpacity={0.85}
+          >
+            <Text style={styles.blockedBtnText}>Go to Recruiter Dashboard</Text>
+          </TouchableOpacity>
+        ) : null}
+        <TouchableOpacity style={styles.blockedGhost} onPress={onSignOut} activeOpacity={0.85}>
+          <Text style={styles.blockedGhostText}>
+            {expected === 'admin'
+              ? 'Sign out & go to Admin Login'
+              : expected === 'recruiter'
+                ? 'Sign out & switch login'
+                : 'Sign out & use Job Seeker Login'}
+          </Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+}
