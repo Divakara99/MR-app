@@ -112,9 +112,10 @@ export type JobFilters = {
   state: string;
   hq: string;
   exp: string;
+  division?: string;
 };
 
-export const EMPTY_FILTERS: JobFilters = { query: '', state: '', hq: '', exp: '' };
+export const EMPTY_FILTERS: JobFilters = { query: '', state: '', hq: '', exp: '', division: '' };
 
 /** Distinct sorted values of a field, for filter chip options. */
 export const uniqueJobValues = (jobs: Job[], key: keyof Job): string[] => {
@@ -133,6 +134,7 @@ export const filterJobs = (jobs: Job[], filters: JobFilters): Job[] => {
     if (filters.state && job.state !== filters.state) return false;
     if (filters.hq && job.hq !== filters.hq) return false;
     if (filters.exp && job.exp !== filters.exp) return false;
+    if (filters.division && job.division !== filters.division) return false;
     if (!query) return true;
     const haystack = [job.company, job.title, job.hq, job.state, job.division]
       .join(' ')

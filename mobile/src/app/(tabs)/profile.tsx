@@ -163,7 +163,6 @@ export default function ProfileScreen() {
           <Row glyph="👤" label="My Profile" onPress={() => router.push('/my-profile')} />
           <Row glyph="🔗" label="Share App" onPress={() => void shareApp()} />
           <Row glyph="🔒" label="Privacy Policy & Legal" onPress={openPrivacy} />
-          <Row glyph="🛠" label="Support Tickets" onPress={() => router.push({ pathname: '/legal', params: { tab: 'support' } })} />
         </View>
 
         {isAdminUser && (

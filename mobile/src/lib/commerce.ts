@@ -24,17 +24,27 @@ export type GooglePlayBillingSettings = {
   proOneTimeId: string;
 };
 
+export type RazorpaySettings = {
+  enabled: boolean;
+  keyId: string;
+};
+
 export type PaymentReceivingSettings = {
   receiverName: string;
+  instructions: string;
+  googlePlay: GooglePlayBillingSettings;
+  /** In-app payments: Razorpay checkout + Google Play Billing ONLY. */
+  razorpay: RazorpaySettings;
+  /** @deprecated UPI is no longer offered in the app (kept for legacy data). */
   upiId: string;
   upiEnabled: boolean;
   qrImageUrl: string;
+  /** @deprecated Payment links are no longer offered in the app. */
   paymentLink: string;
   paymentLinkEnabled: boolean;
+  /** @deprecated Bank transfer is no longer offered in the app. */
   bankDetails: string;
   bankEnabled: boolean;
-  instructions: string;
-  googlePlay: GooglePlayBillingSettings;
 };
 
 export type CommerceSettings = {
@@ -96,6 +106,10 @@ export const DEFAULT_COMMERCE_SETTINGS: CommerceSettings = {
       starterOneTimeId: 'starter_30_days',
       proSubscriptionId: 'pro_monthly',
       proOneTimeId: 'pro_30_days',
+    },
+    razorpay: {
+      enabled: false,
+      keyId: '',
     },
   },
 };
@@ -200,6 +214,17 @@ export const normalizeCommerceSettings = (value: unknown): CommerceSettings => {
         )
           .trim()
           .toLowerCase(),
+      },
+      razorpay: {
+        enabled: settingsBoolean(
+          asSettingsRecord(payment.razorpay).enabled,
+          DEFAULT_COMMERCE_SETTINGS.payment.razorpay.enabled,
+        ),
+        keyId: settingsString(
+          asSettingsRecord(payment.razorpay).keyId,
+          DEFAULT_COMMERCE_SETTINGS.payment.razorpay.keyId,
+          120,
+        ),
       },
     },
     updatedAt: settingsString(source.updatedAt, '', 60) || undefined,

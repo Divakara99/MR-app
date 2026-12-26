@@ -1,13 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Image,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -19,7 +17,7 @@ import {
   formatINR,
 } from '@/lib/commerce';
 import { loadTierInfo } from '@/lib/reveal';
-import { openExternal } from '@/lib/open';
+import { fetchPlayProduct, payWithRazorpay, purchaseOnGooglePlay, recordStorePayment } from '@/lib/billing';
 import { supabase } from '@/lib/supabase';
 import { colors } from '@/lib/theme';
 
@@ -42,14 +40,6 @@ const FAQ = [
   },
 ];
 
-type ManualMethod = 'upi' | 'payment-link' | 'bank';
-
-const METHOD_LABEL: Record<ManualMethod, string> = {
-  upi: 'UPI',
-  'payment-link': 'Payment Link',
-  bank: 'Bank Transfer',
-};
-
 type Profile = { role: string; name: string; mobile: string; email: string };
 type Purchase = {
   id: string;
@@ -62,15 +52,6 @@ type Purchase = {
   expires_at: string;
 };
 
-const validateReference = (raw: string): string => {
-  const normalized = raw.trim().toUpperCase().replace(/\s+/g, '');
-  if (!normalized) return 'Enter the payment/UTR/transaction reference shown after successful payment.';
-  if (normalized.length < 6) return 'Enter the payment/UTR/transaction reference (minimum 6 characters).';
-  if (normalized.length > 100) return 'Payment reference is too long. Please enter only the transaction/UTR reference.';
-  if (/^(.)\1+$/.test(normalized)) return 'Enter the exact payment/UTR/transaction reference shown after successful payment.';
-  return '';
-};
-
 /**
  * My Plan & Subscription — ONE page for everything plan-related:
  *   1. Active Plan Card (top) — plan, status badge, expiry, remaining days
@@ -79,6 +60,7 @@ const validateReference = (raw: string): string => {
  * Replaces the old separate "Plans & Benefits" and "Payment & My Plan" pages.
  */
 export default function PlansScreen() {
+  const selectedPlanRef = useRef<PaidPlanId>('starter');
   const [settings, setSettings] = useState<CommerceSettings | null>(null);
   const [tier, setTier] = useState<Awaited<ReturnType<typeof loadTierInfo>> | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -86,10 +68,8 @@ export default function PlansScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [selectedPlan, setSelectedPlan] = useState<PaidPlanId>('starter');
   const [stepsOpen, setStepsOpen] = useState(false);
-  const [method, setMethod] = useState<ManualMethod>('upi');
-  const [reference, setReference] = useState('');
-  const [refError, setRefError] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [payBusy, setPayBusy] = useState<'none' | 'play' | 'razorpay'>('none');
+  const [playProduct, setPlayProduct] = useState<{ title: string; displayPrice: string } | null>(null);
 
   const load = useCallback(async () => {
     const [commerce, tierInfo, profiles] = await Promise.all([
@@ -109,15 +89,23 @@ export default function PlansScreen() {
       });
       if (Array.isArray(data)) setPurchases(data as Purchase[]);
     }
-    const p = commerce.payment;
-    if (p.upiEnabled) setMethod('upi');
-    else if (p.paymentLinkEnabled) setMethod('payment-link');
-    else if (p.bankEnabled) setMethod('bank');
+    // Play Billing product card (null when Play services unavailable).
+    const gp = commerce.payment.googlePlay;
+    const sku = selectedPlanRef.current === 'pro' ? gp.proSubscriptionId : gp.starterSubscriptionId;
+    void fetchPlayProduct(sku).then(setPlayProduct);
   }, []);
 
   useEffect(() => {
     void load();
   }, [load]);
+  useEffect(() => {
+    selectedPlanRef.current = selectedPlan;
+    const gp = settings?.payment.googlePlay;
+    if (gp) {
+      const sku = selectedPlan === 'pro' ? gp.proSubscriptionId : gp.starterSubscriptionId;
+      void fetchPlayProduct(sku).then(setPlayProduct);
+    }
+  }, [selectedPlan, settings?.payment.googlePlay]);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -135,13 +123,9 @@ export default function PlansScreen() {
 
   const payment = settings.payment;
   const planCfg = settings.plans[selectedPlan];
-  const methods: { id: ManualMethod; ready: boolean }[] = [
-    { id: 'upi', ready: payment.upiEnabled && Boolean(payment.upiId.trim()) },
-    { id: 'payment-link', ready: payment.paymentLinkEnabled && /^https?:\/\//i.test(payment.paymentLink.trim()) },
-    { id: 'bank', ready: payment.bankEnabled && Boolean(payment.bankDetails.trim()) },
-  ];
-  const activeMethods = methods.filter((m) => m.ready);
-  const selectedReady = methods.find((m) => m.id === method)?.ready;
+  const gp = payment.googlePlay;
+  const playSku = selectedPlan === 'pro' ? gp.proSubscriptionId : gp.starterSubscriptionId;
+  const razorReady = payment.razorpay.enabled && Boolean(payment.razorpay.keyId.trim());
 
   // ── Active plan card data ────────────────────────────────────────────
   const activePaid =
@@ -156,73 +140,84 @@ export default function PlansScreen() {
       : { label: 'FREE', bg: '#E2E8F0', fg: '#334155' };
   const activePlanName = tier.tier === 'free' ? 'Free' : settings.plans[tier.tier].name;
 
-  const confirmPay = () => {
-    if (!profile?.mobile) {
-      Alert.alert(
-        'Registration required',
-        'Your account needs your name and 10-digit mobile number before a plan can activate. Please sign out, register again with your mobile, or contact support.',
-      );
-      return;
-    }
-    const normalized = reference.trim().toUpperCase().replace(/\s+/g, '');
-    const err = validateReference(normalized);
-    if (err) {
-      setRefError(err);
-      return;
-    }
+  const ensureProfile = (): boolean => {
+    if (profile?.mobile && profile.name) return true;
     Alert.alert(
-      'Confirm payment',
-      `Plan: ${planCfg.name} • Amount: ${formatINR(planCfg.price)}\nReceiver: ${payment.receiverName}\nMethod: ${METHOD_LABEL[method]}\nReference: ${normalized}\n\nConfirm only after the money has actually left your account.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Activate Plan', style: 'default', onPress: () => void activate(normalized) },
-      ],
+      'Registration required',
+      'Your account needs your name and 10-digit mobile number before a plan can activate. Please sign out, register again with your mobile, or contact support.',
     );
+    return false;
   };
 
-  const activate = async (normalized: string) => {
-    setBusy(true);
+  const finalizePurchase = async (
+    method: 'Google Play' | 'Razorpay',
+    reference: string,
+  ): Promise<boolean> => {
+    const result = await recordStorePayment({
+      role: 'seeker',
+      name: profile?.name ?? '',
+      mobile: profile?.mobile ?? '',
+      email: profile?.email ?? '',
+      plan: selectedPlan,
+      amountInr: planCfg.price,
+      method,
+      reference,
+    });
+    if (!result.ok) {
+      Alert.alert('Purchase not recorded', result.message ?? 'Please try again.');
+      return false;
+    }
+    await load();
+    Alert.alert('Plan activated ✅', `${planCfg.name} is active. Payment ${method}: ${reference}`);
+    return true;
+  };
+
+  const payViaGooglePlay = async () => {
+    if (!ensureProfile()) return;
+    if (!gp.enabled || !playSku) {
+      Alert.alert('Google Play Billing is OFF', 'Admin has not enabled Play Billing yet — use Razorpay.');
+      return;
+    }
+    setPayBusy('play');
     try {
-      const expiresAt = new Date(
-        tier.activeUntil && new Date(tier.activeUntil) > new Date()
-          ? new Date(new Date(tier.activeUntil).getTime() + planCfg.validityDays * 86400000)
-          : Date.now() + planCfg.validityDays * 86400000,
-      );
-      const { data, error } = await supabase.rpc('record_app_purchase', {
-        p_role: 'seeker',
-        p_name: profile?.name ?? '',
-        p_mobile: profile?.mobile ?? '',
-        p_email: (profile?.email ?? '').toLowerCase(),
-        p_plan: selectedPlan,
-        p_amount: planCfg.price,
-        p_method: METHOD_LABEL[method],
-        p_status: 'paid',
-        p_transaction_id: normalized,
-        p_expires_at: expiresAt.toISOString(),
-      });
-      if (error) throw new Error(error.message);
-      if (data !== true) {
+      const { status, reference } = await purchaseOnGooglePlay(playSku);
+      if (status === 'completed' && reference) await finalizePurchase('Google Play', reference);
+      else if (status === 'cancelled') Alert.alert('Purchase cancelled', 'No payment was made.');
+      else if (status === 'unavailable') {
         Alert.alert(
-          'Purchase not accepted',
-          'The server rejected this purchase. Check: the amount matches exactly, the reference is the real one from your payment (a UTR activates only once), the plan is still ON, and your registration mobile/email match this login.',
+          'Play Billing unavailable',
+          'Google Play Billing could not start here. Update the app from the Play Store and try again, or use Razorpay.',
         );
-        return;
-      }
-      setReference('');
-      await load();
-      Alert.alert(
-        'Plan activated ✅',
-        `${planCfg.name} is active until ${expiresAt.toLocaleDateString('en-IN')}. Enjoy your benefits!`,
-      );
-    } catch (e) {
-      Alert.alert('Could not activate', e instanceof Error ? e.message : 'Please try again.');
+      } else Alert.alert('Purchase failed', 'Google Play could not complete the purchase. No payment was made.');
     } finally {
-      setBusy(false);
+      setPayBusy('none');
     }
   };
 
-  const openLink = (url: string) => {
-    openExternal(url, 'Could not open the link.');
+  const payViaRazorpay = async () => {
+    if (!ensureProfile()) return;
+    if (!razorReady) {
+      Alert.alert('Razorpay is OFF', 'Admin has not enabled Razorpay yet — use Google Play Billing.');
+      return;
+    }
+    setPayBusy('razorpay');
+    try {
+      const { status, reference } = await payWithRazorpay({
+        keyId: payment.razorpay.keyId.trim(),
+        amountInr: planCfg.price,
+        planName: planCfg.name,
+        buyerName: profile?.name,
+        buyerEmail: profile?.email,
+        buyerMobile: profile?.mobile ? `+91${profile.mobile}` : '',
+      });
+      if (status === 'completed' && reference) await finalizePurchase('Razorpay', reference);
+      else if (status === 'cancelled') Alert.alert('Payment cancelled', 'No payment was made.');
+      else if (status === 'unavailable') {
+        Alert.alert('Razorpay unavailable', 'The Razorpay module is not available in this build. Use Google Play Billing.');
+      } else Alert.alert('Payment failed', 'Razorpay could not complete the payment. No payment was made.');
+    } finally {
+      setPayBusy('none');
+    }
   };
 
   return (
@@ -402,98 +397,64 @@ export default function PlansScreen() {
       {/* ── 3. PAYMENT & ACTIVATION ─────────────────────────────────────── */}
       <Text style={styles.sectionLabel}>3 · PAY {formatINR(planCfg.price)} &amp; ACTIVATE {planCfg.name.toUpperCase()}</Text>
       <View style={styles.payCard}>
-        <Text style={styles.payStepTitle}>a. Pay to this receiver</Text>
-        <View style={styles.receiverBox}>
-          <Text style={styles.receiverLabel}>RECEIVER / PAYEE</Text>
-          <Text style={styles.receiverName}>{payment.receiverName}</Text>
-          <Text style={styles.receiverAmount}>Exact amount: {formatINR(planCfg.price)}</Text>
-        </View>
-
-        {activeMethods.length === 0 && (
-          <Text style={styles.noMethod}>No payment method is enabled right now. Please contact support.</Text>
-        )}
-
-        <Text style={styles.payStepTitle}>b. Choose method</Text>
-        <View style={styles.methodRow}>
-          {methods.map((m) => (
-            <TouchableOpacity
-              key={m.id}
-              disabled={!m.ready}
-              onPress={() => setMethod(m.id)}
-              style={[styles.methodBtn, method === m.id && m.ready && styles.methodBtnOn, !m.ready && { opacity: 0.45 }]}
-            >
-              <Text style={[styles.methodText, method === m.id && m.ready && { color: '#fff' }]}>
-                {m.id === 'upi' ? 'UPI / QR' : m.id === 'payment-link' ? 'Payment Link' : 'Bank Transfer'}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-
-        {method === 'upi' && payment.upiEnabled && (
-          <View style={styles.methodBody}>
-            <Text style={styles.methodHint}>Pay to this UPI ID:</Text>
-            <Text style={styles.upiId} selectable>
-              {payment.upiId}
-            </Text>
-            {payment.qrImageUrl ? (
-              <Image source={{ uri: payment.qrImageUrl }} style={styles.qr} resizeMode="contain" />
-            ) : null}
-          </View>
-        )}
-        {method === 'payment-link' && payment.paymentLinkEnabled && (
-          <View style={styles.methodBody}>
-            <Text style={styles.methodHint}>Open the payment link, pay, then come back with the reference.</Text>
-            <TouchableOpacity style={styles.linkBtn} onPress={() => openLink(payment.paymentLink)}>
-              <Text style={styles.linkBtnText}>Open Payment Link 🔗</Text>
-            </TouchableOpacity>
-          </View>
-        )}
-        {method === 'bank' && payment.bankEnabled && (
-          <View style={styles.methodBody}>
-            <Text style={styles.methodHint}>Transfer to these bank details:</Text>
-            <Text style={styles.bankText} selectable>
-              {payment.bankDetails}
-            </Text>
-          </View>
-        )}
-        <Text style={styles.instructions}>{payment.instructions}</Text>
-
-        <Text style={styles.payStepTitle}>c. Enter transaction reference</Text>
+        <Text style={styles.payStepTitle}>Choose how to pay — Google Play or Razorpay</Text>
         <Text style={styles.methodHint}>
-          {method === 'upi'
-            ? 'After payment, enter the exact 12-digit UPI UTR shown by your UPI app.'
-            : 'After payment, enter the exact transaction/reference ID from your payment receipt.'}
+          Plan: {planCfg.name} • Amount: {formatINR(planCfg.price)} • Validity: {planCfg.validityDays} days. The
+          expiry date is added on top of your current plan when you renew.
         </Text>
-        <TextInput
-          value={reference}
-          onChangeText={(t) => {
-            setReference(t);
-            if (refError) setRefError('');
-          }}
-          placeholder={method === 'upi' ? '12-digit UPI UTR' : 'Transaction reference'}
-          placeholderTextColor="#94a3b8"
-          autoCapitalize="characters"
-          style={[styles.refInput, refError && styles.refInputError]}
-        />
-        {refError ? <Text style={styles.refError}>{refError}</Text> : null}
+
         <TouchableOpacity
-          disabled={busy || !selectedReady}
-          onPress={confirmPay}
-          style={[styles.activateBtn, (busy || !selectedReady) && { opacity: 0.55 }]}
+          style={[styles.payBtn, styles.payBtnPlay, payBusy !== 'none' && { opacity: 0.55 }]}
+          disabled={payBusy !== 'none'}
+          onPress={() => void payViaGooglePlay()}
+          activeOpacity={0.85}
         >
-          <Text style={styles.activateText}>
-            {busy ? 'Activating…' : `Payment Done — Activate Plan (${formatINR(planCfg.price)})`}
+          {payBusy === 'play' ? <ActivityIndicator color="#fff" /> : null}
+          <Text style={styles.payBtnText}>
+            {payBusy === 'play'
+              ? 'Opening Google Play…'
+              : playProduct
+                ? `▶  Google Play — ${playProduct.displayPrice || formatINR(planCfg.price)}`
+                : '▶  Pay with Google Play Billing'}
+          </Text>
+          {playProduct ? <Text style={styles.payBtnSub}>{playProduct.title}</Text> : null}
+          <Text style={styles.payBtnNote}>
+            In-app purchase on this device — safest option. Google handles the payment; your plan activates
+            automatically after the purchase.
           </Text>
         </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[styles.payBtn, styles.payBtnRazor, payBusy !== 'none' && { opacity: 0.55 }]}
+          disabled={payBusy !== 'none'}
+          onPress={() => void payViaRazorpay()}
+          activeOpacity={0.85}
+        >
+          {payBusy === 'razorpay' ? <ActivityIndicator color="#fff" /> : null}
+          <Text style={styles.payBtnText}>
+            {payBusy === 'razorpay' ? 'Opening Razorpay…' : '🪙  Pay with Razorpay'}
+          </Text>
+          <Text style={styles.payBtnNote}>
+            Cards, UPI, wallets and netbanking inside Razorpay's secure checkout. Your plan activates
+            automatically after payment.
+          </Text>
+        </TouchableOpacity>
+
+        {!gp.enabled && !razorReady ? (
+          <Text style={styles.noMethod}>
+            Online payment is not enabled right now. Admin enables Google Play Billing or Razorpay from the
+            Admin dashboard — please check back soon.
+          </Text>
+        ) : null}
         <Text style={styles.fineprint}>
-          Activation is instant for genuine payments. A UPI/UTR reference can activate only one purchase —
-          never share your reference with anyone.
+          Activation is automatic and instant for genuine payments. Each payment id can be used only once.
+          Never share payment screens with anyone.
         </Text>
-        {tier.tier !== 'free' && (
+        {tier.tier !== 'free' ? (
           <Text style={styles.renewNote}>
             Renewing the same plan extends from your current expiry — the server adds the new validity on top.
           </Text>
-        )}
+        ) : null}
       </View>
 
       {/* Payment history */}
@@ -537,16 +498,16 @@ export default function PlansScreen() {
         )}
       </View>
 
-      {/* Collapsible 5-step guide */}
+      {/* How payment works */}
       <TouchableOpacity
         style={styles.stepsToggle}
         activeOpacity={0.85}
         onPress={() => setStepsOpen((v) => !v)}
       >
         <View style={{ flex: 1 }}>
-          <Text style={styles.stepLabelGreen}>HOW PAYMENT WORKS — 5 SIMPLE STEPS</Text>
+          <Text style={styles.stepLabelGreen}>HOW PAYMENT WORKS</Text>
           <Text style={styles.stepsToggleSub}>
-            {stepsOpen ? 'Tap to hide the steps' : 'Tap to view the 5 steps · under a minute'}
+            {stepsOpen ? 'Tap to hide' : 'Tap to view — under a minute'}
           </Text>
         </View>
         <Text style={styles.stepsChevron}>{stepsOpen ? '▴' : '▾'}</Text>
@@ -555,16 +516,16 @@ export default function PlansScreen() {
         <View style={styles.stepsCard}>
           {[
             'Select your plan in section 2 above.',
-            'Pay the exact amount: UPI / Payment Link / Bank Transfer (or Google Play inside the app).',
-            'Check the receiver name and amount shown in section 3.',
-            'Enter the transaction reference (UPI UTR) exactly as shown after payment.',
-            'Tap Payment Done — Activate Plan. Your plan activates instantly.',
-          ].map((s, i) => (
+            'Pick Google Play Billing (in-app, safest) or Razorpay (cards / UPI / wallet).',
+            'Complete the payment in the Play or Razorpay sheet.',
+            'Your plan activates automatically — the payment id is recorded instantly.',
+            'The Active Plan card at the top shows the new expiry and days remaining.',
+          ].map((st, i) => (
             <View key={i} style={styles.stepRow}>
               <View style={styles.stepNum}>
                 <Text style={styles.stepNumText}>{i + 1}</Text>
               </View>
-              <Text style={styles.stepText}>{s}</Text>
+              <Text style={styles.stepText}>{st}</Text>
             </View>
           ))}
         </View>
@@ -645,33 +606,19 @@ const styles = StyleSheet.create({
   tableRow: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: '#f1f5f9', paddingVertical: 10, paddingHorizontal: 12, gap: 6 },
   tableLabel: { flex: 1.1, fontSize: 11, fontWeight: '900', color: '#64748b', textTransform: 'uppercase' },
   tableValue: { flex: 1, fontSize: 11.5, fontWeight: '700', color: '#0f172a' },
-  payCard: { backgroundColor: '#fff', borderRadius: 18, borderWidth: 1.5, borderColor: '#e2e8f0', padding: 16, gap: 9 },
+  payCard: { backgroundColor: '#fff', borderRadius: 18, borderWidth: 1.5, borderColor: '#e2e8f0', padding: 16, gap: 10 },
   payStepTitle: { fontSize: 14.5, fontWeight: '900', color: '#0f172a', marginTop: 2 },
-  receiverBox: { backgroundColor: '#f0fdf4', borderRadius: 14, borderWidth: 1.5, borderColor: '#bbf7d0', padding: 13, gap: 3 },
-  receiverLabel: { fontSize: 9.5, fontWeight: '900', letterSpacing: 1.1, color: '#15803d' },
-  receiverName: { fontSize: 16.5, fontWeight: '900', color: '#0f172a' },
-  receiverAmount: { fontSize: 12.5, fontWeight: '800', color: '#166534' },
-  noMethod: { fontSize: 12.5, color: '#b45309', fontWeight: '700', lineHeight: 18 },
-  methodRow: { flexDirection: 'row', gap: 8 },
-  methodBtn: { flex: 1, borderWidth: 1.5, borderColor: '#cbd5e1', borderRadius: 12, paddingVertical: 10, alignItems: 'center', backgroundColor: '#f8fafc' },
-  methodBtnOn: { backgroundColor: '#0284c7', borderColor: '#0284c7' },
-  methodText: { fontSize: 12, fontWeight: '900', color: '#334155' },
-  methodBody: { backgroundColor: '#f8fafc', borderRadius: 12, borderWidth: 1, borderColor: '#e2e8f0', padding: 12, gap: 6 },
   methodHint: { fontSize: 12, color: '#475569', fontWeight: '700', lineHeight: 17 },
-  upiId: { fontSize: 15, fontWeight: '900', color: '#0f172a' },
-  qr: { width: 150, height: 150, alignSelf: 'center', borderRadius: 12, backgroundColor: '#fff' },
-  linkBtn: { backgroundColor: '#0284c7', borderRadius: 999, paddingVertical: 11, alignItems: 'center' },
-  linkBtnText: { color: '#fff', fontWeight: '900', fontSize: 13.5 },
-  bankText: { fontSize: 13, fontWeight: '800', color: '#0f172a', lineHeight: 19 },
-  instructions: { fontSize: 11.5, color: '#64748b', lineHeight: 16.5, fontWeight: '600' },
-  refInput: {
-    backgroundColor: '#f8fafc', borderWidth: 1.5, borderColor: '#cbd5e1', borderRadius: 12,
-    paddingHorizontal: 13, paddingVertical: 12, fontSize: 15, color: '#0f172a', letterSpacing: 1,
+  payBtn: {
+    borderRadius: 16, paddingVertical: 15, paddingHorizontal: 16,
+    alignItems: 'center', gap: 4,
   },
-  refInputError: { borderColor: '#dc2626', backgroundColor: '#fef2f2' },
-  refError: { fontSize: 11.5, fontWeight: '800', color: '#dc2626' },
-  activateBtn: { backgroundColor: '#059669', borderRadius: 999, paddingVertical: 15, alignItems: 'center' },
-  activateText: { color: '#fff', fontWeight: '900', fontSize: 14.5 },
+  payBtnPlay: { backgroundColor: '#0f172a' },
+  payBtnRazor: { backgroundColor: '#075985' },
+  payBtnText: { color: '#fff', fontWeight: '900', fontSize: 15 },
+  payBtnSub: { color: '#cbd5e1', fontSize: 11.5, fontWeight: '700' },
+  payBtnNote: { color: 'rgba(255,255,255,0.75)', fontSize: 11, lineHeight: 15.5, fontWeight: '600', textAlign: 'center' },
+  noMethod: { fontSize: 12.5, color: '#b45309', fontWeight: '700', lineHeight: 18 },
   fineprint: { fontSize: 11, color: '#64748b', lineHeight: 16, fontWeight: '600' },
   renewNote: { fontSize: 11.5, color: '#047857', fontWeight: '700', lineHeight: 16 },
   histRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },

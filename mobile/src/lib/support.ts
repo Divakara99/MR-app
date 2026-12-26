@@ -65,17 +65,21 @@ export const statusColors = (
 /** Loads the signed-in member's own tickets (newest first). */
 export async function loadMyTickets(): Promise<SupportTicket[]> {
   const { data: profiles } = await supabase.rpc('list_auth_profiles_for_current_user');
-  const first = Array.isArray(profiles)
-    ? (profiles as Profile[])[0]
-    : undefined;
-  if (!first?.mobile) return [];
+  const mine = Array.isArray(profiles) ? (profiles as Profile[]) : [];
+  const myMobiles = new Set(mine.map((p) => normalizeMobile(p.mobile ?? '')).filter(Boolean));
+  const myEmails = new Set(mine.map((p) => (p.email ?? '').toLowerCase()).filter(Boolean));
+  if (myMobiles.size === 0 && myEmails.size === 0) return [];
   const { data: records } = await supabase.rpc('list_app_sync_records', {
     p_collection_key: 'support_tickets',
   });
   if (!Array.isArray(records)) return [];
   return (records as { record_id: string; payload: Record<string, unknown> }[])
     .map((r) => ({ ...(r.payload as object), id: r.record_id } as SupportTicket))
-    .filter((t) => normalizeMobile(String(t.mobile ?? '')) === normalizeMobile(first.mobile))
+    .filter((t) => {
+      const m = normalizeMobile(String(t.mobile ?? ''));
+      const e = String(t.email ?? '').toLowerCase();
+      return (m && myMobiles.has(m)) || (e && myEmails.has(e));
+    })
     .sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''));
 }
 
@@ -101,7 +105,10 @@ export async function submitTicket(input: {
   });
   const id = `support-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const ticketNo = `MR-SUP-2026-${String(Date.now()).slice(-6)}`;
+  // ⚠️ upsert_app_sync_record REQUIRES payload.id === record_id — without it
+  // the RPC silently returns false and the ticket is never saved.
   const payload = {
+    id,
     ticketNo,
     name: first.name,
     mobile: first.mobile,
@@ -115,13 +122,14 @@ export async function submitTicket(input: {
     createdAt: now,
     updatedAt: now,
   };
-  const { error } = await supabase.rpc('upsert_app_sync_record', {
+  const { data: saved, error } = await supabase.rpc('upsert_app_sync_record', {
     p_collection_key: 'support_tickets',
     p_record_id: id,
     p_position: 0,
     p_payload: payload,
   });
   if (error) throw new Error(error.message);
+  if (saved !== true) throw new Error('The server rejected this ticket — please try again.');
   return { ticketNo };
 }
 

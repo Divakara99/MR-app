@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 
 import { EmptyState } from '@/components/EmptyState';
@@ -12,6 +12,7 @@ import { colors } from '@/lib/theme';
 export default function SavedJobsScreen() {
   const router = useRouter();
   const [bookmarks, setBookmarks] = useState<Job[]>([]);
+  const [refreshing, setRefreshing] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -24,6 +25,18 @@ export default function SavedJobsScreen() {
       };
     }, []),
   );
+
+  // Pull-to-refresh: re-read the local bookmark store (bookmarks are
+  // device-local, so this is the live data source) with a spinner.
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      const rows = await loadBookmarks();
+      setBookmarks(rows);
+    } finally {
+      setRefreshing(false);
+    }
+  }, []);
 
   const onToggle = (job: Job) => {
     setBookmarks((prev) => {
@@ -46,6 +59,14 @@ export default function SavedJobsScreen() {
         data={bookmarks}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContent}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void onRefresh()}
+            colors={[colors.primary]}
+            tintColor={colors.primary}
+          />
+        }
         renderItem={({ item }) => (
           <JobCard
             job={item}

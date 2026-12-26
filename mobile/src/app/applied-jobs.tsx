@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { FlatList, RefreshControl, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { EmptyState } from '@/components/EmptyState';
@@ -89,7 +89,11 @@ export default function AppliedJobsScreen() {
   const renderItem = ({ item }: { item: Row }) => {
     const appliedOn = fmtDate(item.channels.whatsapp ?? item.channels.email);
     return (
-      <View style={styles.card}>
+      <TouchableOpacity
+        style={styles.card}
+        activeOpacity={0.8}
+        onPress={() => router.push({ pathname: '/job/[id]', params: { id: item.jobId } })}
+      >
         <Text style={styles.jobTitle} numberOfLines={2}>
           {item.title}
         </Text>
@@ -98,6 +102,9 @@ export default function AppliedJobsScreen() {
             {item.company}
             {item.hq ? ` · ${item.hq.split(' - ')[0].trim()}` : ''}
           </Text>
+        ) : null}
+        {appliedOn ? (
+          <Text style={styles.date}>Applied: {appliedOn}</Text>
         ) : null}
         {appliedOn ? (
           <Text style={styles.date}>Applied: {appliedOn}</Text>
@@ -123,7 +130,8 @@ export default function AppliedJobsScreen() {
             </View>
           ) : null}
         </View>
-      </View>
+        <Text style={styles.openHint}>Tap to open job details ›</Text>
+      </TouchableOpacity>
     );
   };
 
@@ -142,7 +150,14 @@ export default function AppliedJobsScreen() {
         keyExtractor={(item) => item.jobId}
         renderItem={renderItem}
         contentContainerStyle={styles.list}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            colors={[colors.primary]}
+            tintColor={colors.primary}
+          />
+        }
         ListEmptyComponent={
           loaded ? (
             <EmptyState
@@ -194,4 +209,5 @@ const styles = StyleSheet.create({
   chipWaText: { fontSize: 11, fontWeight: '700', color: '#14532D' },
   chipMailText: { fontSize: 11, fontWeight: '700', color: '#1E3A8A' },
   chipPlain: { fontSize: 11, fontWeight: '700', color: colors.primaryDark },
+  openHint: { fontSize: 11, fontWeight: '800', color: colors.primary, marginTop: 2 },
 });
