@@ -110,6 +110,7 @@ export default function SupportTicketsScreen() {
         minute: '2-digit',
       });
       const payload = {
+        id: ticket.id,
         ticketNo: ticket.ticketNo,
         name: ticket.name,
         mobile: ticket.mobile,

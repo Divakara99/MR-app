@@ -12,6 +12,8 @@ type AuthContextValue = {
   loading: boolean;
   /** Role fetched from Supabase (never guessed client-side). Null until loaded. */
   role: MemberRole | null;
+  /** True once the first role fetch has completed (even when it found no profile). */
+  roleSettled: boolean;
   /** Re-fetches the role from the database (after sign-in / profile changes). */
   refreshRole: () => Promise<MemberRole | null>;
   /** Email + password sign in. Throws Error(message) on failure. */
@@ -75,11 +77,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const [role, setRole] = useState<MemberRole | null>(null);
+  const [roleSettled, setRoleSettled] = useState(false);
   const roleFor = useRef<Session | null>(null);
 
   const refreshRole = useCallback(async (): Promise<MemberRole | null> => {
     const next = await fetchRole(session);
     setRole(next);
+    setRoleSettled(true);
     return next;
   }, [session]);
 
@@ -94,6 +98,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setLoading(false);
         roleFor.current = data.session ?? null;
         setRole(await fetchRole(data.session ?? null));
+        setRoleSettled(true);
       })
       .catch(() => {
         if (mounted) setLoading(false);
@@ -103,6 +108,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!mounted) return;
       setSession(next ?? null);
       setLoading(false);
+      if (!next) {
+        setRole(null);
+        setRoleSettled(true);
+      }
       // Re-fetch the role from the database on every session change —
       // never route on a stale or guessed role.
       if (next !== roleFor.current) {
@@ -141,7 +150,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ session, loading, role, refreshRole, signIn, signUp, signOut }}>
+    <AuthContext.Provider
+      value={{ session, loading, role, roleSettled, refreshRole, signIn, signUp, signOut }}
+    >
       {children}
     </AuthContext.Provider>
   );

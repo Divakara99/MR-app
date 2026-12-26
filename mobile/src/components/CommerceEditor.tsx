@@ -129,7 +129,7 @@ export function CommerceEditor({ mode }: { mode: Mode }) {
         <Text style={styles.intro}>
           {mode === 'plan'
             ? 'Controls what a plan is: name, price, validity, daily contacts, purchase ON/OFF and the benefit lines shown on each Job Seeker plan card. Save after changing anything.'
-            : 'Controls where money is received: receiver name, UPI ID/QR, payment link, bank details, Google Play package/product IDs, instructions and which methods are ON. Never enter a Google service-account JSON or private key here.'}
+            : 'Controls where money is received: Google Play Billing product IDs, Razorpay key, receiver name and instructions. In-app payments are Google Play Billing + Razorpay ONLY. Never enter a Razorpay key secret or Google service-account JSON here.'}
         </Text>
         {savedAt ? <Text style={styles.savedAt}>Last saved: {new Date(savedAt).toLocaleString('en-IN')}</Text> : null}
 
@@ -255,19 +255,11 @@ export function CommerceEditor({ mode }: { mode: Mode }) {
             <View style={styles.methodsGrid}>
               {[
                 {
-                  label: 'UPI / QR',
-                  ready: payment.upiEnabled && Boolean(payment.upiId.trim()),
-                  detail: payment.upiId || 'UPI ID not added',
-                },
-                {
-                  label: 'Payment Link',
-                  ready: payment.paymentLinkEnabled && /^https?:\/\//i.test(payment.paymentLink.trim()),
-                  detail: payment.paymentLink || 'Payment link not added',
-                },
-                {
-                  label: 'Bank Transfer',
-                  ready: payment.bankEnabled && Boolean(payment.bankDetails.trim()),
-                  detail: payment.bankDetails.trim() ? 'Bank details added' : 'Bank details not added',
+                  label: 'Razorpay',
+                  ready: payment.razorpay.enabled && Boolean(payment.razorpay.keyId.trim()),
+                  detail: payment.razorpay.enabled
+                    ? payment.razorpay.keyId.trim() || 'Key ID not added'
+                    : 'Razorpay OFF',
                 },
                 {
                   label: 'Google Play Billing',
@@ -301,47 +293,22 @@ export function CommerceEditor({ mode }: { mode: Mode }) {
 
             <View style={styles.formCard}>
               <Field label="Receiver / Payee Name" value={payment.receiverName} onChangeText={(t) => updatePayment({ receiverName: t })} />
-              <Field
-                label="UPI ID"
-                value={payment.upiId}
-                autoCapitalize="none"
-                onChangeText={(t) => updatePayment({ upiId: t.trim() })}
-              />
-              <ToggleRow label="UPI Payment ON" value={payment.upiEnabled} onChange={(v) => updatePayment({ upiEnabled: v })} />
-              <ToggleRow label="Payment Link ON" value={payment.paymentLinkEnabled} onChange={(v) => updatePayment({ paymentLinkEnabled: v })} />
-              <ToggleRow label="Bank Transfer ON" value={payment.bankEnabled} onChange={(v) => updatePayment({ bankEnabled: v })} />
-
-              <Text style={styles.fieldLabel}>Payment QR image URL (optional)</Text>
-              {payment.qrImageUrl ? (
-                <View style={styles.qrWrap}>
-                  <Image source={{ uri: payment.qrImageUrl }} style={styles.qrImage} resizeMode="contain" />
-                  <TouchableOpacity style={styles.removeBtn} onPress={() => updatePayment({ qrImageUrl: '' })}>
-                    <Text style={styles.removeText}>Remove QR</Text>
-                  </TouchableOpacity>
-                </View>
-              ) : null}
-              <TextInput
-                value={payment.qrImageUrl}
-                onChangeText={(t) => updatePayment({ qrImageUrl: t.trim() })}
-                placeholder="Paste QR image URL (optional)"
-                placeholderTextColor="#94a3b8"
-                autoCapitalize="none"
-                style={styles.input}
-              />
-
-              <Field
-                label="Payment Link"
-                value={payment.paymentLink}
-                autoCapitalize="none"
-                onChangeText={(t) => updatePayment({ paymentLink: t.trim() })}
-                placeholder="https://…"
+              <Text style={styles.noteText}>
+                In-app payments use ONLY Google Play Billing and Razorpay. UPI / bank / payment-link are no
+                longer shown to users (kept only for old payment history).
+              </Text>
+              <ToggleRow
+                label="Razorpay ON (cards, UPI, wallets, netbanking via Razorpay checkout)"
+                value={payment.razorpay.enabled}
+                onChange={(v) => updatePayment({ razorpay: { ...payment.razorpay, enabled: v } })}
+                dark
               />
               <Field
-                label="Bank Receiving Details"
-                value={payment.bankDetails}
-                multiline
-                onChangeText={(t) => updatePayment({ bankDetails: t })}
-                placeholder={'Account Name:\nAccount Number:\nIFSC:\nBank / Branch:'}
+                label="Razorpay Key ID (rzp_test_… / rzp_live_…)"
+                value={payment.razorpay.keyId}
+                autoCapitalize="none"
+                onChangeText={(t) => updatePayment({ razorpay: { ...payment.razorpay, keyId: t.trim() } })}
+                placeholder="rzp_live_xxxxxxxx"
               />
               <Field
                 label="Instructions Shown to Job Seeker"
@@ -524,6 +491,7 @@ const styles = StyleSheet.create({
   bold: { fontWeight: '900', color: '#0f172a' },
   field: { gap: 5 },
   fieldLabel: { fontSize: 11.5, fontWeight: '800', color: '#334155' },
+  noteText: { fontSize: 11.5, color: '#64748b', lineHeight: 16, fontWeight: '600' },
   input: {
     backgroundColor: '#fff',
     borderColor: '#cbd5e1',

@@ -15,6 +15,7 @@ import {
 import { EmptyState } from '@/components/EmptyState';
 import { JobCard } from '@/components/JobCard';
 import { SkeletonList } from '@/components/Skeleton';
+import { Image } from 'react-native';
 import { useJobs } from '@/context/jobs';
 import { loadBookmarks, saveBookmarks, toggleBookmark } from '@/lib/bookmarks';
 import {
@@ -26,12 +27,15 @@ import {
 } from '@/lib/jobs';
 import { colors, radius } from '@/lib/theme';
 
-type ChipKey = 'state' | 'hq' | 'exp';
+type ChipKey = 'state' | 'hq' | 'exp' | 'division';
+
+const brandLogo = require('@/assets/images/icon.png');
 
 const CHIP_LABELS: Record<ChipKey, string> = {
   state: 'State',
   hq: 'HQ',
   exp: 'Experience',
+  division: 'Division',
 };
 
 export default function JobFeedScreen() {
@@ -54,16 +58,35 @@ export default function JobFeedScreen() {
   }, []);
 
   const options = useMemo(() => {
-    if (modal === 'state') return uniqueJobValues(jobs, 'state');
-    if (modal === 'hq') return uniqueJobValues(jobs, 'hq');
-    if (modal === 'exp') return uniqueJobValues(jobs, 'exp');
+    if (modal) return uniqueJobValues(jobs, modal);
     return [];
   }, [modal, jobs]);
 
-  const filtered = useMemo(() => filterJobs(jobs, filters), [jobs, filters]);
-  const hasActiveFilters = Boolean(filters.state || filters.hq || filters.exp || filters.query);
+  // Occurrence counts so the filter sheet is easy to trust.
+  const optionCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    if (modal) {
+      for (const job of jobs) {
+        const value = job[modal];
+        if (typeof value === 'string' && value.trim()) {
+          counts.set(value.trim(), (counts.get(value.trim()) ?? 0) + 1);
+        }
+      }
+    }
+    return counts;
+  }, [modal, jobs]);
 
-  const chipValue = (key: ChipKey): string => filters[key];
+  const filtered = useMemo(() => filterJobs(jobs, filters), [jobs, filters]);
+  // filterJobs only matches state/hq/exp chips — division handled here.
+  const divisionFiltered = useMemo(
+    () => (filters.division ? filtered.filter((j) => j.division === filters.division) : filtered),
+    [filtered, filters.division],
+  );
+  const hasActiveFilters = Boolean(
+    filters.state || filters.hq || filters.exp || filters.division || filters.query,
+  );
+
+  const chipValue = (key: ChipKey): string => filters[key] ?? '';
 
   const setChipValue = (key: ChipKey, value: string) =>
     setFilters((prev) => ({ ...prev, [key]: value }));
@@ -109,8 +132,13 @@ export default function JobFeedScreen() {
   return (
     <View style={styles.safe}>
       <View style={styles.header}>
-        <Text style={styles.brand}>Pharma Jobs Sales</Text>
-        <Text style={styles.tagline}>The MR to NSM Jobs Network</Text>
+        <View style={styles.brandRow}>
+          <Image source={brandLogo} style={styles.brandLogo} resizeMode="contain" />
+          <View>
+            <Text style={styles.brand}>Pharma Jobs Sales</Text>
+            <Text style={styles.tagline}>The MR to NSM Jobs Network</Text>
+          </View>
+        </View>
 
         <View style={styles.searchBox}>
           <Text style={styles.searchIcon}>🔍</Text>
@@ -165,7 +193,7 @@ export default function JobFeedScreen() {
       </View>
 
       <FlatList
-        data={filtered}
+        data={divisionFiltered}
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => (
           <JobCard
@@ -188,8 +216,8 @@ export default function JobFeedScreen() {
           loading || error ? undefined : (
             <View style={styles.countRow}>
               <Text style={styles.count}>
-                {filtered.length} {filtered.length === 1 ? 'vacancy' : 'vacancies'}
-                {filtered.length !== jobs.length ? ` of ${jobs.length}` : ''}
+                {divisionFiltered.length} {divisionFiltered.length === 1 ? 'vacancy' : 'vacancies'}
+                {divisionFiltered.length !== jobs.length ? ` of ${jobs.length}` : ''}
               </Text>
               <TouchableOpacity
                 style={styles.refreshBtn}
@@ -266,6 +294,7 @@ export default function JobFeedScreen() {
                     >
                       <Text style={[styles.optionText, active && styles.optionTextActive]} numberOfLines={1}>
                         {option}
+                        {optionCounts.get(option) ? `  (${optionCounts.get(option)})` : ''}
                       </Text>
                       {active ? <Text style={styles.optionCheck}>✓</Text> : null}
                     </TouchableOpacity>
@@ -293,6 +322,8 @@ const styles = StyleSheet.create({
     borderBottomLeftRadius: 20,
     borderBottomRightRadius: 20,
   },
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  brandLogo: { width: 42, height: 42, borderRadius: 10, backgroundColor: '#fff' },
   brand: { fontSize: 21, fontWeight: '900', color: colors.white },
   tagline: { marginTop: 2, fontSize: 11.5, fontWeight: '700', color: '#BBD9F2' },
   searchBox: {

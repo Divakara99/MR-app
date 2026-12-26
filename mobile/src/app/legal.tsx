@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { ActivityIndicator, Alert, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
   LEGAL_POLICY_DATE,
   PRIVACY_SECTIONS,
@@ -99,6 +99,7 @@ export default function LegalScreen() {
 function SupportPanel() {
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [subject, setSubject] = useState('');
   const [category, setCategory] = useState('');
   const [details, setDetails] = useState('');
@@ -118,6 +119,21 @@ function SupportPanel() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Pull-to-refresh re-fetches live ticket data from the backend.
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await load();
+    setRefreshing(false);
+  }, [load]);
+
+  // Reload whenever the screen regains focus (fresh data after returning
+  // from other screens / app switch) — never stale.
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+    }, [load]),
+  );
 
   const submit = async () => {
     if (subject.trim().length < 4) {
@@ -140,15 +156,30 @@ function SupportPanel() {
     }
     setBusy(true);
     try {
-      const { ticketNo } = await submitTicket({
+      const raised = await submitTicket({
         subject: subject.trim(),
         category,
         details: details.trim(),
       });
+      const ticketNo = raised.ticketNo;
       setSubject('');
       setCategory('');
       setDetails('');
-      await load();
+      // Show the new ticket immediately, then reconcile on next refresh.
+      setTickets((prev) => [
+        {
+          id: `local-${ticketNo}`,
+          ticketNo,
+          subject: subject.trim(),
+          category,
+          details: details.trim(),
+          status: 'open',
+          createdAt: new Date().toLocaleString('en-IN', {
+            day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit',
+          }),
+        },
+        ...prev,
+      ]);
       Alert.alert(
         'Support ticket raised ✅',
         `${ticketNo} — Admin will review it. Track it under My Tickets below. For urgent help, email ${SUPPORT_EMAIL} and mention your ticket number.`,
@@ -175,7 +206,13 @@ function SupportPanel() {
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+    <ScrollView
+      contentContainerStyle={styles.body}
+      keyboardShouldPersistTaps="handled"
+      refreshControl={
+        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} tintColor={colors.primary} />
+      }
+    >
       {/* Raise ticket form */}
       <View style={styles.section}>
         <Text style={styles.formTitle}>Raise a Support Ticket</Text>

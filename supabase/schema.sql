@@ -297,6 +297,8 @@ as $$
   select upper(regexp_replace(coalesce(p_reference, ''), '[\s-]+', '', 'g'));
 $$;
 
+-- Mobile payments use ONLY Google Play Billing + Razorpay (UPI / bank /
+-- payment link remain valid for historical rows and the website).
 create or replace function public.canonical_app_payment_method(p_method text)
 returns text
 language plpgsql
@@ -312,6 +314,10 @@ begin
     return 'Payment Link';
   elsif v_method = 'bank transfer' then
     return 'Bank Transfer';
+  elsif v_method = 'razorpay' then
+    return 'Razorpay';
+  elsif v_method in ('google play', 'google play billing', 'play billing', 'play store') then
+    return 'Google Play';
   end if;
   return null;
 end;
@@ -330,6 +336,15 @@ begin
   if v_method = 'upi' then
     return v_reference ~ '^[0-9]{12}$'
        and length(replace(v_reference, left(v_reference, 1), '')) > 0;
+  end if;
+
+  if v_method = 'razorpay' then
+    return v_reference ~ '^PAY_[A-Z0-9]{10,30}$';
+  end if;
+
+  if v_method = 'google play' then
+    return (v_reference ~ '^GPA\.[0-9]{8,30}$')
+        or (v_reference ~ '^[A-Z0-9._/:]{40,200}$');
   end if;
 
   return char_length(v_reference) between 6 and 100

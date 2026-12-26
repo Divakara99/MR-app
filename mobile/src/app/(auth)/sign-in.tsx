@@ -19,6 +19,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { useAuth } from '@/context/auth';
 import { colors, radius } from '@/lib/theme';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { supabase } from '@/lib/supabase';
 
 type Mode = 'in' | 'up';
@@ -26,7 +27,7 @@ type Mode = 'in' | 'up';
 export default function SignInScreen() {
   const router = useRouter();
   const { role } = useLocalSearchParams<{ role?: string }>();
-  const { session, loading, role: memberRole, refreshRole, signIn, signUp, signOut } = useAuth();
+  const { session, loading, role: memberRole, roleSettled, refreshRole, signIn, signUp, signOut } = useAuth();
   const entryRole = role === 'recruiter' ? 'Recruiter' : 'Job Seeker';
   const [mode, setMode] = useState<Mode>('in');
   const [email, setEmail] = useState('');
@@ -43,15 +44,31 @@ export default function SignInScreen() {
   // page is blocked with a clear alert, never routed into the wrong
   // dashboard.
   if (!loading && session) {
-    if (!memberRole) {
+    if (!memberRole && !roleSettled) {
       // Role still being fetched from Supabase — never guess.
       return (
-        <View style={styles.safe}>
+        <SafeAreaView style={[styles.safe, { backgroundColor: colors.primaryDark }]} edges={['top', 'bottom']}>
           <View style={styles.roleWait}>
-            <ActivityIndicator color={colors.primary} />
-            <Text style={styles.roleWaitText}>Checking your account…</Text>
+            <ActivityIndicator color="#fff" size="large" />
+            <Text style={[styles.roleWaitText, { color: '#fff' }]}>Checking your account…</Text>
           </View>
-        </View>
+        </SafeAreaView>
+      );
+    }
+    if (!memberRole && roleSettled) {
+      // No auth-linked profile row (e.g. confirmed by email but never linked).
+      // Show a clear recovery screen instead of hanging forever.
+      return (
+        <SafeAreaView style={[styles.safe, { backgroundColor: colors.primaryDark }]} edges={['top', 'bottom']}>
+          <View style={styles.roleWait}>
+            <Text style={styles.roleWaitIcon}>⚠️</Text>
+            <Text style={[styles.roleWaitText, { color: '#fff', textAlign: 'center' }]}>
+              We could not load your account role. Check your connection and retry — or sign out and
+              register again with your mobile number.
+            </Text>
+            <RoleRecoveryButtons onSignOut={() => void signOut()} onRetry={() => void refreshRole()} />
+          </View>
+        </SafeAreaView>
       );
     }
     if (memberRole === 'admin') {
@@ -213,7 +230,7 @@ export default function SignInScreen() {
   };
 
   return (
-    <View style={styles.safe}>
+    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -365,7 +382,7 @@ export default function SignInScreen() {
           <Text style={styles.footer}>Pharma Jobs Sales • Since 2026</Text>
         </ScrollView>
       </KeyboardAvoidingView>
-    </View>
+    </SafeAreaView>
   );
 }
 
@@ -438,6 +455,7 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   passwordWrap: {
+    height: 50,
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#F8FAFC',
@@ -445,18 +463,25 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     borderRadius: radius.md,
     marginBottom: 14,
+    overflow: 'hidden',
   },
   inputPassword: {
     flex: 1,
+    height: 50,
     paddingHorizontal: 14,
-    paddingVertical: 12.5,
+    paddingVertical: 0,
     fontSize: 15,
     color: colors.text,
   },
-  eyeBtn: { paddingHorizontal: 12, height: '100%', alignItems: 'center', justifyContent: 'center' },
+  eyeBtn: { paddingHorizontal: 14, paddingVertical: 12, alignItems: 'center', justifyContent: 'center' },
   eyeIcon: { fontSize: 18 },
-  roleWait: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
+  roleWait: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14, padding: 28 },
   roleWaitText: { color: colors.textMuted, fontSize: 14, fontWeight: '700' },
+  roleWaitIcon: { fontSize: 40 },
+  recoveryBtn: { backgroundColor: '#fff', borderRadius: 999, paddingVertical: 12, paddingHorizontal: 26 },
+  recoveryBtnText: { color: colors.primaryDark, fontWeight: '900', fontSize: 14 },
+  recoveryGhost: { borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.5)', borderRadius: 999, paddingVertical: 11, paddingHorizontal: 26 },
+  recoveryGhostText: { color: '#fff', fontWeight: '800', fontSize: 13.5 },
   blockedBox: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28, gap: 14 },
   blockedIcon: { fontSize: 44 },
   blockedText: { fontSize: 15, fontWeight: '800', color: colors.text, textAlign: 'center', lineHeight: 22 },
@@ -548,5 +573,18 @@ function RoleBlocked({
         </TouchableOpacity>
       </View>
     </View>
+  );
+}
+
+function RoleRecoveryButtons({ onSignOut, onRetry }: { onSignOut: () => void; onRetry: () => void }) {
+  return (
+    <>
+      <TouchableOpacity style={styles.recoveryBtn} onPress={onRetry} activeOpacity={0.85}>
+        <Text style={styles.recoveryBtnText}>↻ Retry</Text>
+      </TouchableOpacity>
+      <TouchableOpacity style={styles.recoveryGhost} onPress={onSignOut} activeOpacity={0.85}>
+        <Text style={styles.recoveryGhostText}>Sign out</Text>
+      </TouchableOpacity>
+    </>
   );
 }
