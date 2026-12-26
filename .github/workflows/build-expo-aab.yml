@@ -219,7 +219,17 @@ jobs:
           set -euo pipefail
           cd mobile/android
           chmod +x gradlew
+          # -P flags win over gradle.properties:
+          #   reactNativeArchitectures — ship ONLY real-phone ABIs (arm64 +
+          #     armv7). The template's default also packs x86/x86_64, which
+          #     nearly doubles APK/AAB size (~115 MB) for zero benefit.
+          #   android.enableMinifyInReleaseBuilds — R8 off (on-device
+          #     WorkManager/Room startup crash, build 1010). Kept in sync
+          #     with the init script as a second guarantee.
           if ! ./gradlew bundleRelease assembleRelease \
+                -PreactNativeArchitectures=armeabi-v7a,arm64-v8a \
+                -Pandroid.enableMinifyInReleaseBuilds=false \
+                -Pandroid.enableShrinkResourcesInReleaseBuilds=false \
                 --init-script "${GITHUB_WORKSPACE}/ci-signing.gradle" \
                 --no-daemon > expo-build.log 2>&1; then
             echo "::error::gradle bundleRelease/assembleRelease failed"
