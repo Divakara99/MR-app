@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { BookmarkButton } from '@/components/BookmarkIcon';
 import { EmptyState } from '@/components/EmptyState';
 import { useAuth } from '@/context/auth';
 import { useJobs } from '@/context/jobs';
@@ -28,13 +29,16 @@ import {
   FREE_DAILY_JOB_LIMIT,
   emptyDailyAccess,
   getJobAccessKind,
-  loadApplied,
   loadDailyAccess,
   loadTierInfo,
-  saveApplied,
   saveDailyAccess,
 } from '@/lib/reveal';
-import { callUrl, jobFreshnessBadge, type Job } from '@/lib/jobs';
+import {
+  loadAppliedMap,
+  recordApplicationChannel,
+  type AppliedMap,
+} from '@/lib/applications';
+import { callUrl, fmtPostedDate, jobFreshnessBadge, type Job } from '@/lib/jobs';
 import { openExternal } from '@/lib/open';
 import { shareJob } from '@/lib/share';
 import { supabase } from '@/lib/supabase';
@@ -131,17 +135,6 @@ const ageFromIso = (iso: string): number | null => {
   return age >= 0 && age < 120 ? age : null;
 };
 
-/** Respectful greeting to the hiring manager: "Hi Santhosh sir,". Existing
-    honorifics in the stored name are kept as-is; unknown name -> Hiring Team. */
-const recruiterGreeting = (name: string): string => {
-  const clean = name.trim().replace(/\s+/g, ' ');
-  if (!clean) return 'Hi Hiring Team,';
-  if (/\b(sir|madam|ma'?am|maam|sir')\b/i.test(clean)) return `Hi ${clean},`;
-  const first = clean.split(' ')[0];
-  const pretty = first.charAt(0).toUpperCase() + first.slice(1);
-  return `Hi ${pretty} sir,`;
-};
-
 type ProfileLike = { name?: string; mobile?: string; email?: string; profile?: Record<string, unknown> | null } | null;
 
 /** Required My-Profile fields the candidate must fill before applying. */
@@ -172,7 +165,7 @@ export default function JobDetailsScreen() {
   const [tierInfo, setTierInfo] = useState<TierInfo | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [applied, setApplied] = useState<string[]>([]);
+  const [appliedMap, setAppliedMap] = useState<AppliedMap>({});
   const [adBusy, setAdBusy] = useState(false);
   const [applyBusy, setApplyBusy] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
@@ -183,12 +176,12 @@ export default function JobDetailsScreen() {
     const [access, tier, appliedList, profiles] = await Promise.all([
       loadDailyAccess(),
       loadTierInfo(),
-      loadApplied(),
+      loadAppliedMap(),
       supabase.rpc('list_auth_profiles_for_current_user'),
     ]);
     setDaily(access);
     setTierInfo(tier);
-    setApplied(appliedList);
+    setAppliedMap(appliedList);
     if (Array.isArray(profiles.data) && profiles.data.length > 0) {
       setProfile(profiles.data[0] as Profile);
     }
@@ -258,7 +251,10 @@ export default function JobDetailsScreen() {
   const contactVisible = revealedNow || Boolean(extras.phone);
 
   const recruiterBlocked = profile?.role === 'recruiter';
-  const appliedNow = applied.includes(job.id);
+  const appliedCh = appliedMap[job.id] ?? {};
+  const appliedWa = Boolean(appliedCh.whatsapp);
+  const appliedMail = Boolean(appliedCh.email);
+  const appliedAny = appliedWa || appliedMail;
 
   const freshness = jobFreshnessBadge(job);
   const telUrl = contactVisible ? callUrl(job.phone) : '';
@@ -400,9 +396,9 @@ export default function JobDetailsScreen() {
       value && value.trim() ? `• ${label}: ${value.trim()}` : undefined;
 
     const lines: (string | undefined)[] = [
-      recruiterGreeting(job.contactPerson),
+      'Dear Sir/Madam,',
       '',
-      `I would like to apply for the ${job.title} vacancy at ${companyLabel}${job.hq ? ` (${job.hq})` : ''} posted on Pharma Jobs Sales.`,
+      `I am writing to apply for the ${job.title} position at ${companyLabel}${job.hq ? ` (${job.hq})` : ''} posted on Pharma Jobs Sales. I would be grateful if you would consider my application; my full details are below.`,
       '',
       'Candidate details:',
       `• Name: ${profile?.name || '—'}`,
@@ -475,10 +471,8 @@ export default function JobDetailsScreen() {
     return lines.filter((line) => line !== undefined).join('\n');
   };
 
-  const markApplied = () => {
-    const next = applied.includes(job.id) ? applied : [...applied, job.id];
-    setApplied(next);
-    void saveApplied(next);
+  const markApplied = (channel: 'whatsapp' | 'email') => {
+    void recordApplicationChannel(appliedMap, job.id, channel).then(setAppliedMap);
   };
 
   const openWhatsApp = () => {
@@ -522,10 +516,9 @@ export default function JobDetailsScreen() {
       Alert.alert('Job Seeker account only', 'Login with your Job Seeker account to apply — your filled profile goes with the application.');
       return;
     }
-    if (appliedNow) {
-      Alert.alert('Already applied ✅', 'You have already applied to this vacancy.');
-      return;
-    }
+    // Applying again is allowed — channels are tracked separately, so a
+    // WhatsApp application does not block an Email application (and either
+    // can be re-sent).
     // Required profile details must be filled in My Profile before applying.
     const missing = missingProfileFields(profile);
     if (missing.length > 0) {
@@ -561,7 +554,6 @@ export default function JobDetailsScreen() {
     setApplyBusy(true);
     const ad = await showInterstitialAd(); // real AdMob interstitial
     setApplyBusy(false);
-    markApplied();
 
     const digits = job.phone.replace(/\D/g, '');
     const waDigits = digits.length === 10 ? `91${digits}` : digits;
@@ -569,13 +561,21 @@ export default function JobDetailsScreen() {
     const hasMail = Boolean(job.email);
 
     if (channel === 'mail') {
-      if (hasMail) openEmail();
-      else Alert.alert('No email address', 'This vacancy has no email contact listed.');
+      if (hasMail) {
+        markApplied('email');
+        openEmail();
+      } else {
+        Alert.alert('No email address', 'This vacancy has no email contact listed.');
+      }
       return;
     }
     if (channel === 'whatsapp') {
-      if (hasWa) openWhatsApp();
-      else Alert.alert('No WhatsApp number', 'This vacancy has no WhatsApp contact — use Gmail / email instead.');
+      if (hasWa) {
+        markApplied('whatsapp');
+        openWhatsApp();
+      } else {
+        Alert.alert('No WhatsApp number', 'This vacancy has no WhatsApp contact — use Gmail / email instead.');
+      }
       return;
     }
     // Apply Now: handoff chooser — WhatsApp or Gmail, prefilled either way.
@@ -585,8 +585,13 @@ export default function JobDetailsScreen() {
     }
     if (hasWa !== hasMail) {
       // Only one channel exists on this vacancy — open it directly.
-      if (hasWa) openWhatsApp();
-      else openEmail();
+      if (hasWa) {
+        markApplied('whatsapp');
+        openWhatsApp();
+      } else {
+        markApplied('email');
+        openEmail();
+      }
       if (ad !== 'shown') {
         // Real ad could not serve (preview/no fill) — apply still completes;
         // unlock NEVER falls back like this (rewarded must be earned).
@@ -608,8 +613,7 @@ export default function JobDetailsScreen() {
       <Header
         title="Job Details"
         onBack={() => router.back()}
-        rightLabel={saved ? '🔖' : '📑'}
-        onRight={onToggleSave}
+        rightElement={<BookmarkButton saved={saved} onPress={onToggleSave} />}
         onShare={() => void shareJob(job)}
       />
 
@@ -651,7 +655,7 @@ export default function JobDetailsScreen() {
           <MetaRow label="Salary" value={job.ctc} />
           <MetaRow label="Qualification" value={job.qual} />
           <MetaRow label="Vacancies" value={job.vacancies ? String(job.vacancies) : ''} />
-          <MetaRow label="Posted" value={job.posted} />
+          <MetaRow label="Posted" value={fmtPostedDate(job) || "—"} />
         </Section>
 
         {paragraphs.length > 0 ? (
@@ -748,26 +752,44 @@ export default function JobDetailsScreen() {
         {/* APPLY — one real AdMob interstitial for every plan */}
         <Section title="Apply">
           <TouchableOpacity
-            disabled={applyBusy || appliedNow}
+            disabled={applyBusy}
             onPress={() => void onApply()}
             style={[
               styles.applyBtn,
-              appliedNow && styles.applyBtnDone,
+              appliedAny && styles.applyBtnDone,
               applyBusy && { opacity: 0.7 },
             ]}
             activeOpacity={0.85}
           >
             {applyBusy ? <ActivityIndicator color="#fff" /> : null}
             <Text style={styles.applyBtnText}>
-              {appliedNow ? '✓ Applied' : applyBusy ? 'Preparing real ad…' : 'Apply Now'}
+              {appliedWa && appliedMail
+                ? '✓ Applied — Send Again'
+                : appliedAny
+                  ? 'Apply via the Other Channel'
+                  : applyBusy
+                    ? 'Preparing real ad…'
+                    : 'Apply Now'}
             </Text>
           </TouchableOpacity>
+          {appliedAny ? (
+            <View style={styles.appliedChips}>
+              {appliedWa ? (
+                <View style={[styles.appliedChip, styles.appliedChipWa]}>
+                  <Text style={styles.appliedChipText}>✓ Applied via WhatsApp</Text>
+                </View>
+              ) : null}
+              {appliedMail ? (
+                <View style={[styles.appliedChip, styles.appliedChipMail]}>
+                  <Text style={styles.appliedChipText}>✓ Applied via Email</Text>
+                </View>
+              ) : null}
+            </View>
+          ) : null}
           <Text style={styles.contactHint}>
-            {appliedNow
-              ? 'Your details were handed off to the recruiter.'
-              : contactVisible
-                ? 'Contact revealed — tap Apply Now and choose WhatsApp or Gmail. Your greeting, full profile and app link go prefilled. One real ad plays first.'
-                : 'Reveal the hiring contact first, then Apply Now shows the WhatsApp / Gmail choice with your message prefilled.'}
+            {contactVisible
+              ? 'Contact revealed — tap Apply and choose WhatsApp or Gmail. You can send through BOTH channels; each is tracked separately. One real ad plays first.'
+              : 'Reveal the hiring contact first, then Apply shows the WhatsApp / Gmail choice with your message prefilled.'}
           </Text>
         </Section>
 
@@ -798,7 +820,7 @@ export default function JobDetailsScreen() {
             <View style={styles.sendHandle} />
             <Text style={styles.sendTitle}>Send your application</Text>
             <Text style={styles.sendSub} numberOfLines={2}>
-              {recruiterGreeting(job.contactPerson).replace(',', '')} · full profile filled · app link attached
+              Dear Sir/Madam · full profile filled · app link attached · channels tracked separately
             </Text>
             {(() => {
               const digits = job.phone.replace(/\D/g, '');
@@ -811,6 +833,7 @@ export default function JobDetailsScreen() {
                   activeOpacity={0.85}
                   onPress={() => {
                     setSendOpen(false);
+                    markApplied('whatsapp');
                     openWhatsApp();
                   }}
                 >
@@ -824,6 +847,7 @@ export default function JobDetailsScreen() {
                 activeOpacity={0.85}
                 onPress={() => {
                   setSendOpen(false);
+                  markApplied('email');
                   openEmail();
                 }}
               >
@@ -843,13 +867,13 @@ export default function JobDetailsScreen() {
 function Header({
   title,
   onBack,
-  rightLabel,
+  rightElement,
   onRight,
   onShare,
 }: {
   title: string;
   onBack: () => void;
-  rightLabel?: string;
+  rightElement?: ReactNode;
   onRight?: () => void;
   onShare?: () => void;
 }) {
@@ -875,14 +899,14 @@ function Header({
             <Text style={styles.headerSharePill}>Share</Text>
           </TouchableOpacity>
         ) : null}
-        {rightLabel ? (
+        {rightElement ? (
           <TouchableOpacity
             onPress={onRight}
             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
             style={styles.headerBtn}
             accessibilityLabel="Toggle bookmark"
           >
-            <Text style={styles.headerBookmark}>{rightLabel}</Text>
+            {rightElement}
           </TouchableOpacity>
         ) : null}
       </View>
@@ -891,6 +915,16 @@ function Header({
 }
 
 const styles = StyleSheet.create({
+  appliedChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
+  appliedChip: {
+    backgroundColor: '#DCFCE7',
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  appliedChipWa: { backgroundColor: '#DCFCE7' },
+  appliedChipMail: { backgroundColor: '#DBEAFE' },
+  appliedChipText: { fontSize: 12, fontWeight: '700', color: '#14532D' },
   safe: { flex: 1, backgroundColor: colors.background },
   header: {
     backgroundColor: colors.primary,

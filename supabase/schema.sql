@@ -1025,7 +1025,8 @@ returns table (
   record_id text,
   record_position integer,
   payload jsonb,
-  updated_at timestamptz
+  updated_at timestamptz,
+  created_at timestamptz
 )
 language plpgsql
 stable
@@ -1045,7 +1046,7 @@ begin
   if p_collection_key = 'jobs' then
     -- Live vacancies are member data; signed-in users/Admin may read them.
     return query
-    select r.record_id, r.record_position, r.payload, r.updated_at
+    select r.record_id, r.record_position, r.payload, r.updated_at, r.created_at
     from public.app_sync_records r
     where r.collection_key = 'jobs'
     order by r.record_position asc, r.updated_at desc;
@@ -1058,7 +1059,7 @@ begin
       return;
     end if;
     return query
-    select r.record_id, r.record_position, r.payload, r.updated_at
+    select r.record_id, r.record_position, r.payload, r.updated_at, r.created_at
     from public.app_sync_records r
     where r.collection_key = 'pending_jobs'
     order by r.record_position asc, r.updated_at desc;
@@ -1069,7 +1070,7 @@ begin
   -- sees all; a signed-in member sees only records whose mobile/email match
   -- one of that member's own Auth-linked profiles. Guests see none remotely.
   return query
-  select r.record_id, r.record_position, r.payload, r.updated_at
+  select r.record_id, r.record_position, r.payload, r.updated_at, r.created_at
   from public.app_sync_records r
   where r.collection_key = p_collection_key
     and (
@@ -2098,3 +2099,139 @@ $$;
 -- Google Play purchase tokens live only in the private service-role ledger;
 -- browser/Admin purchase RPCs expose Google order IDs only, and the manual
 -- Admin status RPC refuses to override Google-verified purchase rows.
+
+-- =============================================================================
+-- 8. Mobile job applications (Expo app) — one row per mobile + job + channel
+-- =============================================================================
+-- A seeker may apply to the same vacancy through BOTH WhatsApp and Email;
+-- channels are tracked separately with the first application date each.
+-- Job data lives in app_sync_records (collection_key='jobs'), so the list
+-- RPC joins the payload for title/company/hq. Only the linked owner reads
+-- their own rows; writes go through record_app_application (auth-checked).
+
+create table if not exists public.app_job_applications (
+  id uuid primary key default gen_random_uuid(),
+  mobile text not null check (mobile ~ '^[6-9][0-9]{9}$'),
+  job_id text not null check (char_length(job_id) between 1 and 160),
+  channel text not null check (channel in ('whatsapp', 'email')),
+  applied_at timestamptz not null default now(),
+  created_at timestamptz not null default now(),
+  unique (mobile, job_id, channel)
+);
+
+create index if not exists app_job_applications_mobile_idx
+  on public.app_job_applications (mobile, applied_at desc);
+create index if not exists app_job_applications_job_idx
+  on public.app_job_applications (job_id);
+
+alter table public.app_job_applications enable row level security;
+revoke all on table public.app_job_applications from public, anon, authenticated;
+
+create or replace function public.record_app_application(p_job_id text, p_channel text)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_mobile text;
+begin
+  if p_channel not in ('whatsapp', 'email')
+     or p_job_id is null
+     or char_length(trim(p_job_id)) not between 1 and 160
+     or auth.uid() is null then
+    return false;
+  end if;
+
+  select a.mobile into v_mobile
+  from public.app_accounts a
+  where a.role = 'seeker'
+    and a.auth_user_id = auth.uid()
+  limit 1;
+  if v_mobile is null then
+    return false;
+  end if;
+
+  -- The vacancy must exist (live jobs collection).
+  if not exists (
+    select 1 from public.app_sync_records r
+    where r.collection_key = 'jobs' and r.record_id = trim(p_job_id)
+  ) then
+    return false;
+  end if;
+
+  -- Keep the FIRST application date per channel (re-sends do not reset it).
+  insert into public.app_job_applications (mobile, job_id, channel)
+  values (v_mobile, trim(p_job_id), p_channel)
+  on conflict (mobile, job_id, channel) do nothing;
+
+  return true;
+end;
+$$;
+
+create or replace function public.list_app_applications_for_current_user()
+returns table (
+  job_id text,
+  channel text,
+  applied_at timestamptz,
+  title text,
+  company text,
+  hq text
+)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select r.job_id,
+         r.channel,
+         r.applied_at,
+         coalesce(j.payload #>> '{title}', '') as title,
+         coalesce(j.payload #>> '{company}', '') as company,
+         coalesce(j.payload #>> '{hq}', '') as hq
+  from public.app_job_applications r
+  left join public.app_sync_records j
+    on j.collection_key = 'jobs' and j.record_id = r.job_id
+  where r.mobile = (
+    select a.mobile from public.app_accounts a
+    where a.role = 'seeker' and a.auth_user_id = auth.uid()
+    limit 1
+  )
+    and auth.uid() is not null
+  order by r.applied_at desc;
+$$;
+
+revoke all on function public.record_app_application(text, text) from public, anon, authenticated;
+revoke all on function public.list_app_applications_for_current_user() from public, anon, authenticated;
+grant execute on function public.record_app_application(text, text) to authenticated;
+grant execute on function public.list_app_applications_for_current_user() to authenticated;
+
+-- =============================================================================
+-- 9. Admin: every mobile application (for dashboards/exports)
+-- =============================================================================
+create or replace function public.admin_list_app_applications()
+returns table (
+  mobile text,
+  job_id text,
+  channel text,
+  applied_at timestamptz,
+  title text,
+  company text
+)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select r.mobile, r.job_id, r.channel, r.applied_at,
+         coalesce(j.payload #>> '{title}', '') as title,
+         coalesce(j.payload #>> '{company}', '') as company
+  from public.app_job_applications r
+  left join public.app_sync_records j
+    on j.collection_key = 'jobs' and j.record_id = r.job_id
+  where public.is_current_user_admin()
+  order by r.applied_at desc;
+$$;
+
+revoke all on function public.admin_list_app_applications() from public, anon, authenticated;
+grant execute on function public.admin_list_app_applications() to authenticated;
