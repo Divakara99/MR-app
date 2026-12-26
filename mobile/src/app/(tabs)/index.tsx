@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   FlatList,
   Modal,
@@ -16,10 +16,12 @@ import { EmptyState } from '@/components/EmptyState';
 import { JobCard } from '@/components/JobCard';
 import { SkeletonList } from '@/components/Skeleton';
 import { useJobs } from '@/context/jobs';
+import { loadBookmarks, saveBookmarks, toggleBookmark } from '@/lib/bookmarks';
 import {
   EMPTY_FILTERS,
   filterJobs,
   uniqueJobValues,
+  type Job,
   type JobFilters,
 } from '@/lib/jobs';
 import { colors, radius } from '@/lib/theme';
@@ -37,6 +39,19 @@ export default function JobFeedScreen() {
   const { jobs, loading, refreshing, error, reload, refresh } = useJobs();
   const [filters, setFilters] = useState<JobFilters>(EMPTY_FILTERS);
   const [modal, setModal] = useState<ChipKey | null>(null);
+  const [bookmarks, setBookmarks] = useState<Job[]>([]);
+
+  useEffect(() => {
+    void loadBookmarks().then(setBookmarks);
+  }, []);
+
+  const onToggleSave = useCallback((job: Job) => {
+    setBookmarks((prev) => {
+      const next = toggleBookmark(prev, job);
+      void saveBookmarks(next);
+      return next;
+    });
+  }, []);
 
   const options = useMemo(() => {
     if (modal === 'state') return uniqueJobValues(jobs, 'state');
@@ -153,7 +168,12 @@ export default function JobFeedScreen() {
         data={filtered}
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => (
-          <JobCard job={item} onPress={() => openJob(item.id)} />
+          <JobCard
+            job={item}
+            saved={bookmarks.some((b) => b.id === item.id)}
+            onToggleSave={() => onToggleSave(item)}
+            onPress={() => openJob(item.id)}
+          />
         )}
         contentContainerStyle={styles.listContent}
         refreshControl={
