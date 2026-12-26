@@ -1,20 +1,48 @@
-import { useState } from 'react';
-import { Linking, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { router } from 'expo-router';
-import { LEGAL_POLICY_DATE, PRIVACY_SECTIONS, SUPPORT_EMAIL, SUPPORT_TICKET_REASONS, TERMS_SECTIONS } from '@/lib/legal';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import {
+  LEGAL_POLICY_DATE,
+  PRIVACY_SECTIONS,
+  SUPPORT_EMAIL,
+  SUPPORT_TICKET_REASONS,
+  TERMS_SECTIONS,
+} from '@/lib/legal';
+import {
+  loadMyTickets,
+  statusColors,
+  statusLabel,
+  submitTicket,
+  type SupportTicket,
+} from '@/lib/support';
 import { colors } from '@/lib/theme';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 type Tab = 'privacy' | 'terms' | 'support';
 
+/**
+ * Privacy Policy & Legal — one screen, three tabs:
+ *   Privacy Policy | Terms | Support (Raise Ticket + My Tickets tracking).
+ * The Support tab is a real ticket system: submit (Subject, Category,
+ * Description) and track Ticket ID, date, status badge and Admin updates.
+ */
 export default function LegalScreen() {
-  const [tab, setTab] = useState<Tab>('privacy');
+  const params = useLocalSearchParams<{ tab?: string }>();
+  const [tab, setTab] = useState<Tab>(params.tab === 'support' ? 'support' : 'privacy');
   const sections = tab === 'privacy' ? PRIVACY_SECTIONS : TERMS_SECTIONS;
 
   const openMail = () => {
-    Linking.openURL(`mailto:${SUPPORT_EMAIL}`).catch(() =>
-      Alert2('Email', 'No email app is available on this device.'),
-    );
+    Alert.alert('Support email', SUPPORT_EMAIL, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Open Email',
+        onPress: () => {
+          if (typeof window !== 'undefined' && typeof window.open === 'function') {
+            window.open(`mailto:${SUPPORT_EMAIL}`);
+          }
+        },
+      },
+    ]);
   };
 
   return (
@@ -23,7 +51,7 @@ export default function LegalScreen() {
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn} hitSlop={10}>
           <Text style={styles.backGlyph}>‹</Text>
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Legal &amp; Support</Text>
+        <Text style={styles.headerTitle}>Privacy Policy &amp; Legal</Text>
       </View>
 
       <View style={styles.tabs}>
@@ -42,74 +70,212 @@ export default function LegalScreen() {
         ))}
       </View>
 
-      <ScrollView contentContainerStyle={styles.body}>
-        {tab === 'support' ? (
-          <View style={styles.supportWrap}>
-            <View style={styles.supportCard}>
-              <Text style={styles.supportTitle}>Contact Support</Text>
-              <Text style={styles.supportBody}>
-                For privacy questions, data requests or account help, email{' '}
-                <Text style={styles.mail} onPress={openMail}>{SUPPORT_EMAIL}</Text> or raise a support
-                ticket from the AI Assistant. Include your registered mobile number and ticket number, if
-                available, so Admin can identify your request quickly.
-              </Text>
-              <TouchableOpacity style={styles.supportBtn} onPress={() => router.push('/ai')}>
-                <Text style={styles.supportBtnText}>✨ Raise Support Ticket in AI Chat</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.supportBtnGhost} onPress={openMail}>
-                <Text style={styles.supportBtnGhostText}>✉ Email {SUPPORT_EMAIL}</Text>
-              </TouchableOpacity>
+      {tab === 'support' ? (
+        <SupportPanel />
+      ) : (
+        <ScrollView contentContainerStyle={styles.body}>
+          <Text style={styles.effective}>Effective {LEGAL_POLICY_DATE}</Text>
+          {sections.map((section) => (
+            <View key={section.title} style={styles.section}>
+              <Text style={styles.sectionTitle}>{section.title}</Text>
+              {section.intro ? <Text style={styles.intro}>{section.intro}</Text> : null}
+              {section.bullets.map((bullet, i) => (
+                <Text key={i} style={styles.bullet}>
+                  • {bullet}
+                </Text>
+              ))}
             </View>
-
-            <View style={styles.supportCard}>
-              <Text style={styles.supportTitle}>Proper reasons for a ticket</Text>
-              <View style={styles.reasonList}>
-                {SUPPORT_TICKET_REASONS.map((r) => (
-                  <View key={r} style={styles.reason}>
-                    <Text style={styles.reasonText}>{r}</Text>
-                  </View>
-                ))}
-              </View>
-            </View>
-
-            <View style={styles.supportCard}>
-              <Text style={styles.supportTitle}>Job safety</Text>
-              <Text style={styles.supportBody}>
-                Never pay money to any person promising a job. Report suspicious vacancy or payment
-                requests through the support ticket option in AI Assistant.
-              </Text>
-            </View>
-          </View>
-        ) : (
-          <>
-            <Text style={styles.effective}>Effective {LEGAL_POLICY_DATE}</Text>
-            {sections.map((section) => (
-              <View key={section.title} style={styles.section}>
-                <Text style={styles.sectionTitle}>{section.title}</Text>
-                {section.intro ? <Text style={styles.intro}>{section.intro}</Text> : null}
-                {section.bullets.map((bullet, i) => (
-                  <Text key={i} style={styles.bullet}>
-                    • {bullet}
-                  </Text>
-                ))}
-              </View>
-            ))}
-            <Text style={styles.footer}>
-              Pharma Jobs Sales • The MR to NSM Jobs Network • Managed by M Divakar Reddy
-            </Text>
-          </>
-        )}
-        <View style={{ height: 44 }} />
-      </ScrollView>
+          ))}
+          <Text style={styles.footer}>
+            Pharma Jobs Sales • The MR to NSM Jobs Network • Managed by M Divakar Reddy
+          </Text>
+        </ScrollView>
+      )}
     </SafeAreaView>
   );
 }
 
-function Alert2(title: string, message: string) {
-  // Local helper so this screen never imports Alert just for one case.
-  if (typeof window !== 'undefined' && typeof window.alert === 'function') {
-    window.alert(`${title}\n\n${message}`);
-  }
+/** Raise Ticket form + My Tickets tracking (status badges + Admin updates). */
+function SupportPanel() {
+  const [tickets, setTickets] = useState<SupportTicket[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [subject, setSubject] = useState('');
+  const [category, setCategory] = useState('');
+  const [details, setDetails] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const rows = await loadMyTickets();
+      setTickets(rows);
+    } catch {
+      /* list stays empty — form still usable */
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const submit = async () => {
+    if (subject.trim().length < 4) {
+      Alert.alert('Support ticket', 'Enter a clear subject (at least 4 characters).');
+      return;
+    }
+    if (!category) {
+      Alert.alert('Support ticket', 'Choose the reason/category for your ticket.');
+      return;
+    }
+    if (details.trim().length < 20) {
+      Alert.alert(
+        'Support ticket',
+        'Please explain your issue in at least 20 characters so Admin can understand it clearly.',
+      );
+      return;
+    }
+    if (details.length > 1000) {
+      return Alert.alert('Support ticket', 'Please keep the issue details within 1000 characters.');
+    }
+    setBusy(true);
+    try {
+      const { ticketNo } = await submitTicket({
+        subject: subject.trim(),
+        category,
+        details: details.trim(),
+      });
+      setSubject('');
+      setCategory('');
+      setDetails('');
+      await load();
+      Alert.alert(
+        'Support ticket raised ✅',
+        `${ticketNo} — Admin will review it. Track it under My Tickets below. For urgent help, email ${SUPPORT_EMAIL} and mention your ticket number.`,
+      );
+    } catch (e) {
+      Alert.alert('Could not raise ticket', e instanceof Error ? e.message : 'Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const openMail = () => {
+    Alert.alert('Support email', SUPPORT_EMAIL, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Open Email',
+        onPress: () => {
+          if (typeof window !== 'undefined' && typeof window.open === 'function') {
+            window.open(`mailto:${SUPPORT_EMAIL}`);
+          }
+        },
+      },
+    ]);
+  };
+
+  return (
+    <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+      {/* Raise ticket form */}
+      <View style={styles.section}>
+        <Text style={styles.formTitle}>Raise a Support Ticket</Text>
+        <Text style={styles.label}>Subject</Text>
+        <TextInput
+          style={styles.input}
+          value={subject}
+          onChangeText={setSubject}
+          placeholder="Short summary, e.g. Payment not activated"
+          placeholderTextColor="#94A3B8"
+          maxLength={120}
+        />
+        <Text style={styles.label}>Category</Text>
+        <View style={styles.reasonWrap}>
+          {SUPPORT_TICKET_REASONS.map((r) => (
+            <TouchableOpacity
+              key={r}
+              onPress={() => setCategory(r)}
+              style={[styles.reason, category === r && styles.reasonOn]}
+              activeOpacity={0.8}
+            >
+              <Text style={[styles.reasonText, category === r && styles.reasonTextOn]}>{r}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+        <Text style={styles.label}>Description</Text>
+        <TextInput
+          style={[styles.input, styles.inputMultiline]}
+          value={details}
+          onChangeText={setDetails}
+          placeholder="Explain your issue clearly (min 20 characters). Include your registered mobile number."
+          placeholderTextColor="#94A3B8"
+          multiline
+          numberOfLines={5}
+          maxLength={1000}
+        />
+        <TouchableOpacity
+          style={[styles.submitBtn, busy && { opacity: 0.6 }]}
+          onPress={() => void submit()}
+          disabled={busy}
+          activeOpacity={0.85}
+        >
+          {busy ? <ActivityIndicator color="#fff" /> : null}
+          <Text style={styles.submitBtnText}>{busy ? 'Submitting…' : 'Submit Ticket'}</Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* My tickets / tracking */}
+      <View style={styles.section}>
+        <View style={styles.trackHead}>
+          <Text style={styles.formTitle}>My Tickets</Text>
+          <TouchableOpacity onPress={() => void load()} hitSlop={8}>
+            <Text style={styles.refreshText}>↻ Refresh</Text>
+          </TouchableOpacity>
+        </View>
+        {loading ? (
+          <ActivityIndicator color={colors.primary} style={{ marginVertical: 14 }} />
+        ) : tickets.length === 0 ? (
+          <Text style={styles.emptyText}>
+            No tickets yet. Raise one above — it appears here with its Ticket ID, date and status.
+          </Text>
+        ) : (
+          <View style={styles.ticketList}>
+            {tickets.map((t) => {
+              const tone = statusColors(t.status);
+              const adminReply = (t.reply ?? t.adminReply ?? '').trim();
+              return (
+                <View key={t.id} style={styles.ticketCard}>
+                  <View style={styles.ticketTop}>
+                    <Text style={styles.ticketNo}>{t.ticketNo ?? t.id.slice(0, 16)}</Text>
+                    <View style={[styles.statusBadge, { backgroundColor: tone.bg }]}>
+                      <Text style={[styles.statusBadgeText, { color: tone.fg }]}>
+                        {statusLabel(t.status)}
+                      </Text>
+                    </View>
+                  </View>
+                  <Text style={styles.ticketSubject}>{t.subject ?? '(no subject)'}</Text>
+                  <Text style={styles.ticketMeta}>
+                    {t.category ? `${t.category} • ` : ''}
+                    {t.createdAt ? `Raised ${t.createdAt}` : ''}
+                  </Text>
+                  {adminReply ? (
+                    <View style={styles.replyBox}>
+                      <Text style={styles.replyLabel}>Admin reply / update</Text>
+                      <Text style={styles.replyText}>{adminReply}</Text>
+                    </View>
+                  ) : null}
+                </View>
+              );
+            })}
+          </View>
+        )}
+      </View>
+
+      <Text style={styles.footer}>
+        Urgent? Email <Text style={styles.mail} onPress={openMail}>{SUPPORT_EMAIL}</Text> with your ticket number.
+      </Text>
+      <View style={{ height: 44 }} />
+    </ScrollView>
+  );
 }
 
 const styles = StyleSheet.create({
@@ -133,16 +299,45 @@ const styles = StyleSheet.create({
   intro: { fontSize: 13, color: '#475569', lineHeight: 19.5, fontWeight: '600' },
   bullet: { fontSize: 12.5, color: '#334155', lineHeight: 19.5, fontWeight: '500' },
   footer: { fontSize: 11.5, color: '#94a3b8', textAlign: 'center', fontWeight: '700', marginTop: 6 },
-  supportWrap: { gap: 12 },
-  supportCard: { backgroundColor: '#fff', borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 16, padding: 16, gap: 10 },
-  supportTitle: { fontSize: 15.5, fontWeight: '900', color: '#0f172a' },
-  supportBody: { fontSize: 13, color: '#475569', lineHeight: 20 },
   mail: { color: '#0284c7', fontWeight: '900' },
-  supportBtn: { backgroundColor: '#0284c7', borderRadius: 999, paddingVertical: 14, alignItems: 'center' },
-  supportBtnText: { color: '#fff', fontWeight: '900', fontSize: 14 },
-  supportBtnGhost: { borderWidth: 1.5, borderColor: '#cbd5e1', borderRadius: 999, paddingVertical: 13, alignItems: 'center' },
-  supportBtnGhostText: { color: '#334155', fontWeight: '900', fontSize: 13.5 },
-  reasonList: { gap: 7 },
-  reason: { backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9 },
-  reasonText: { fontSize: 12.5, fontWeight: '700', color: '#334155' },
+  formTitle: { fontSize: 15.5, fontWeight: '900', color: '#0f172a' },
+  label: { fontSize: 12, fontWeight: '800', color: colors.textMuted, marginTop: 6 },
+  input: {
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1.5,
+    borderColor: '#e2e8f0',
+    borderRadius: 12,
+    paddingHorizontal: 13,
+    paddingVertical: 11,
+    fontSize: 14,
+    color: colors.text,
+  },
+  inputMultiline: { minHeight: 110, textAlignVertical: 'top' },
+  reasonWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  reason: {
+    backgroundColor: '#f8fafc', borderWidth: 1.5, borderColor: '#e2e8f0', borderRadius: 999,
+    paddingHorizontal: 12, paddingVertical: 8,
+  },
+  reasonOn: { backgroundColor: colors.primarySoft, borderColor: colors.primary },
+  reasonText: { fontSize: 12, fontWeight: '700', color: '#334155' },
+  reasonTextOn: { color: colors.primaryDark },
+  submitBtn: {
+    backgroundColor: colors.primary, borderRadius: 999, paddingVertical: 14,
+    alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 8, marginTop: 10,
+  },
+  submitBtnText: { color: '#fff', fontWeight: '900', fontSize: 14 },
+  trackHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  refreshText: { color: colors.primary, fontWeight: '900', fontSize: 13 },
+  emptyText: { color: '#64748b', fontSize: 13, lineHeight: 20, fontWeight: '600' },
+  ticketList: { gap: 10, marginTop: 4 },
+  ticketCard: { backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 12, padding: 12, gap: 5 },
+  ticketTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  ticketNo: { fontSize: 12.5, fontWeight: '900', color: colors.primaryDark },
+  statusBadge: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
+  statusBadgeText: { fontSize: 11, fontWeight: '900' },
+  ticketSubject: { fontSize: 14, fontWeight: '800', color: '#0f172a' },
+  ticketMeta: { fontSize: 11.5, color: '#64748b', fontWeight: '700' },
+  replyBox: { backgroundColor: '#EFF6FF', borderRadius: 10, padding: 10, gap: 3, marginTop: 2 },
+  replyLabel: { fontSize: 10.5, fontWeight: '900', color: '#1d4ed8', letterSpacing: 0.4 },
+  replyText: { fontSize: 12.5, color: '#1e3a8a', lineHeight: 18, fontWeight: '600' },
 });

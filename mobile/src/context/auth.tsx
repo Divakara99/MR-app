@@ -1,12 +1,19 @@
 import type { Session } from '@supabase/supabase-js';
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { checkIsAdmin } from '@/lib/admin';
 import { supabase } from '@/lib/supabase';
+
+export type MemberRole = 'seeker' | 'recruiter' | 'admin';
 
 type AuthContextValue = {
   session: Session | null;
   loading: boolean;
+  /** Role fetched from Supabase (never guessed client-side). Null until loaded. */
+  role: MemberRole | null;
+  /** Re-fetches the role from the database (after sign-in / profile changes). */
+  refreshRole: () => Promise<MemberRole | null>;
   /** Email + password sign in. Throws Error(message) on failure. */
   signIn: (email: string, password: string) => Promise<void>;
   /** Returns 'pending' when email confirmation is required first. */
@@ -37,28 +44,71 @@ const friendlyAuthError = (message: string): string => {
   return message || 'Something went wrong. Please try again.';
 };
 
+/**
+ * The signed-in member's role, ALWAYS read from Supabase:
+ *  - admin  → the allowlisted app_admins account (checkIsAdmin RPC)
+ *  - recruiter / seeker → role on the auth-linked profile row
+ * Session restore (onAuthStateChange) re-fetches it, so a recruiter or admin
+ * is never routed into the Job Seeker dashboard after reopening the app.
+ */
+async function fetchRole(session: Session | null): Promise<MemberRole | null> {
+  if (!session?.user.id) return null;
+  try {
+    if (await checkIsAdmin(session.user.id)) return 'admin';
+  } catch {
+    /* fall through to profile lookup */
+  }
+  try {
+    const { data } = await supabase.rpc('list_auth_profiles_for_current_user');
+    if (Array.isArray(data) && data.length > 0) {
+      const role = (data[0] as { role?: string }).role;
+      if (role === 'recruiter') return 'recruiter';
+      if (role === 'seeker') return 'seeker';
+    }
+  } catch {
+    /* offline — keep previous role */
+  }
+  return null;
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
+  const [role, setRole] = useState<MemberRole | null>(null);
+  const roleFor = useRef<Session | null>(null);
+
+  const refreshRole = useCallback(async (): Promise<MemberRole | null> => {
+    const next = await fetchRole(session);
+    setRole(next);
+    return next;
+  }, [session]);
 
   useEffect(() => {
     let mounted = true;
 
     supabase.auth
       .getSession()
-      .then(({ data }) => {
-        if (mounted) {
-          setSession(data.session ?? null);
-          setLoading(false);
-        }
+      .then(async ({ data }) => {
+        if (!mounted) return;
+        setSession(data.session ?? null);
+        setLoading(false);
+        roleFor.current = data.session ?? null;
+        setRole(await fetchRole(data.session ?? null));
       })
       .catch(() => {
         if (mounted) setLoading(false);
       });
 
-    const { data: subscription } = supabase.auth.onAuthStateChange((_event, next) => {
+    const { data: subscription } = supabase.auth.onAuthStateChange(async (_event, next) => {
+      if (!mounted) return;
       setSession(next ?? null);
       setLoading(false);
+      // Re-fetch the role from the database on every session change —
+      // never route on a stale or guessed role.
+      if (next !== roleFor.current) {
+        roleFor.current = next ?? null;
+        setRole(await fetchRole(next ?? null));
+      }
     });
 
     return () => {
@@ -86,10 +136,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = async () => {
     await supabase.auth.signOut();
+    setRole(null);
+    roleFor.current = null;
   };
 
   return (
-    <AuthContext.Provider value={{ session, loading, signIn, signUp, signOut }}>
+    <AuthContext.Provider value={{ session, loading, role, refreshRole, signIn, signUp, signOut }}>
       {children}
     </AuthContext.Provider>
   );

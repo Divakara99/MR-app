@@ -158,13 +158,12 @@ export default function ProfileScreen() {
 
         <Text style={styles.sectionLabel}>APP</Text>
         <View style={styles.group}>
-          <Row glyph="✨" label="AI Assistant" onPress={() => router.navigate('/ai')} />
-          <Row glyph="👑" label="Plans & Benefits" onPress={() => router.navigate('/plans')} />
-          <Row glyph="💳" label="Payment & My Plan" onPress={() => router.navigate('/payment')} />
+          <Row glyph="👑" label="My Plan & Subscription" onPress={() => router.navigate('/plans')} />
           <Row glyph="📨" label="Applied Jobs" onPress={() => router.push('/applied-jobs')} />
           <Row glyph="👤" label="My Profile" onPress={() => router.push('/my-profile')} />
           <Row glyph="🔗" label="Share App" onPress={() => void shareApp()} />
-          <Row glyph="🔒" label="Privacy Policy" onPress={openPrivacy} />
+          <Row glyph="🔒" label="Privacy Policy & Legal" onPress={openPrivacy} />
+          <Row glyph="🛠" label="Support Tickets" onPress={() => router.push({ pathname: '/legal', params: { tab: 'support' } })} />
         </View>
 
         {isAdminUser && (
@@ -185,19 +184,10 @@ export default function ProfileScreen() {
           {memberRole === 'recruiter' || isAdminUser ? (
             <Row glyph="👥" label="Candidates List" onPress={() => router.push('/candidates')} />
           ) : null}
-          <Row glyph="⚖️" label="Legal & Support" onPress={() => router.push('/legal')} />
         </View>
 
         <Text style={styles.sectionLabel}>ACCOUNT</Text>
         <View style={styles.group}>
-          {memberRole === 'seeker' ? (
-            <Row
-              glyph="🗑️"
-              label="Delete Job Seeker Account"
-              onPress={() => router.push('/delete-account')}
-              danger
-            />
-          ) : null}
           <Row
             glyph="↩️"
             label={busy ? 'Signing out…' : 'Sign Out'}
@@ -221,12 +211,27 @@ export default function ProfileScreen() {
             <Text style={styles.founderNote}>The MR to NSM Jobs Network — managed personally with verified vacancies only.</Text>
           </View>
         </View>
+
+        {/* Delete account — intentionally small & subtle text link */}
+        {memberRole === 'seeker' ? (
+          <Text style={styles.deleteLink} onPress={() => router.push('/delete-account')}>
+            Delete Account
+          </Text>
+        ) : null}
       </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  deleteLink: {
+    fontSize: 13,
+    color: '#DC2626',
+    opacity: 0.75,
+    textAlign: 'center',
+    marginTop: 18,
+    textDecorationLine: 'underline',
+  },
   safe: { flex: 1, backgroundColor: colors.background },
   header: {
     backgroundColor: colors.primary,
