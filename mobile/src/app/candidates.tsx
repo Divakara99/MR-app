@@ -26,6 +26,8 @@ type CandidateProfile = {
 
 type Candidate = { id: string; code: string; profile: CandidateProfile };
 
+type OwnProfile = { name?: string; mobile?: string; email?: string };
+
 const REQUESTED_KEY = 'pjs_requested_candidates';
 
 const getRoleLabel = (role: string) => role || 'Role not filled';
@@ -36,6 +38,7 @@ export default function CandidatesScreen() {
   const [requested, setRequested] = useState<string[]>([]);
   const [isAdmin, setIsAdmin] = useState(false);
   const [role, setRole] = useState<string>('');
+  const [ownProfile, setOwnProfile] = useState<OwnProfile | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async () => {
@@ -46,7 +49,9 @@ export default function CandidatesScreen() {
     ]);
     if (Array.isArray(req)) setRequested(req as string[]);
     if (Array.isArray(profiles.data) && profiles.data.length > 0) {
-      setRole((profiles.data[0] as { role: string }).role ?? '');
+      const me = profiles.data[0] as { role: string; name?: string; mobile?: string; email?: string };
+      setRole(me.role ?? '');
+      setOwnProfile({ name: me.name, mobile: me.mobile, email: me.email });
     }
     if (session?.user.id) setIsAdmin(await checkIsAdmin(session.user.id));
     if (!rows.error && Array.isArray(rows.data)) {
@@ -59,6 +64,19 @@ export default function CandidatesScreen() {
       );
     } else {
       setCandidates([]);
+    }
+    // Contact requests already sent to Admin (server, not just this device).
+    const reqRows = await supabase.rpc('list_app_sync_records', {
+      p_collection_key: 'contact_requests',
+    });
+    if (Array.isArray(reqRows.data)) {
+      const serverIds = (reqRows.data as { payload: Record<string, unknown> }[])
+        .map((r) => String(r.payload?.candidateId ?? ''))
+        .filter(Boolean)
+        .map((cid) => `supabase-${cid}`);
+      if (serverIds.length > 0) {
+        setRequested((prev) => Array.from(new Set([...prev, ...serverIds])));
+      }
     }
   }, [session?.user.id]);
 
@@ -81,10 +99,40 @@ export default function CandidatesScreen() {
     try {
       await AsyncStorage.setItem(REQUESTED_KEY, JSON.stringify(next));
     } catch { /* ignore */ }
-    Alert.alert(
-      'Request sent ✅',
-      `Request sent to Admin M Divakar Reddy for Candidate ${candidate.code}. Contact will be shared only after candidate consent.`,
-    );
+
+    // Persist to the server so Admin actually sees the request.
+    try {
+      const recordId = `creq-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const payload = {
+        id: recordId,
+        candidateId: candidate.id.replace(/^supabase-/, ''),
+        candidateCode: candidate.code,
+        recruiterName: ownProfile?.name ?? '',
+        mobile: ownProfile?.mobile ?? '',
+        email: (ownProfile?.email ?? '').toLowerCase(),
+        status: 'open',
+        requestedAt: new Date().toLocaleString('en-IN', {
+          day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit',
+        }),
+      };
+      const { data: saved, error } = await supabase.rpc('upsert_app_sync_record', {
+        p_collection_key: 'contact_requests',
+        p_record_id: recordId,
+        p_position: 0,
+        p_payload: payload,
+      });
+      if (error) throw new Error(error.message);
+      if (saved !== true) throw new Error('The server rejected this request.');
+      Alert.alert(
+        'Request sent ✅',
+        `Request sent to Admin M Divakar Reddy for Candidate ${candidate.code}. Contact will be shared only after candidate consent.`,
+      );
+    } catch (e) {
+      Alert.alert(
+        'Request not synced',
+        `Saved on this device, but Admin could not be notified: ${e instanceof Error ? e.message : 'please try again.'}`,
+      );
+    }
   };
 
   if (!allowed && candidates !== null) {
@@ -147,7 +195,7 @@ export default function CandidatesScreen() {
             <Text style={styles.emptyEmoji}>👥</Text>
             <Text style={styles.emptyTitle}>No candidate profiles yet</Text>
             <Text style={styles.emptyText}>
-              Registered Job Seekers with completed profiles appear here automatically.
+              Registered Job Seekers appear here automatically as soon as they join.
             </Text>
           </View>
         )}
@@ -191,7 +239,7 @@ export default function CandidatesScreen() {
                 </View>
                 <View style={[styles.typeTag, { backgroundColor: fresher ? '#dcfce7' : '#ede9fe' }]}>
                   <Text style={[styles.typeText, { color: fresher ? '#15803d' : '#6d28d9' }]}>
-                    {fresher ? 'FRESHER' : 'EXPERIENCED'}
+                    {fresher ? 'FRESHER' : p.experienceType === 'experienced' ? 'EXPERIENCED' : 'REGISTERED'}
                   </Text>
                 </View>
               </View>

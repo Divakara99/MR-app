@@ -1,49 +1,147 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  Image,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { router } from 'expo-router';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useFocusEffect } from 'expo-router';
+import { useAuth } from '@/context/auth';
+import { useJobs } from '@/context/jobs';
 import { supabase } from '@/lib/supabase';
 import { colors } from '@/lib/theme';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-const STEPS = [
-  { n: '01', t: 'Post a vacancy free', d: 'Fill the recruiter form. No Job Seeker subscription plan is needed.' },
-  { n: '02', t: 'Admin verifies', d: 'M Divakar Reddy reviews the vacancy before it goes LIVE for Job Seekers.' },
-  { n: '03', t: 'Open Candidates List', d: 'Tap a candidate to see anonymous job-fit details, then request contact through Admin.' },
-];
+const brandLogo = require('@/assets/images/icon.png');
+
+type PendingRow = {
+  id: string;
+  company?: string;
+  title?: string;
+  hq?: string;
+  verified?: boolean;
+  posted?: string;
+  submittedAt?: string;
+};
+
+type ContactRow = {
+  id: string;
+  candidateCode?: string;
+  status?: string;
+  requestedAt?: string;
+};
+
+type ProfileRow = { mobile?: string; email?: string; name?: string; role?: string };
 
 export default function RecruitersScreen() {
-  // Recruiters-only flow page — Job Seekers never see this content.
-  const [role, setRole] = useState<string | null>(null);
+  const { session } = useAuth();
+  const { jobs } = useJobs();
 
-  useEffect(() => {
-    void supabase
-      .rpc('list_auth_profiles_for_current_user')
-      .then(
-        ({ data }) => {
-          setRole(
-            Array.isArray(data) && data.length > 0
-              ? ((data[0] as { role: string }).role ?? 'seeker')
-              : 'seeker',
-          );
-        },
-        () => setRole('seeker'),
-      );
+  // null = loading, [] = loaded (never hang)
+  const [profile, setProfile] = useState<ProfileRow | null>(null);
+  const [candidatesCount, setCandidatesCount] = useState<number | null>(null);
+  const [myPending, setMyPending] = useState<PendingRow[] | null>(null);
+  const [showAllVacancies, setShowAllVacancies] = useState(false);
+  const [contactRequests, setContactRequests] = useState<ContactRow[] | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const myMobile = profile?.mobile ?? '';
+  const myEmail = (profile?.email ?? '').toLowerCase();
+
+  const load = useCallback(async () => {
+    const profiles = await supabase.rpc('list_auth_profiles_for_current_user');
+    if (Array.isArray(profiles.data) && profiles.data.length > 0) {
+      const me = profiles.data[0] as ProfileRow;
+      setProfile(me);
+    }
+
+    const cands = await supabase.rpc('list_anonymous_candidate_profiles');
+    setCandidatesCount(Array.isArray(cands.data) ? cands.data.length : 0);
+
+    const pending = await supabase.rpc('list_app_sync_records', {
+      p_collection_key: 'pending_jobs',
+    });
+    setMyPending(
+      Array.isArray(pending.data)
+        ? (pending.data as { record_id: string; payload: Record<string, unknown> }[]).map((r) => ({
+            ...(r.payload as object),
+            id: r.record_id,
+          })) as PendingRow[]
+        : [],
+    );
+
+    const requests = await supabase.rpc('list_app_sync_records', {
+      p_collection_key: 'contact_requests',
+    });
+    setContactRequests(
+      Array.isArray(requests.data)
+        ? (requests.data as { record_id: string; payload: Record<string, unknown> }[]).map((r) => ({
+            ...(r.payload as object),
+            id: r.record_id,
+          })) as ContactRow[]
+        : [],
+    );
   }, []);
 
-  if (role === 'seeker') {
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  // Reload every time the screen comes into focus (fresh after posting a
+  // vacancy, requesting contact, or switching apps).
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+    }, [load]),
+  );
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await load();
+    setRefreshing(false);
+  }, [load]);
+
+  const isRecruiter = profile?.role === 'recruiter';
+  const loaded = candidatesCount !== null && myPending !== null && contactRequests !== null && profile !== null;
+
+  // My LIVE vacancies = approved jobs matching my mobile/email/contact name.
+  const myLiveJobs = jobs.filter((j) => {
+    const jobAny = j as unknown as Record<string, unknown>;
+    const phone = String(jobAny.phone ?? '');
+    const email = String(jobAny.email ?? '').toLowerCase();
+    return (myMobile && phone.replace(/[^0-9]/g, '').slice(-10) === myMobile) ||
+      (myEmail && email === myEmail);
+  });
+
+  if (!loaded) {
+    return (
+      <SafeAreaView style={[styles.screen, { backgroundColor: colors.primaryDark }]} edges={['top', 'bottom']}>
+        <View style={styles.loadingWrap}>
+          <Image source={brandLogo} style={styles.loadingLogo} resizeMode="contain" />
+          <Text style={styles.loadingText}>Loading recruiter dashboard…</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (!isRecruiter) {
     return (
       <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
         <View style={styles.header}>
           <TouchableOpacity onPress={() => router.back()} style={styles.backBtn} hitSlop={10}>
             <Text style={styles.backGlyph}>‹</Text>
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>For Recruiters</Text>
+          <Text style={styles.headerTitle}>Recruiter Dashboard</Text>
         </View>
         <View style={styles.gate}>
           <Text style={styles.gateEmoji}>🔒</Text>
           <Text style={styles.gateTitle}>Recruiters only</Text>
           <Text style={styles.gateText}>
-            This page is for Recruiters. As a Job Seeker you can Post a Vacancy, browse vacancies and
+            This dashboard is for Recruiter accounts. As a Job Seeker you can browse vacancies and
             apply after revealing the hiring contact.
           </Text>
           <TouchableOpacity
@@ -57,72 +155,171 @@ export default function RecruitersScreen() {
     );
   }
 
+  const pendingShown = showAllVacancies ? myPending : myPending.slice(0, 2);
+
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn} hitSlop={10}>
           <Text style={styles.backGlyph}>‹</Text>
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>For Recruiters</Text>
+        <View style={styles.headerBrand}>
+          <Image source={brandLogo} style={styles.headerLogo} resizeMode="contain" />
+          <View>
+            <Text style={styles.headerTitle}>Recruiter Dashboard</Text>
+            <Text style={styles.headerSub}>Pharma Jobs Sales</Text>
+          </View>
+        </View>
       </View>
 
-      <ScrollView contentContainerStyle={styles.body}>
+      <ScrollView
+        contentContainerStyle={styles.body}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} tintColor={colors.primary} />
+        }
+      >
+        {/* Hero + quick actions */}
         <View style={styles.hero}>
-          <Text style={styles.heroTag}>RECRUITER FLOW</Text>
-          <Text style={styles.heroTitle}>Post, approve &amp; shortlist</Text>
+          <Text style={styles.welcome}>Welcome{profile?.name ? `, ${profile.name}` : ''} 👋</Text>
           <Text style={styles.heroSub}>
-            Pharma Jobs Sales — The MR to NSM Jobs Network. Hire verified pharma field-force talent from
-            Trainee MR to NSM, free.
+            Post vacancies free, hire verified pharma field-force talent (Trainee MR → NSM).
           </Text>
-          <View style={styles.steps}>
-            {STEPS.map((s) => (
-              <View key={s.n} style={styles.stepRow}>
-                <View style={styles.stepNum}>
-                  <Text style={styles.stepNumText}>{s.n}</Text>
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.stepTitle}>{s.t}</Text>
-                  <Text style={styles.stepDesc}>{s.d}</Text>
-                </View>
-              </View>
-            ))}
-          </View>
           <View style={styles.ctaRow}>
-            <TouchableOpacity style={styles.ctaPrimary} onPress={() => router.push('/post-vacancy')}>
+            <TouchableOpacity style={styles.ctaPrimary} onPress={() => router.push('/post-vacancy')} activeOpacity={0.85}>
               <Text style={styles.ctaPrimaryText}>➕ Post Vacancy</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.ctaGhost} onPress={() => router.push('/candidates')}>
+            <TouchableOpacity style={styles.ctaGhost} onPress={() => router.push('/candidates')} activeOpacity={0.85}>
               <Text style={styles.ctaGhostText}>👥 Candidates List</Text>
             </TouchableOpacity>
           </View>
         </View>
 
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>🆓 Recruiters: no plan needed</Text>
-          <Text style={styles.cardBody}>
-            Recruiters register free, post vacancies for Admin approval and view anonymous candidate
-            profiles. Paid plans are only for Job Seeker contact access.
-          </Text>
+        {/* Stats */}
+        <View style={styles.statsRow}>
+          <View style={[styles.stat, { borderColor: '#bfdbfe', backgroundColor: '#eff6ff' }]}>
+            <Text style={[styles.statValue, { color: '#1d4ed8' }]}>{candidatesCount}</Text>
+            <Text style={styles.statLabel}>Registered{'\n'}Candidates</Text>
+          </View>
+          <View style={[styles.stat, { borderColor: '#bbf7d0', backgroundColor: '#f0fdf4' }]}>
+            <Text style={[styles.statValue, { color: '#15803d' }]}>{myLiveJobs.length}</Text>
+            <Text style={styles.statLabel}>My LIVE{'\n'}Vacancies</Text>
+          </View>
+          <View style={[styles.stat, { borderColor: '#fde68a', backgroundColor: '#fffbeb' }]}>
+            <Text style={[styles.statValue, { color: '#b45309' }]}>{myPending.length}</Text>
+            <Text style={styles.statLabel}>Pending{'\n'}Approval</Text>
+          </View>
+          <View style={[styles.stat, { borderColor: '#e9d5ff', backgroundColor: '#faf5ff' }]}>
+            <Text style={[styles.statValue, { color: '#7e22ce' }]}>{contactRequests.length}</Text>
+            <Text style={styles.statLabel}>Contact{'\n'}Requests</Text>
+          </View>
         </View>
 
+        {/* My vacancies */}
+        <View style={styles.card}>
+          <View style={styles.cardHead}>
+            <Text style={styles.cardTitle}>📋 My Vacancies</Text>
+            {myPending.length > 2 ? (
+              <TouchableOpacity onPress={() => setShowAllVacancies((v) => !v)} hitSlop={8}>
+                <Text style={styles.seeAll}>{showAllVacancies ? 'Show less' : 'See all'}</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+          {myPending.length === 0 ? (
+            <Text style={styles.emptyRow}>No vacancies submitted yet — tap “➕ Post Vacancy”.</Text>
+          ) : (
+            pendingShown.map((row) => {
+              const live = row.verified === true || (row.posted ?? '').toLowerCase().startsWith('live');
+              return (
+                <View key={row.id} style={styles.vacRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.vacTitle} numberOfLines={1}>
+                      {row.title ?? 'Vacancy'} • {row.company ?? ''}
+                    </Text>
+                    <Text style={styles.vacSub} numberOfLines={1}>
+                      {row.hq ?? ''} {row.submittedAt ? `• Submitted ${row.submittedAt}` : ''}
+                    </Text>
+                  </View>
+                  <View style={[styles.vacBadge, { backgroundColor: live ? '#dcfce7' : '#fef3c7' }]}>
+                    <Text style={[styles.vacBadgeText, { color: live ? '#14532d' : '#92400e' }]}>
+                      {live ? 'LIVE' : 'PENDING'}
+                    </Text>
+                  </View>
+                </View>
+              );
+            })
+          )}
+          {myLiveJobs.length > 0 ? (
+            <Text style={styles.liveNote}>
+              ✅ {myLiveJobs.length} approved {myLiveJobs.length === 1 ? 'vacancy is' : 'vacancies are'} LIVE for Job Seekers.
+            </Text>
+          ) : null}
+        </View>
+
+        {/* Contact requests */}
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>🔐 My Contact Requests</Text>
+          {contactRequests.length === 0 ? (
+            <Text style={styles.emptyRow}>
+              Requests you send from the Candidates List appear here with Admin status.
+            </Text>
+          ) : (
+            contactRequests.map((row) => {
+              const done = (row.status ?? 'open') === 'done';
+              return (
+                <View key={row.id} style={styles.vacRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.vacTitle} numberOfLines={1}>
+                      Candidate {row.candidateCode ?? ''}
+                    </Text>
+                    <Text style={styles.vacSub} numberOfLines={1}>
+                      {row.requestedAt ?? ''}
+                    </Text>
+                  </View>
+                  <View style={[styles.vacBadge, { backgroundColor: done ? '#dcfce7' : '#dbeafe' }]}>
+                    <Text style={[styles.vacBadgeText, { color: done ? '#14532d' : '#1e3a8a' }]}>
+                      {done ? 'SHARED' : 'WITH ADMIN'}
+                    </Text>
+                  </View>
+                </View>
+              );
+            })
+          )}
+        </View>
+
+        {/* Quick links — every tile opens a real screen */}
+        <View style={styles.quickRow}>
+          <TouchableOpacity style={styles.quick} onPress={() => router.push('/my-profile')} activeOpacity={0.85}>
+            <Text style={styles.quickEmoji}>🪪</Text>
+            <Text style={styles.quickLabel}>My Profile</Text>
+            <Text style={styles.quickSub}>Update name, mobile{'\n'}& company details</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.quick} onPress={() => router.push('/plans')} activeOpacity={0.85}>
+            <Text style={styles.quickEmoji}>💳</Text>
+            <Text style={styles.quickLabel}>Plans</Text>
+            <Text style={styles.quickSub}>Starter & Pro via{'\n'}Play / Razorpay</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.quick} onPress={() => router.push('/legal')} activeOpacity={0.85}>
+            <Text style={styles.quickEmoji}>🎧</Text>
+            <Text style={styles.quickLabel}>Support</Text>
+            <Text style={styles.quickSub}>Raise a ticket,{'\n'}track status</Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* Trust cards */}
         <View style={[styles.card, { borderColor: '#a7f3d0', backgroundColor: '#ecfdf5' }]}>
           <Text style={[styles.cardTitle, { color: '#065f46' }]}>🛡️ Candidate privacy</Text>
           <Text style={[styles.cardBody, { color: '#065f46' }]}>
-            Candidate name, mobile number and email ID stay hidden. Contact is shared only through Admin
+            Candidate name, mobile number and email stay hidden. Contact is shared only through Admin
             after candidate consent.
           </Text>
         </View>
-
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>✅ Why post here</Text>
+          <Text style={styles.cardTitle}>✅ How hiring works</Text>
           <Text style={styles.cardBody}>
-            • Founder-verified vacancies build trust with Job Seekers{'\n'}
-            • Real hiring contacts only — masked until the reveal rules apply{'\n'}
-            • HQ-wise targeting across India (MR to NSM roles){'\n'}
-            • Free — no registration, training or placement charges to candidates
+            {'1. Post a vacancy free — no plan needed.\n2. Admin (M Divakar Reddy) verifies it.\n3. It goes LIVE for all Job Seekers.\n4. Shortlist candidates and request contact.'}
           </Text>
         </View>
-        <View style={{ height: 40 }} />
+        <View style={{ height: 30 }} />
       </ScrollView>
     </SafeAreaView>
   );
@@ -130,36 +327,79 @@ export default function RecruitersScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
+  loadingWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
+  loadingLogo: { width: 64, height: 64, borderRadius: 14, backgroundColor: '#fff' },
+  loadingText: { color: '#fff', fontWeight: '800', fontSize: 14 },
   header: {
-    backgroundColor: colors.primary, flexDirection: 'row', alignItems: 'center',
-    paddingHorizontal: 14, paddingVertical: 12, gap: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    backgroundColor: '#fff',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: '#e2e8f0',
   },
-  backBtn: { width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' },
-  backGlyph: { color: '#fff', fontSize: 24, fontWeight: '700', marginTop: -3 },
-  headerTitle: { flex: 1, color: '#fff', fontSize: 17, fontWeight: '900' },
-  body: { padding: 16, gap: 12 },
-  hero: { backgroundColor: '#0c4a6e', borderRadius: 20, padding: 18, gap: 12 },
-  heroTag: { fontSize: 10, fontWeight: '900', letterSpacing: 1.4, color: '#7dd3fc' },
-  heroTitle: { fontSize: 24, fontWeight: '900', color: '#fff' },
-  heroSub: { fontSize: 13, color: '#e0f2fe', lineHeight: 19 },
-  steps: { gap: 14, marginTop: 4 },
-  stepRow: { flexDirection: 'row', gap: 11, alignItems: 'flex-start' },
-  stepNum: { width: 32, height: 32, borderRadius: 16, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
-  stepNumText: { fontSize: 13, fontWeight: '900', color: '#0c4a6e' },
-  stepTitle: { fontSize: 14.5, fontWeight: '900', color: '#fff' },
-  stepDesc: { fontSize: 12.5, color: '#bae6fd', lineHeight: 17.5, marginTop: 2 },
-  ctaRow: { flexDirection: 'row', gap: 10, marginTop: 6 },
-  ctaPrimary: { flex: 1, backgroundColor: '#fbbf24', borderRadius: 999, paddingVertical: 14, alignItems: 'center' },
-  ctaPrimaryText: { fontSize: 14.5, fontWeight: '900', color: '#422006' },
-  ctaGhost: { flex: 1, backgroundColor: '#fff', borderRadius: 999, paddingVertical: 14, alignItems: 'center' },
-  ctaGhostText: { fontSize: 14.5, fontWeight: '900', color: '#0c4a6e' },
-  card: { backgroundColor: '#fff', borderWidth: 1.5, borderColor: '#e2e8f0', borderRadius: 16, padding: 15, gap: 6 },
-  cardTitle: { fontSize: 14.5, fontWeight: '900', color: '#0f172a' },
-  cardBody: { fontSize: 13, color: '#475569', lineHeight: 20 },
-  gate: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28, gap: 8 },
+  backBtn: { width: 34, height: 34, borderRadius: 17, backgroundColor: '#f1f5f9', alignItems: 'center', justifyContent: 'center' },
+  backGlyph: { fontSize: 22, color: '#0f172a', fontWeight: '900', marginTop: -2 },
+  headerBrand: { flexDirection: 'row', alignItems: 'center', gap: 9 },
+  headerLogo: { width: 36, height: 36, borderRadius: 8, backgroundColor: '#f8fafc' },
+  headerTitle: { fontSize: 16, fontWeight: '900', color: '#0f172a' },
+  headerSub: { fontSize: 10.5, fontWeight: '700', color: '#64748b' },
+  body: { padding: 14, gap: 12 },
+  hero: {
+    backgroundColor: colors.primaryDark,
+    borderRadius: 16,
+    padding: 16,
+    gap: 6,
+  },
+  welcome: { color: '#fff', fontSize: 18, fontWeight: '900' },
+  heroSub: { color: 'rgba(255,255,255,0.85)', fontSize: 12.5, fontWeight: '600', lineHeight: 18 },
+  ctaRow: { flexDirection: 'row', gap: 10, marginTop: 8 },
+  ctaPrimary: { flex: 1, backgroundColor: '#fff', borderRadius: 12, paddingVertical: 12, alignItems: 'center' },
+  ctaPrimaryText: { color: colors.primaryDark, fontWeight: '900', fontSize: 13.5 },
+  ctaGhost: { flex: 1, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.45)', borderRadius: 12, paddingVertical: 12, alignItems: 'center' },
+  ctaGhostText: { color: '#fff', fontWeight: '900', fontSize: 13.5 },
+  quickRow: { flexDirection: 'row', gap: 8 },
+  quick: {
+    flex: 1,
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    padding: 12,
+    gap: 2,
+  },
+  quickEmoji: { fontSize: 20 },
+  quickLabel: { fontSize: 12.5, fontWeight: '900', color: '#0f172a', marginTop: 2 },
+  quickSub: { fontSize: 10, fontWeight: '600', color: '#64748b', lineHeight: 13 },
+  statsRow: { flexDirection: 'row', gap: 8 },
+  stat: { flex: 1, borderWidth: 1, borderRadius: 12, padding: 10, alignItems: 'center', gap: 3 },
+  statValue: { fontSize: 20, fontWeight: '900' },
+  statLabel: { fontSize: 9.5, fontWeight: '800', color: '#475569', textAlign: 'center', lineHeight: 12 },
+  card: {
+    backgroundColor: '#fff',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    padding: 14,
+    gap: 8,
+  },
+  cardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  cardTitle: { fontSize: 14, fontWeight: '900', color: '#0f172a' },
+  cardBody: { fontSize: 12.5, color: '#475569', fontWeight: '600', lineHeight: 19 },
+  seeAll: { fontSize: 12, fontWeight: '800', color: colors.primary },
+  emptyRow: { fontSize: 12.5, color: '#64748b', fontWeight: '600', lineHeight: 18 },
+  vacRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 6, borderTopWidth: StyleSheet.hairlineWidth, borderColor: '#f1f5f9' },
+  vacTitle: { fontSize: 13.5, fontWeight: '800', color: '#0f172a' },
+  vacSub: { fontSize: 11, fontWeight: '600', color: '#64748b', marginTop: 1 },
+  vacBadge: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
+  vacBadgeText: { fontSize: 10, fontWeight: '900' },
+  liveNote: { fontSize: 12, fontWeight: '700', color: '#15803d' },
+  gate: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 30, gap: 10 },
   gateEmoji: { fontSize: 44 },
-  gateTitle: { fontSize: 19, fontWeight: '900', color: '#0f172a' },
-  gateText: { fontSize: 13.5, color: '#64748b', textAlign: 'center', lineHeight: 20, fontWeight: '600' },
-  gateBtn: { marginTop: 12, backgroundColor: '#0A4D8C', borderRadius: 999, paddingHorizontal: 26, paddingVertical: 13 },
-  gateBtnText: { color: '#fff', fontWeight: '900', fontSize: 14.5 },
+  gateTitle: { fontSize: 18, fontWeight: '900', color: '#0f172a' },
+  gateText: { fontSize: 13.5, color: '#475569', textAlign: 'center', lineHeight: 20, fontWeight: '600' },
+  gateBtn: { backgroundColor: colors.primary, borderRadius: 999, paddingHorizontal: 28, paddingVertical: 12, marginTop: 8 },
+  gateBtnText: { color: '#fff', fontWeight: '900', fontSize: 14 },
 });

@@ -28,10 +28,22 @@ type PendingRow = {
   [key: string]: unknown;
 };
 
+type ContactReqRow = {
+  id: string;
+  candidateCode?: string;
+  recruiterName?: string;
+  mobile?: string;
+  email?: string;
+  status?: string;
+  requestedAt?: string;
+};
+
 export default function ApprovalsScreen() {
   const { reload } = useJobs();
   const [rows, setRows] = useState<PendingRow[] | null>(null);
+  const [contactReqs, setContactReqs] = useState<ContactReqRow[] | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [busyReqId, setBusyReqId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.rpc('list_app_sync_records', {
@@ -47,6 +59,20 @@ export default function ApprovalsScreen() {
         id: r.record_id,
       })) as PendingRow[],
     );
+    // Recruiter → Admin contact reveal requests
+    const reqs = await supabase.rpc('list_app_sync_records', {
+      p_collection_key: 'contact_requests',
+    });
+    if (!reqs.error && Array.isArray(reqs.data)) {
+      setContactReqs(
+        (reqs.data as { record_id: string; payload: Record<string, unknown> }[]).map((r) => ({
+          ...(r.payload as object),
+          id: r.record_id,
+        })) as ContactReqRow[],
+      );
+    } else {
+      setContactReqs([]);
+    }
   }, []);
 
   useEffect(() => {
@@ -101,6 +127,27 @@ export default function ApprovalsScreen() {
     }
   };
 
+  const markRequestDone = async (req: ContactReqRow) => {
+    setBusyReqId(req.id);
+    try {
+      const payload = { ...req, id: req.id, status: 'done' };
+      const { data: saved, error } = await supabase.rpc('upsert_app_sync_record', {
+        p_collection_key: 'contact_requests',
+        p_record_id: req.id,
+        p_position: 0,
+        p_payload: payload as unknown as Record<string, unknown>,
+      });
+      if (error) throw new Error(error.message);
+      if (saved !== true) throw new Error('The server rejected the update.');
+      setContactReqs((prev) => prev?.map((r) => (r.id === req.id ? { ...r, status: 'done' } : r)) ?? []);
+      Alert.alert('Marked as shared ✅', 'The recruiter dashboard will show it as SHARED.');
+    } catch (e) {
+      Alert.alert('Update failed', e instanceof Error ? e.message : 'Please try again.');
+    } finally {
+      setBusyReqId(null);
+    }
+  };
+
   const reject = (pend: PendingRow) => {
     Alert.alert(
       'Reject Vacancy?',
@@ -147,6 +194,44 @@ export default function ApprovalsScreen() {
             <Text style={styles.emptyText}>No vacancies are waiting for approval.</Text>
           </View>
         )}
+        {contactReqs !== null && contactReqs.length > 0 ? (
+          <>
+            <Text style={[styles.intro, { marginTop: 4 }]}>
+              🔐 Contact requests sent by Recruiters (share candidate contact only after consent):
+            </Text>
+            {contactReqs.map((req) => {
+              const done = (req.status ?? 'open') === 'done';
+              return (
+                <View key={req.id} style={[styles.card, done && { opacity: 0.75 }]}>
+                  <Text style={styles.cardTitle} numberOfLines={1}>
+                    Candidate {req.candidateCode ?? ''}
+                  </Text>
+                  <Text style={styles.cardMeta} numberOfLines={1}>
+                    Requested by {req.recruiterName || 'recruiter'} • {req.mobile ?? ''} {req.email ? `• ${req.email}` : ''}
+                  </Text>
+                  <Text style={styles.cardMeta} numberOfLines={1}>
+                    {req.requestedAt ?? ''}
+                  </Text>
+                  <View style={styles.actions}>
+                    {done ? (
+                      <View style={[styles.approve, { backgroundColor: '#15803d' }]}>
+                        <Text style={styles.approveText}>✓ SHARED</Text>
+                      </View>
+                    ) : (
+                      <TouchableOpacity
+                        style={[styles.approve, busyReqId === req.id && { opacity: 0.6 }]}
+                        disabled={busyReqId === req.id}
+                        onPress={() => void markRequestDone(req)}
+                      >
+                        <Text style={styles.approveText}>Mark as shared</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                </View>
+              );
+            })}
+          </>
+        ) : null}
         {rows?.map((pend) => (
           <View key={pend.id} style={styles.card}>
             <Text style={styles.cardTitle} numberOfLines={1}>

@@ -166,8 +166,9 @@ export default function SignInScreen() {
               email: string;
             };
             if (pending.email.toLowerCase() === email.trim().toLowerCase()) {
+              const legacyRole = pending.role.toLowerCase().replace(/\s+/g, '');
               await supabase.rpc('upsert_auth_profile', {
-                p_role: pending.role,
+                p_role: legacyRole === 'jobseeker' ? 'seeker' : legacyRole,
                 p_name: pending.name,
                 p_mobile: pending.mobile,
                 p_email: pending.email,
@@ -180,13 +181,37 @@ export default function SignInScreen() {
           // Best effort — Profile completion can retry later.
         }
       } else {
-        const result = await signUp(email, password);
         const profile = {
-          role: entryRole.toLowerCase(),
+          // The database knows exactly two roles: 'seeker' and 'recruiter'.
+          // Sending the display label ('Job Seeker') was rejected by the server.
+          role: entryRole === 'Recruiter' ? 'recruiter' : 'seeker',
           name: name.trim().replace(/\s+/g, ' '),
           mobile: mobile.replace(/[^0-9]/g, '').slice(-10),
           email: email.trim().toLowerCase(),
         };
+
+        // Pre-flight availability check: warn BEFORE an Auth account exists,
+        // so no half-created (unsignable) account is left behind.
+        let blocked = '';
+        try {
+          const { data: avail } = await supabase.rpc('check_registration_availability', {
+            p_mobile: profile.mobile,
+            p_email: profile.email,
+            p_role: profile.role,
+          });
+          const verdict = (avail ?? {}) as { ok?: boolean; message?: string };
+          if (verdict.ok === false) blocked = verdict.message ?? 'These details are already registered.';
+        } catch {
+          // Check unavailable — continue with normal signup.
+        }
+        if (blocked) {
+          setError(blocked);
+          Alert.alert('Cannot create account', blocked);
+          if (blocked.toLowerCase().includes('sign in instead')) setMode('in');
+          return;
+        }
+
+        const result = await signUp(email, password);
         if (result === 'pending') {
           await AsyncStorage.setItem('pjs_pending_profile', JSON.stringify(profile));
           Alert.alert(
@@ -194,17 +219,28 @@ export default function SignInScreen() {
             'We sent a confirmation link to your email. Confirm it, then sign in.',
           );
           setMode('in');
+          return;
+        }
+
+        // Logged in now — link the Auth user to the app profile. Never swallow
+        // the failure: keep the details so the next sign-in retries.
+        const link = await supabase.rpc('upsert_auth_profile', {
+          p_role: profile.role,
+          p_name: profile.name,
+          p_mobile: profile.mobile,
+          p_email: profile.email,
+        });
+        if (link.error) {
+          await AsyncStorage.setItem('pjs_pending_profile', JSON.stringify(profile));
+          const message = `Login created, but the profile was not saved: ${link.error.message}`;
+          setError(message);
+          Alert.alert(
+            'One step left',
+            `${message}\n\nYour details are saved on this phone — sign in again to retry.`,
+          );
         } else {
-          try {
-            await supabase.rpc('upsert_auth_profile', {
-              p_role: profile.role,
-              p_name: profile.name,
-              p_mobile: profile.mobile,
-              p_email: profile.email,
-            });
-          } catch {
-            // Best effort — account exists; profile link retries on next sign-in.
-          }
+          await AsyncStorage.removeItem('pjs_pending_profile');
+          void refreshRole();
         }
       }
     } catch (caught) {

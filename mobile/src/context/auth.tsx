@@ -32,7 +32,10 @@ const friendlyAuthError = (message: string): string => {
   if (lower.includes('email not confirmed')) return 'Please confirm your email first, then sign in.';
   if (lower.includes('password should be at least')) return 'Password must be at least 6 characters.';
   if (lower.includes('already registered') || lower.includes('already been registered')) {
-    return 'This email is already registered. Switch to Sign In.';
+    return 'This email already has an account. Switch to Sign In (use Forgot password if needed). If you deleted this account earlier, wait 1 minute and try again.';
+  }
+  if (lower.includes('sign ups are not allowed') || lower.includes('provider is not allowed')) {
+    return 'Email sign-up is disabled on the server. Please contact support.';
   }
   if (lower.includes('rate limit') || lower.includes('too many')) {
     return 'Too many attempts. Please wait a minute and try again.';

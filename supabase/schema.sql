@@ -161,71 +161,29 @@ drop function if exists public.delete_app_account(text, text);
 -- signed-in Recruiter or the linked Admin. It never returns candidate name,
 -- mobile number or email.
 create or replace function public.list_anonymous_candidate_profiles()
-returns table (
-  candidate_id text,
-  candidate_code text,
-  profile jsonb
-)
-language plpgsql
-stable
-security definer
-set search_path = public
-as $$
+ returns table(candidate_id text, candidate_code text, profile jsonb)
+ language plpgsql
+ stable security definer
+ set search_path to 'public'
+as $function$
 #variable_conflict use_column
 begin
-  if auth.uid() is null
-     or not (
-       public.is_current_user_admin()
-       or exists (
-         select 1
-         from public.app_accounts caller
-         where caller.role = 'recruiter'
-           and caller.auth_user_id = auth.uid()
-       )
-     ) then
-    return;
-  end if;
-
+  -- Access: Admin, or any logged-in member whose account has role='recruiter'.
+  -- Every registered Job Seeker with a profile is listed (the earlier
+  -- "fully completed profile" filter hid nearly everybody from recruiters).
+  -- Personal identity is stripped: name, mobile, email, photo, resume, address, dob.
+  if auth.uid() is null or not (
+    public.is_current_user_admin()
+    or exists (select 1 from public.app_accounts caller where caller.role = 'recruiter' and caller.auth_user_id = auth.uid())
+  ) then return; end if;
   return query
-  select
-    a.id::text as candidate_id,
-    'MR-2026-' || (1000 + abs(hashtext(a.id::text) % 9000))::text as candidate_code,
-    -- Private upload metadata/photo data must never leave the candidate RPC.
-    (a.profile
-      - 'profilePhoto'
-      - 'resumeName'
-      - 'resumeSize'
-      - 'resumeType'
-      - 'resumeUploadedAt'
-      - 'resumeStoragePath') as profile
+  select a.id::text as candidate_id, 'MR-2026-' || (1000 + abs(hashtext(a.id::text) % 9000))::text as candidate_code,
+    coalesce(a.profile, '{}'::jsonb) - 'profilePhoto' - 'resumeName' - 'resumeSize' - 'resumeType' - 'resumeUploadedAt' - 'resumeStoragePath' - 'address' - 'dob' as profile
   from public.app_accounts a
   where a.role = 'seeker'
-    and coalesce(a.profile->>'experienceType', '') in ('fresher', 'experienced')
-    and coalesce(a.profile->>'desiredRole', '') <> ''
-    and coalesce(a.profile->>'qualification', '') <> ''
-    and coalesce(a.profile->>'expectedPackage', '') <> ''
-    and coalesce(a.profile->>'state', '') <> ''
-    and coalesce(a.profile->>'city', '') <> ''
-    and coalesce(a.profile->>'currentHq', '') <> ''
-    and coalesce(a.profile->>'noticePeriod', '') <> ''
-    and coalesce(a.profile->>'twoWheeler', '') <> ''
-    and (
-      (
-        a.profile->>'experienceType' = 'fresher'
-        and coalesce(a.profile->>'passingYear', '') ~ '^[0-9]{4}$'
-      )
-      or
-      (
-        a.profile->>'experienceType' = 'experienced'
-        and coalesce(a.profile->>'totalExperience', '') <> ''
-        and coalesce(a.profile->>'currentCompany', '') <> ''
-        and coalesce(a.profile->>'currentRole', '') <> ''
-        and coalesce(a.profile->>'currentPackage', '') <> ''
-      )
-    )
-  order by a.updated_at desc;
+  order by a.updated_at desc, a.created_at desc;
 end;
-$$;
+$function$;
 
 -- ---------------------------------------------------------------------------
 -- Admin-managed data: Purchases/Payments + Admin accounts (all three roles).
@@ -1020,7 +978,7 @@ grant execute on function public.mark_google_play_purchase_finalized(uuid, text,
 -- ---------------------------------------------------------------------------
 
 create table if not exists public.app_sync_records (
-  collection_key text not null check (collection_key in ('jobs', 'pending_jobs', 'support_tickets', 'deletion_requests')),
+  collection_key text not null check (collection_key in ('jobs', 'pending_jobs', 'support_tickets', 'deletion_requests', 'contact_requests')),
   record_id text not null check (char_length(record_id) between 1 and 160),
   record_position integer not null default 0 check (record_position >= 0),
   payload jsonb not null check (jsonb_typeof(payload) = 'object'),
@@ -1036,30 +994,22 @@ alter table public.app_sync_records enable row level security;
 revoke all on table public.app_sync_records from public, anon, authenticated;
 
 create or replace function public.list_app_sync_records(p_collection_key text)
-returns table (
-  record_id text,
-  record_position integer,
-  payload jsonb,
-  updated_at timestamptz,
-  created_at timestamptz
-)
-language plpgsql
-stable
-security definer
-set search_path = public
-as $$
+ returns table(record_id text, record_position integer, payload jsonb, updated_at timestamp with time zone, created_at timestamp with time zone)
+ language plpgsql
+ stable security definer
+ set search_path to 'public'
+as $function$
 #variable_conflict use_column
 declare
   v_uid uuid := auth.uid();
   v_is_admin boolean := public.is_current_user_admin();
 begin
-  if p_collection_key not in ('jobs', 'pending_jobs', 'support_tickets', 'deletion_requests')
+  if p_collection_key not in ('jobs', 'pending_jobs', 'support_tickets', 'deletion_requests', 'contact_requests')
      or v_uid is null then
     return;
   end if;
 
   if p_collection_key = 'jobs' then
-    -- Live vacancies are member data; signed-in users/Admin may read them.
     return query
     select r.record_id, r.record_position, r.payload, r.updated_at, r.created_at
     from public.app_sync_records r
@@ -1069,21 +1019,29 @@ begin
   end if;
 
   if p_collection_key = 'pending_jobs' then
-    -- Unapproved vacancies and their hiring contacts are Admin-only.
+    -- Unapproved vacancies and their hiring contacts: Admin sees all; the
+    -- submitter sees their OWN submissions (to track approval status).
     if not v_is_admin then
-      return;
+      return query
+      select r.record_id, r.record_position, r.payload, r.updated_at, r.created_at
+      from public.app_sync_records r
+      where r.collection_key = 'pending_jobs'
+        and exists (
+          select 1 from public.app_accounts a
+          where a.auth_user_id = v_uid
+            and (a.mobile = public.normalize_app_mobile(r.payload->>'mobile')
+              or lower(a.email) = lower(coalesce(r.payload->>'email', '')))
+        );
+    else
+      return query
+      select r.record_id, r.record_position, r.payload, r.updated_at, r.created_at
+      from public.app_sync_records r
+      where r.collection_key = 'pending_jobs'
+      order by r.record_position asc, r.updated_at desc;
     end if;
-    return query
-    select r.record_id, r.record_position, r.payload, r.updated_at, r.created_at
-    from public.app_sync_records r
-    where r.collection_key = 'pending_jobs'
-    order by r.record_position asc, r.updated_at desc;
     return;
   end if;
 
-  -- Support tickets and deletion requests contain personal details. Admin
-  -- sees all; a signed-in member sees only records whose mobile/email match
-  -- one of that member's own Auth-linked profiles. Guests see none remotely.
   return query
   select r.record_id, r.record_position, r.payload, r.updated_at, r.created_at
   from public.app_sync_records r
@@ -1102,183 +1060,76 @@ begin
     )
   order by r.record_position asc, r.updated_at desc;
 end;
-$$;
+$function$;
 
-create or replace function public.upsert_app_sync_record(
-  p_collection_key text,
-  p_record_id text,
-  p_position integer,
-  p_payload jsonb
-)
-returns boolean
-language plpgsql
-security definer
-set search_path = public
-as $$
+create or replace function public.upsert_app_sync_record(p_collection_key text, p_record_id text, p_position integer, p_payload jsonb)
+ returns boolean
+ language plpgsql
+ security definer
+ set search_path to 'public'
+as $function$
 declare
-  v_record_id text := trim(coalesce(p_record_id, ''));
-  v_uid uuid := auth.uid();
-  v_is_admin boolean := public.is_current_user_admin();
-  v_existing_payload jsonb;
-  v_payload_mobile text := public.normalize_app_mobile(p_payload->>'mobile');
-  v_payload_email text := lower(trim(coalesce(p_payload->>'email', '')));
-  v_existing_mobile text := '';
-  v_existing_email text := '';
-  v_owns_payload boolean := false;
-  v_owns_existing boolean := false;
+  v_record_id text := trim(coalesce(p_record_id, '')); v_uid uuid := auth.uid(); v_is_admin boolean := public.is_current_user_admin();
+  v_existing_payload jsonb; v_payload_mobile text := public.normalize_app_mobile(p_payload->>'mobile'); v_payload_email text := lower(trim(coalesce(p_payload->>'email', '')));
+  v_existing_mobile text := ''; v_existing_email text := ''; v_owns_payload boolean := false; v_owns_existing boolean := false;
 begin
-  if p_collection_key not in ('jobs', 'pending_jobs', 'support_tickets', 'deletion_requests')
-     or char_length(v_record_id) not between 1 and 160
-     or p_position is null
-     or p_position < 0
-     or p_payload is null
-     or jsonb_typeof(p_payload) <> 'object'
-     or coalesce(p_payload->>'id', '') <> v_record_id
-     or pg_column_size(p_payload) > 262144 then
-    return false;
-  end if;
-
-  select r.payload into v_existing_payload
-  from public.app_sync_records r
-  where r.collection_key = p_collection_key
-    and r.record_id = v_record_id;
-
-  if v_existing_payload is not null then
-    v_existing_mobile := public.normalize_app_mobile(v_existing_payload->>'mobile');
-    v_existing_email := lower(trim(coalesce(v_existing_payload->>'email', '')));
-  end if;
-
+  if p_collection_key not in ('jobs', 'pending_jobs', 'support_tickets', 'deletion_requests', 'contact_requests') or char_length(v_record_id) not between 1 and 160 or p_position is null or p_position < 0 or p_payload is null or jsonb_typeof(p_payload) <> 'object' or coalesce(p_payload->>'id', '') <> v_record_id or pg_column_size(p_payload) > 262144 then return false; end if;
+  select r.payload into v_existing_payload from public.app_sync_records r where r.collection_key = p_collection_key and r.record_id = v_record_id;
+  if v_existing_payload is not null then v_existing_mobile := public.normalize_app_mobile(v_existing_payload->>'mobile'); v_existing_email := lower(trim(coalesce(v_existing_payload->>'email', ''))); end if;
   if v_uid is not null then
-    v_owns_payload := exists (
-      select 1
-      from public.app_accounts a
-      where a.auth_user_id = v_uid
-        and (a.mobile = v_payload_mobile or lower(a.email) = v_payload_email)
-    );
-    v_owns_existing := v_existing_payload is not null and exists (
-      select 1
-      from public.app_accounts a
-      where a.auth_user_id = v_uid
-        and (a.mobile = v_existing_mobile or lower(a.email) = v_existing_email)
-    );
+    v_owns_payload := exists (select 1 from public.app_accounts a where a.auth_user_id = v_uid and (a.mobile = v_payload_mobile or lower(a.email) = v_payload_email));
+    v_owns_existing := v_existing_payload is not null and exists (select 1 from public.app_accounts a where a.auth_user_id = v_uid and (a.mobile = v_existing_mobile or lower(a.email) = v_existing_email));
   end if;
-
   if not v_is_admin then
-    if p_collection_key = 'jobs' then
-      -- Only Admin can create, edit or reorder live vacancies.
-      return false;
+    if p_collection_key = 'jobs' then return false;
     elsif p_collection_key = 'pending_jobs' then
-      -- Signed-in members may submit a new vacancy for Admin approval. They
-      -- cannot edit an existing pending record; an unchanged payload is the
-      -- client's position-only resync.
-      if v_uid is null then
-        return false;
-      end if;
-      if v_existing_payload is not null and v_existing_payload <> p_payload then
-        return false;
-      end if;
+      if v_uid is null then return false; end if;
+      if v_existing_payload is not null and v_existing_payload <> p_payload then return false; end if;
     elsif p_collection_key = 'support_tickets' then
       if v_existing_payload is null then
-        -- The sole anonymous write in the app: create one NEW open support
-        -- ticket. Anonymous callers can never list, update or delete tickets.
-        if v_payload_mobile !~ '^[6-9][0-9]{9}$'
-           or v_payload_email = ''
-           or coalesce(p_payload->>'status', 'open') <> 'open' then
-          return false;
-        end if;
+        if v_payload_mobile !~ '^[6-9][0-9]{9}$' or v_payload_email = '' or coalesce(p_payload->>'status', 'open') <> 'open' then return false; end if;
         p_payload := jsonb_set(p_payload, '{status}', '"open"'::jsonb, true);
-      elsif v_uid is null
-         or not v_owns_existing
-         or v_existing_payload <> p_payload then
-        -- Members cannot change ticket details/status after creation; only
-        -- Admin updates status. Unchanged payload = position-only resync.
-        return false;
-      end if;
+      elsif v_uid is null or not v_owns_existing or v_existing_payload <> p_payload then return false; end if;
     elsif p_collection_key = 'deletion_requests' then
-      if v_uid is null or not v_owns_payload then
-        return false;
-      end if;
+      if v_uid is null or not v_owns_payload then return false; end if;
       if v_existing_payload is null then
-        if coalesce(p_payload->>'status', 'pending') <> 'pending' then
-          return false;
-        end if;
+        if coalesce(p_payload->>'status', 'pending') <> 'pending' then return false; end if;
         p_payload := jsonb_set(p_payload, '{status}', '"pending"'::jsonb, true);
-      elsif not v_owns_existing or v_existing_payload <> p_payload then
-        return false;
-      end if;
+      elsif not v_owns_existing or v_existing_payload <> p_payload then return false; end if;
+    elsif p_collection_key = 'contact_requests' then
+      -- Recruiter → Admin request to reveal one candidate's contact details.
+      if v_uid is null or not v_owns_payload then return false; end if;
+      if v_existing_payload is null then
+        if coalesce(p_payload->>'status', 'open') <> 'open' then return false; end if;
+        p_payload := jsonb_set(p_payload, '{status}', '"open"'::jsonb, true);
+      elsif not v_owns_existing or v_existing_payload <> p_payload then return false; end if;
     end if;
   end if;
-
-  insert into public.app_sync_records (collection_key, record_id, record_position, payload)
-  values (p_collection_key, v_record_id, p_position, p_payload)
-  on conflict (collection_key, record_id)
-  do update set
-    record_position = excluded.record_position,
-    payload = excluded.payload,
-    updated_at = now();
-
+  insert into public.app_sync_records (collection_key, record_id, record_position, payload) values (p_collection_key, v_record_id, p_position, p_payload)
+  on conflict (collection_key, record_id) do update set record_position = excluded.record_position, payload = excluded.payload, updated_at = now();
   return true;
 end;
-$$;
+$function$;
 
-create or replace function public.delete_app_sync_record(
-  p_collection_key text,
-  p_record_id text
-)
-returns boolean
-language plpgsql
-security definer
-set search_path = public
-as $$
-declare
-  v_record_id text := trim(coalesce(p_record_id, ''));
-  v_uid uuid := auth.uid();
-  v_is_admin boolean := public.is_current_user_admin();
-  v_existing_payload jsonb;
-  v_owns_existing boolean := false;
-  deleted_count integer;
+create or replace function public.delete_app_sync_record(p_collection_key text, p_record_id text)
+ returns boolean
+ language plpgsql
+ security definer
+ set search_path to 'public'
+as $function$
+declare v_record_id text := trim(coalesce(p_record_id, '')); v_uid uuid := auth.uid(); v_is_admin boolean := public.is_current_user_admin(); v_existing_payload jsonb; v_owns_existing boolean := false; deleted_count integer;
 begin
-  if p_collection_key not in ('jobs', 'pending_jobs', 'support_tickets', 'deletion_requests')
-     or char_length(v_record_id) not between 1 and 160
-     or v_uid is null then
-    return false;
-  end if;
-
-  select r.payload into v_existing_payload
-  from public.app_sync_records r
-  where r.collection_key = p_collection_key
-    and r.record_id = v_record_id;
-
-  if v_existing_payload is null then
-    return false;
-  end if;
-
-  v_owns_existing := exists (
-    select 1
-    from public.app_accounts a
-    where a.auth_user_id = v_uid
-      and (
-        a.mobile = public.normalize_app_mobile(v_existing_payload->>'mobile')
-        or lower(a.email) = lower(coalesce(v_existing_payload->>'email', ''))
-      )
-  );
-
-  -- Admin may delete any synced record. A member may delete only their own
-  -- account-deletion request (withdraw/replace it); jobs, pending vacancies
-  -- and support tickets are never member-deletable through sync.
-  if not v_is_admin
-     and not (p_collection_key = 'deletion_requests' and v_owns_existing) then
-    return false;
-  end if;
-
-  delete from public.app_sync_records
-  where collection_key = p_collection_key
-    and record_id = v_record_id;
-
-  get diagnostics deleted_count = row_count;
-  return deleted_count > 0;
+  -- Delete/close a record: Admin for any collection; a member may withdraw
+  -- their own deletion request or contact request.
+  if p_collection_key not in ('jobs', 'pending_jobs', 'support_tickets', 'deletion_requests', 'contact_requests') or char_length(v_record_id) not between 1 and 160 or v_uid is null then return false; end if;
+  select r.payload into v_existing_payload from public.app_sync_records r where r.collection_key = p_collection_key and r.record_id = v_record_id;
+  if v_existing_payload is null then return false; end if;
+  v_owns_existing := exists (select 1 from public.app_accounts a where a.auth_user_id = v_uid and (a.mobile = public.normalize_app_mobile(v_existing_payload->>'mobile') or lower(a.email) = lower(coalesce(v_existing_payload->>'email', ''))));
+  if not v_is_admin and not (p_collection_key in ('deletion_requests', 'contact_requests') and v_owns_existing) then return false; end if;
+  delete from public.app_sync_records where collection_key = p_collection_key and record_id = v_record_id;
+  get diagnostics deleted_count = row_count; return deleted_count > 0;
 end;
-$$;
+$function$;
 
 revoke all on function public.list_app_sync_records(text) from public, anon, authenticated;
 revoke all on function public.upsert_app_sync_record(text, text, integer, jsonb) from public, anon, authenticated;
@@ -1990,28 +1841,114 @@ begin
 end;
 $$;
 
-create or replace function public.admin_delete_app_account_auth(
-  p_role text,
-  p_mobile text
-)
-returns boolean
-language plpgsql
-security definer
-set search_path = public
-as $$
+create or replace function public.admin_delete_app_account_auth(p_role text, p_mobile text)
+ returns boolean
+ language plpgsql
+ security definer
+ set search_path to 'public'
+as $function$
 declare
   deleted_count integer;
+  doomed_uids uuid[] := array[]::uuid[];
+  doomed_emails text[] := array[]::text[];
+  kill_uids uuid[] := array[]::uuid[];
 begin
   if not public.is_current_user_admin() then
     return false;
   end if;
+
+  select coalesce(array_agg(distinct a.auth_user_id) filter (where a.auth_user_id is not null), array[]::uuid[]),
+         coalesce(array_agg(distinct lower(a.email)) filter (where a.email is not null and a.email <> ''), array[]::text[])
+  into doomed_uids, doomed_emails
+  from public.app_accounts a
+  where a.role = lower(trim(coalesce(p_role, '')))
+    and a.mobile = public.normalize_app_mobile(p_mobile);
+
   delete from public.app_accounts a
   where a.role = lower(trim(coalesce(p_role, '')))
     and a.mobile = public.normalize_app_mobile(p_mobile);
   get diagnostics deleted_count = row_count;
+
+  if deleted_count > 0 then
+    -- Remove the matching Auth users (by linked uid OR by email), but never
+    -- the admin allowlist accounts or the caller's own account.
+    select coalesce(array_agg(distinct u.id), array[]::uuid[]) into kill_uids
+    from auth.users u
+    where (
+      u.id = any(doomed_uids)
+      or (doomed_emails <> array[]::text[] and lower(coalesce(u.email, '')) = any(doomed_emails))
+    )
+    and not exists (select 1 from public.app_admins am where am.auth_user_id = u.id or lower(am.email) = lower(coalesce(u.email, '')))
+    and u.id <> coalesce(auth.uid(), gen_random_uuid());
+
+    if kill_uids <> array[]::uuid[] then
+      delete from auth.users au where au.id = any(kill_uids);
+    end if;
+  end if;
+
   return deleted_count > 0;
 end;
-$$;
+$function$;
+
+-- Pre-flight registration check: the app asks this BEFORE creating an Auth
+-- user, so a duplicate email/mobile produces a clear message instead of a
+-- confusing server error (and never leaves a half-created account behind).
+create or replace function public.check_registration_availability(p_mobile text, p_email text, p_role text)
+ returns jsonb
+ language plpgsql
+ stable
+ security definer
+ set search_path to 'public'
+as $function$
+declare
+  v_mobile text := public.normalize_app_mobile(p_mobile);
+  v_email text := lower(trim(coalesce(p_email, '')));
+  v_role text := lower(trim(coalesce(p_role, 'seeker')));
+  v_auth_email boolean := false;
+  v_app_email boolean := false;
+  v_mobile_same_role boolean := false;
+begin
+  if v_role not in ('seeker', 'recruiter') then
+    v_role := 'seeker';
+  end if;
+
+  if not public.is_valid_app_email(v_email) then
+    return jsonb_build_object('ok', false, 'reason', 'email_invalid',
+      'message', 'Please enter a correct email ID. Gmail IDs must be valid and end with @gmail.com.');
+  end if;
+  if v_mobile !~ '^[6-9][0-9]{9}$' then
+    return jsonb_build_object('ok', false, 'reason', 'mobile_invalid',
+      'message', 'Enter a correct 10-digit Indian mobile number (starting 6-9).');
+  end if;
+
+  select exists (select 1 from auth.users u where lower(coalesce(u.email, '')) = v_email),
+         exists (select 1 from public.app_accounts a where lower(a.email) = v_email),
+         exists (select 1 from public.app_accounts a where a.role = v_role and a.mobile = v_mobile)
+  into v_auth_email, v_app_email, v_mobile_same_role;
+
+  if v_auth_email or v_app_email then
+    return jsonb_build_object('ok', false, 'reason', 'email_registered',
+      'message', 'This email already has an account. Please Sign In instead (use Forgot password if needed).');
+  end if;
+
+  if v_role = 'seeker' and exists (
+    select 1 from public.app_accounts a where a.role = 'recruiter' and a.mobile = v_mobile
+  ) then
+    return jsonb_build_object('ok', false, 'reason', 'mobile_is_recruiter',
+      'message', 'This mobile number is already registered as a Recruiter account. Job Seeker registration with the same number is not allowed.');
+  end if;
+
+  if v_mobile_same_role then
+    return jsonb_build_object('ok', false, 'reason', 'mobile_registered',
+      'message', 'This mobile number is already registered for the selected account type. Please Sign In instead.');
+  end if;
+
+  return jsonb_build_object('ok', true, 'reason', 'available', 'message', '');
+end;
+$function$;
+
+revoke all on function public.check_registration_availability(text, text, text) from public;
+grant execute on function public.check_registration_availability(text, text, text) to anon, authenticated;
 
 create or replace function public.set_app_setting_admin_auth(
   p_setting_key text,
