@@ -9,7 +9,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from '@/context/auth';
 import { checkIsAdmin } from '@/lib/admin';
@@ -41,7 +41,7 @@ export default function CandidatesScreen() {
   const [ownProfile, setOwnProfile] = useState<OwnProfile | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
-  const load = useCallback(async () => {
+  const fetchAll = useCallback(async () => {
     const [rows, req, profiles] = await Promise.all([
       supabase.rpc('list_anonymous_candidate_profiles'),
       AsyncStorage.getItem(REQUESTED_KEY).catch(() => null),
@@ -53,7 +53,13 @@ export default function CandidatesScreen() {
       setRole(me.role ?? '');
       setOwnProfile({ name: me.name, mobile: me.mobile, email: me.email });
     }
-    if (session?.user.id) setIsAdmin(await checkIsAdmin(session.user.id));
+    if (session?.user.id) {
+      try {
+        setIsAdmin(await checkIsAdmin(session.user.id));
+      } catch {
+        setIsAdmin(false); // offline — the Recruiter role gate still applies
+      }
+    }
     if (!rows.error && Array.isArray(rows.data)) {
       setCandidates(
         (rows.data as { candidate_id: string; candidate_code: string; profile: unknown }[]).map((r) => ({
@@ -80,9 +86,26 @@ export default function CandidatesScreen() {
     }
   }, [session?.user.id]);
 
+  const load = useCallback(async () => {
+    try {
+      await fetchAll();
+    } finally {
+      // Never leave the list hanging: if any step above failed, render the
+      // empty state instead of an endless ActivityIndicator.
+      setCandidates((prev) => prev ?? []);
+    }
+  }, [fetchAll]);
+
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Returning from other screens refreshes counts/requests automatically.
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+    }, [load]),
+  );
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);

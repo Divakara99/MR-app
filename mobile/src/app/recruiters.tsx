@@ -48,48 +48,74 @@ export default function RecruitersScreen() {
   const [showAllVacancies, setShowAllVacancies] = useState(false);
   const [contactRequests, setContactRequests] = useState<ContactRow[] | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   const myMobile = profile?.mobile ?? '';
   const myEmail = (profile?.email ?? '').toLowerCase();
 
   const load = useCallback(async () => {
-    const profiles = await supabase.rpc('list_auth_profiles_for_current_user');
-    if (Array.isArray(profiles.data) && profiles.data.length > 0) {
-      const me = profiles.data[0] as ProfileRow;
-      setProfile(me);
+    setFailed(false);
+    // Every panel loads in parallel; Promise.allSettled means one slow or
+    // failing query can never leave this dashboard spinning forever.
+    const [profiles, cands, pending, requests] = await Promise.allSettled([
+      supabase.rpc('list_auth_profiles_for_current_user'),
+      supabase.rpc('list_anonymous_candidate_profiles'),
+      supabase.rpc('list_app_sync_records', { p_collection_key: 'pending_jobs' }),
+      supabase.rpc('list_app_sync_records', { p_collection_key: 'contact_requests' }),
+    ]);
+    const ok = (r: PromiseSettledResult<unknown>) => r.status === 'fulfilled';
+    let profileSeen: ProfileRow | null = null;
+    let candidatesSeen: number | null = null;
+
+    if (ok(profiles)) {
+      const rows = (profiles.value as { data: unknown }).data;
+      // An account can exist with no profile row (older sign-up bug) — fall
+      // back to an empty profile so the screen renders instead of spinning.
+      profileSeen = Array.isArray(rows) && rows.length > 0 ? (rows[0] as ProfileRow) : {};
+    }
+    if (ok(cands)) {
+      const rows = (cands.value as { data: unknown }).data;
+      candidatesSeen = Array.isArray(rows) ? rows.length : 0;
+    }
+    if (ok(pending)) {
+      const rows = (pending.value as { data: unknown }).data;
+      setMyPending(
+        Array.isArray(rows)
+          ? (rows as { record_id: string; payload: Record<string, unknown> }[]).map((r) => ({
+              ...(r.payload as object),
+              id: r.record_id,
+            })) as PendingRow[]
+          : [],
+      );
+    } else {
+      setMyPending([]);
+    }
+    if (ok(requests)) {
+      const rows = (requests.value as { data: unknown }).data;
+      setContactRequests(
+        Array.isArray(rows)
+          ? (rows as { record_id: string; payload: Record<string, unknown> }[]).map((r) => ({
+              ...(r.payload as object),
+              id: r.record_id,
+            })) as ContactRow[]
+          : [],
+      );
+    } else {
+      setContactRequests([]);
     }
 
-    const cands = await supabase.rpc('list_anonymous_candidate_profiles');
-    setCandidatesCount(Array.isArray(cands.data) ? cands.data.length : 0);
-
-    const pending = await supabase.rpc('list_app_sync_records', {
-      p_collection_key: 'pending_jobs',
-    });
-    setMyPending(
-      Array.isArray(pending.data)
-        ? (pending.data as { record_id: string; payload: Record<string, unknown> }[]).map((r) => ({
-            ...(r.payload as object),
-            id: r.record_id,
-          })) as PendingRow[]
-        : [],
-    );
-
-    const requests = await supabase.rpc('list_app_sync_records', {
-      p_collection_key: 'contact_requests',
-    });
-    setContactRequests(
-      Array.isArray(requests.data)
-        ? (requests.data as { record_id: string; payload: Record<string, unknown> }[]).map((r) => ({
-            ...(r.payload as object),
-            id: r.record_id,
-          })) as ContactRow[]
-        : [],
-    );
+    // Resolve the loading gate no matter what, so a network hiccup shows a
+    // Retry button rather than an endless spinner.
+    const anythingFailed = !ok(profiles) || !ok(cands);
+    setProfile((prev) => prev ?? profileSeen ?? {});
+    setCandidatesCount((prev) => prev ?? candidatesSeen ?? 0);
+    setFailed(anythingFailed);
   }, []);
 
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, attempt]);
 
   // Reload every time the screen comes into focus (fresh after posting a
   // vacancy, requesting contact, or switching apps).
@@ -122,7 +148,14 @@ export default function RecruitersScreen() {
       <SafeAreaView style={[styles.screen, { backgroundColor: colors.primaryDark }]} edges={['top', 'bottom']}>
         <View style={styles.loadingWrap}>
           <Image source={brandLogo} style={styles.loadingLogo} resizeMode="contain" />
-          <Text style={styles.loadingText}>Loading recruiter dashboard…</Text>
+          <Text style={styles.loadingText}>
+            {failed ? 'Could not reach the server.' : 'Loading recruiter dashboard…'}
+          </Text>
+          {failed ? (
+            <TouchableOpacity style={styles.retryBtn} onPress={() => setAttempt((a) => a + 1)}>
+              <Text style={styles.retryText}>↻ Try again</Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
       </SafeAreaView>
     );
@@ -329,7 +362,9 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   loadingWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
   loadingLogo: { width: 64, height: 64, borderRadius: 14, backgroundColor: '#fff' },
-  loadingText: { color: '#fff', fontWeight: '800', fontSize: 14 },
+  loadingText: { color: '#fff', fontWeight: '800', fontSize: 14, textAlign: 'center' },
+  retryBtn: { backgroundColor: '#fff', borderRadius: 999, paddingHorizontal: 24, paddingVertical: 11 },
+  retryText: { color: colors.primaryDark, fontWeight: '900', fontSize: 13.5 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
