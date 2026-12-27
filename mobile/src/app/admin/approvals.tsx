@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Linking,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -30,12 +31,15 @@ type PendingRow = {
 
 type ContactReqRow = {
   id: string;
-  candidateCode?: string;
-  recruiterName?: string;
-  mobile?: string;
-  email?: string;
-  status?: string;
-  requestedAt?: string;
+  candidate_id?: string;
+  candidate_code?: string;
+  request_status?: 'pending' | 'approved' | 'rejected';
+  requested_at?: string;
+  recruiter_name?: string;
+  recruiter_mobile?: string;
+  recruiter_email?: string;
+  /** Candidate identity — the RPC only unlocks it for Admin / approved rows. */
+  contact?: { name?: string; mobile?: string; email?: string } | null;
 };
 
 export default function ApprovalsScreen() {
@@ -59,15 +63,23 @@ export default function ApprovalsScreen() {
         id: r.record_id,
       })) as PendingRow[],
     );
-    // Recruiter → Admin contact reveal requests
-    const reqs = await supabase.rpc('list_app_sync_records', {
-      p_collection_key: 'contact_requests',
-    });
+    // Recruiter → Admin contact reveal requests (Admin sees every request with
+    // both sides' contact details).
+    const reqs = await supabase.rpc('list_recruiter_contact_requests');
     if (!reqs.error && Array.isArray(reqs.data)) {
       setContactReqs(
-        (reqs.data as { record_id: string; payload: Record<string, unknown> }[]).map((r) => ({
-          ...(r.payload as object),
-          id: r.record_id,
+        (reqs.data as Record<string, unknown>[]).map((r) => ({
+          id: String(r.record_id ?? ''),
+          candidate_id: String(r.candidate_id ?? ''),
+          candidate_code: String(r.candidate_code ?? ''),
+          request_status: (['pending', 'approved', 'rejected'].includes(String(r.request_status))
+            ? String(r.request_status)
+            : 'pending') as ContactReqRow['request_status'],
+          requested_at: String(r.requested_at ?? ''),
+          recruiter_name: String(r.recruiter_name ?? ''),
+          recruiter_mobile: String(r.recruiter_mobile ?? ''),
+          recruiter_email: String(r.recruiter_email ?? ''),
+          contact: (r.contact ?? null) as ContactReqRow['contact'],
         })) as ContactReqRow[],
       );
     } else {
@@ -127,10 +139,28 @@ export default function ApprovalsScreen() {
     }
   };
 
-  const markRequestDone = async (req: ContactReqRow) => {
+  /**
+   * Approve / reject a contact request. Writing the payload back through
+   * upsert_app_sync_record is admin-permitted for any status; the recruiter's
+   * list then unlocks (or keeps locked) the candidate contact immediately,
+   * because list_recruiter_contact_requests derives it from this status.
+   */
+  const decideRequest = async (req: ContactReqRow, decision: 'approved' | 'rejected') => {
     setBusyReqId(req.id);
     try {
-      const payload = { ...req, id: req.id, status: 'done' };
+      const payload = {
+        id: req.id,
+        candidateId: req.candidate_id ?? '',
+        candidateCode: req.candidate_code ?? '',
+        recruiterName: req.recruiter_name ?? '',
+        mobile: req.recruiter_mobile ?? '',
+        email: req.recruiter_email ?? '',
+        status: decision,
+        requestedAt: req.requested_at ?? '',
+        decidedAt: new Date().toLocaleString('en-IN', {
+          day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true,
+        }).toUpperCase(),
+      };
       const { data: saved, error } = await supabase.rpc('upsert_app_sync_record', {
         p_collection_key: 'contact_requests',
         p_record_id: req.id,
@@ -139,13 +169,56 @@ export default function ApprovalsScreen() {
       });
       if (error) throw new Error(error.message);
       if (saved !== true) throw new Error('The server rejected the update.');
-      setContactReqs((prev) => prev?.map((r) => (r.id === req.id ? { ...r, status: 'done' } : r)) ?? []);
-      Alert.alert('Marked as shared ✅', 'The recruiter dashboard will show it as SHARED.');
+      setContactReqs((prev) =>
+        prev?.map((r) => (r.id === req.id ? { ...r, request_status: decision } : r)) ?? [],
+      );
+      Alert.alert(
+        decision === 'approved' ? 'Request approved ✅' : 'Request rejected',
+        decision === 'approved'
+          ? `Candidate ${req.candidate_code ?? ''} contact details are unlocked for the recruiter immediately.`
+          : `Candidate ${req.candidate_code ?? ''} contact stays locked for the recruiter.`,
+      );
     } catch (e) {
       Alert.alert('Update failed', e instanceof Error ? e.message : 'Please try again.');
     } finally {
       setBusyReqId(null);
     }
+  };
+
+  const confirmDecision = (req: ContactReqRow, decision: 'approved' | 'rejected') => {
+    Alert.alert(
+      decision === 'approved' ? 'Approve contact request?' : 'Reject contact request?',
+      decision === 'approved'
+        ? `Candidate ${req.candidate_code ?? ''} mobile, email and name will be revealed to ${req.recruiter_name || 'the recruiter'} instantly.`
+        : `The recruiter will see "Rejected by Admin" and the candidate's contact stays hidden.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: decision === 'approved' ? 'Approve' : 'Reject',
+          style: decision === 'approved' ? 'default' : 'destructive',
+          onPress: () => void decideRequest(req, decision),
+        },
+      ],
+    );
+  };
+
+  const dial = (mobile?: string) => {
+    if (!mobile) return;
+    Linking.openURL(`tel:+91${mobile}`).catch(() => Alert.alert('Call', 'Dialer is not available here.'));
+  };
+
+  const chat = (mobile?: string, label?: string) => {
+    if (!mobile) return;
+    Linking.openURL(`https://wa.me/91${mobile}?text=${encodeURIComponent(`Regarding ${label ?? 'your Pharma Jobs Sales request'}.`)}`).catch(() =>
+      Alert.alert('WhatsApp', 'WhatsApp could not be opened.'),
+    );
+  };
+
+  const write = (email?: string, subject?: string) => {
+    if (!email) return;
+    Linking.openURL(`mailto:${email}?subject=${encodeURIComponent(subject ?? 'Pharma Jobs Sales')}`).catch(() =>
+      Alert.alert('Email', 'Mail app could not be opened.'),
+    );
   };
 
   const reject = (pend: PendingRow) => {
@@ -197,35 +270,92 @@ export default function ApprovalsScreen() {
         {contactReqs !== null && contactReqs.length > 0 ? (
           <>
             <Text style={[styles.intro, { marginTop: 4 }]}>
-              🔐 Contact requests sent by Recruiters (share candidate contact only after consent):
+              🔐 Contact requests from Recruiters — approve to reveal the candidate’s contact to that
+              recruiter only, or reject to keep it hidden.
             </Text>
             {contactReqs.map((req) => {
-              const done = (req.status ?? 'open') === 'done';
+              const status = req.request_status ?? 'pending';
+              const tone =
+                status === 'approved'
+                  ? { bg: '#dcfce7', fg: '#14532d', label: '✅ APPROVED' }
+                  : status === 'rejected'
+                    ? { bg: '#fee2e2', fg: '#991b1b', label: '⛔ REJECTED' }
+                    : { bg: '#fef3c7', fg: '#92400e', label: '⏳ PENDING' };
               return (
-                <View key={req.id} style={[styles.card, done && { opacity: 0.75 }]}>
-                  <Text style={styles.cardTitle} numberOfLines={1}>
-                    Candidate {req.candidateCode ?? ''}
-                  </Text>
+                <View key={req.id} style={styles.card}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <Text style={styles.cardTitle} numberOfLines={1}>
+                      Candidate {req.candidate_code ?? ''}
+                    </Text>
+                    <View style={{ backgroundColor: tone.bg, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 }}>
+                      <Text style={{ color: tone.fg, fontSize: 9.5, fontWeight: '900' }}>{tone.label}</Text>
+                    </View>
+                  </View>
                   <Text style={styles.cardMeta} numberOfLines={1}>
-                    Requested by {req.recruiterName || 'recruiter'} • {req.mobile ?? ''} {req.email ? `• ${req.email}` : ''}
+                    Recruiter: {req.recruiter_name || '—'}
+                    {req.recruiter_mobile ? ` • +91 ${req.recruiter_mobile}` : ''}
                   </Text>
+                  {req.recruiter_email ? (
+                    <Text style={styles.cardMeta} numberOfLines={1}>
+                      {req.recruiter_email}
+                    </Text>
+                  ) : null}
                   <Text style={styles.cardMeta} numberOfLines={1}>
-                    {req.requestedAt ?? ''}
+                    Requested {req.requested_at ?? ''}
                   </Text>
+                  {req.contact?.mobile || req.contact?.name ? (
+                    <Text style={styles.cardMeta} numberOfLines={1}>
+                      Candidate: {req.contact?.name ?? '—'} • +91 {req.contact?.mobile ?? '—'}
+                    </Text>
+                  ) : null}
+
+                  {/* Direct contact — Admin can reach both sides instantly */}
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 2 }}>
+                    {req.recruiter_mobile ? (
+                      <>
+                        <TouchableOpacity style={styles.miniBtn} onPress={() => dial(req.recruiter_mobile)}>
+                          <Text style={styles.miniBtnText}>📞 Call recruiter</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity style={[styles.miniBtn, { backgroundColor: '#25D366' }]} onPress={() => chat(req.recruiter_mobile, `contact request ${req.candidate_code ?? ''}`)}>
+                          <Text style={styles.miniBtnText}>💬 WhatsApp</Text>
+                        </TouchableOpacity>
+                      </>
+                    ) : null}
+                    {req.recruiter_email ? (
+                      <TouchableOpacity style={[styles.miniBtn, { backgroundColor: '#475569' }]} onPress={() => write(req.recruiter_email, `Contact request ${req.candidate_code ?? ''}`)}>
+                        <Text style={styles.miniBtnText}>📧 Email</Text>
+                      </TouchableOpacity>
+                    ) : null}
+                    {req.contact?.mobile ? (
+                      <TouchableOpacity style={[styles.miniBtn, { backgroundColor: '#0f766e' }]} onPress={() => dial(req.contact?.mobile)}>
+                        <Text style={styles.miniBtnText}>📞 Call candidate</Text>
+                      </TouchableOpacity>
+                    ) : null}
+                  </View>
+
                   <View style={styles.actions}>
-                    {done ? (
-                      <View style={[styles.approve, { backgroundColor: '#15803d' }]}>
-                        <Text style={styles.approveText}>✓ SHARED</Text>
+                    {status === 'approved' ? (
+                      <View style={[styles.approve, { backgroundColor: '#15803d', opacity: 0.9 }]}>
+                        <Text style={styles.approveText}>✓ Approved — contact unlocked</Text>
                       </View>
                     ) : (
                       <TouchableOpacity
                         style={[styles.approve, busyReqId === req.id && { opacity: 0.6 }]}
                         disabled={busyReqId === req.id}
-                        onPress={() => void markRequestDone(req)}
+                        onPress={() => confirmDecision(req, 'approved')}
                       >
-                        <Text style={styles.approveText}>Mark as shared</Text>
+                        <Text style={styles.approveText}>Approve &amp; unlock contact</Text>
                       </TouchableOpacity>
                     )}
+                    {status !== 'rejected' ? (
+                      <TouchableOpacity
+                        style={[styles.reject, busyReqId === req.id && { opacity: 0.6 }]}
+                        disabled={busyReqId === req.id}
+                        onPress={() => confirmDecision(req, 'rejected')}
+                      >
+                        <Text style={styles.rejectText}>Reject</Text>
+                      </TouchableOpacity>
+                    ) : null}
                   </View>
                 </View>
               );
@@ -272,6 +402,13 @@ export default function ApprovalsScreen() {
 }
 
 const styles = StyleSheet.create({
+  miniBtn: {
+    backgroundColor: Colors.primary,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  miniBtnText: { color: '#fff', fontSize: 11, fontWeight: '900' },
   screen: { flex: 1, backgroundColor: Colors.background },
   body: { padding: 16, gap: 12 },
   intro: { color: '#475569', fontSize: 12.5, lineHeight: 18, fontWeight: '600' },

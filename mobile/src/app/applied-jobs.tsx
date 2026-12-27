@@ -21,11 +21,26 @@ import { colors, radius } from '@/lib/theme';
  * survives reinstalls), falling back to the local device map + jobs context.
  */
 
+/**
+ * "27 Dec 2026, 08:30 AM" — applied date WITH exact time (12-hour), as the
+ * member needs to prove when the WhatsApp / Email application was sent.
+ */
 const fmtDate = (iso?: string): string => {
   if (!iso) return '';
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  const day = date.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  const parts = new Intl.DateTimeFormat('en-IN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  }).formatToParts(date);
+  const hour = parts.find((x) => x.type === 'hour')?.value ?? '12';
+  const minute = parts.find((x) => x.type === 'minute')?.value ?? '00';
+  const period = (parts.find((x) => x.type === 'dayPeriod')?.value ?? 'AM')
+    .toUpperCase()
+    .replace(/\./g, '');
+  return `${day}, ${hour.padStart(2, '0')}:${minute} ${period}`;
 };
 
 type Row = {

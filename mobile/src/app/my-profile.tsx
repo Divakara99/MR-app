@@ -14,6 +14,7 @@ import {
 import { router } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/context/auth';
+import { profileStatus } from '@/lib/profile';
 import { supabase } from '@/lib/supabase';
 import { colors, radius } from '@/lib/theme';
 
@@ -299,11 +300,17 @@ export default function MyProfileScreen() {
   const [dob, setDob] = useState('');
   const [gender, setGender] = useState('');
   const [city, setCity] = useState('');
+  const [stateName, setStateName] = useState('');
+  const [resumeUrl, setResumeUrl] = useState('');
+  const [resumeName, setResumeName] = useState('');
   const [preferredHq, setPreferredHq] = useState('');
   const [twoWheeler, setTwoWheeler] = useState('');
   const [license, setLicense] = useState('');
   const [relocate, setRelocate] = useState('');
   const [languages, setLanguages] = useState('');
+  const [desiredRole, setDesiredRole] = useState('');
+  const [expectedPackage, setExpectedPackage] = useState('');
+  const [noticePeriod, setNoticePeriod] = useState('');
   const [education, setEducation] = useState<EducationEntry[]>([]);
   const [prevCompanies, setPrevCompanies] = useState<ExperienceEntry[]>([]);
 
@@ -312,6 +319,8 @@ export default function MyProfileScreen() {
   const [pDob, setPDob] = useState('');
   const [pGender, setPGender] = useState('');
   const [pCity, setPCity] = useState('');
+  const [pState, setPState] = useState('');
+  const [pResume, setPResume] = useState('');
   const [pHq, setPHq] = useState('');
   const [pTwo, setPTwo] = useState('');
   const [pLic, setPLic] = useState('');
@@ -331,11 +340,17 @@ export default function MyProfileScreen() {
     setDob(asText(p.dob));
     setGender(asText(p.gender));
     setCity(asText(p.city));
+    setStateName(asText(p.state));
+    setResumeUrl(asText(p.resumeUrl ?? p.resumeLink));
+    setResumeName(asText(p.resumeName));
     setPreferredHq(asText(p.preferredHq));
     setTwoWheeler(asText(p.twoWheeler));
     setLicense(asText(p.license));
     setRelocate(asText(p.willingToRelocate));
     setLanguages(asText(p.languages));
+    setDesiredRole(asText(p.desiredRole));
+    setExpectedPackage(asText(p.expectedPackage));
+    setNoticePeriod(asText(p.noticePeriod));
     setEducation(Array.isArray(p.education) ? p.education : []);
     setPrevCompanies(Array.isArray(p.experience) ? p.experience : []);
   };
@@ -434,6 +449,8 @@ export default function MyProfileScreen() {
     setPDob(dob ? dob.split('-').reverse().join('/') : '');
     setPGender(asText(gender));
     setPCity(asText(city));
+    setPState(asText(stateName));
+    setPResume(asText(resumeUrl));
     setPHq(asText(preferredHq));
     setPTwo(asText(twoWheeler));
     setPLic(asText(license));
@@ -461,6 +478,8 @@ export default function MyProfileScreen() {
         dob: dobIso ?? '',
         gender: asText(pGender),
         city: asText(pCity).trim(),
+        state: asText(pState).trim(),
+        resumeUrl: asText(pResume).trim(),
         preferredHq: asText(pHq).trim(),
         twoWheeler: asText(pTwo),
         license: asText(pLic),
@@ -692,6 +711,110 @@ export default function MyProfileScreen() {
 
           {isSeeker ? (
             <>
+              {/* ── Profile completeness (blocks applying until filled) ── */}
+              {(() => {
+                const status = profileStatus(
+                  {
+                    ...profileRef.current,
+                    experienceType,
+                    city,
+                    state: stateName,
+                    resumeUrl,
+                    desiredRole,
+                    expectedPackage,
+                    noticePeriod,
+                    education,
+                    currentCompany: asText(profileRef.current.currentCompany),
+                    currentRole: asText(profileRef.current.currentRole),
+                    passingYear: asText(profileRef.current.passingYear),
+                  },
+                  { name, mobile: mobile.replace(/[^0-9]/g, '').slice(-10), email },
+                );
+                if (status.complete && status.optionalGaps.length === 0) {
+                  return (
+                    <View style={[styles.completeCard, { borderColor: '#bbf7d0', backgroundColor: '#f0fdf4' }]}>
+                      <Text style={[styles.completeTitle, { color: '#14532d' }]}>✅ Profile complete</Text>
+                      <Text style={styles.sectionHint}>
+                        Recruiters can shortlist you and see your full details.
+                      </Text>
+                    </View>
+                  );
+                }
+                return (
+                  <View style={styles.completeCard}>
+                    <View style={styles.completeTop}>
+                      <Text style={styles.completeTitle}>Profile completeness</Text>
+                      <Text style={styles.completePct}>{status.percent}%</Text>
+                    </View>
+                    <View style={styles.barTrack}>
+                      <View style={[styles.barFill, { width: `${Math.max(status.percent, 6)}%` }]} />
+                    </View>
+                    {status.blockingGaps.length > 0 ? (
+                      <>
+                        <Text style={styles.completeSub}>Required before you apply to a job:</Text>
+                        {status.blockingGaps.map((gap) => (
+                          <Text key={gap.key} style={styles.gapRow}>
+                            • {gap.label}
+                          </Text>
+                        ))}
+                      </>
+                    ) : (
+                      <Text style={styles.completeOk}>✅ All required details are filled.</Text>
+                    )}
+                    {status.optionalGaps.length > 0 ? (
+                      <Text style={styles.completeSub}>
+                        Also helps you get hired: {status.optionalGaps.map((g) => g.label).join(', ')}.
+                      </Text>
+                    ) : null}
+                  </View>
+                );
+              })()}
+
+              {/* ── Job Preferences (recruiters match on these) ── */}
+              <SectionCard title="Job Preferences">
+                <Text style={styles.label}>Required role / designation *</Text>
+                <TextInput
+                  value={desiredRole}
+                  onChangeText={setDesiredRole}
+                  placeholder="e.g. Medical Representative / ASM"
+                  placeholderTextColor="#94a3b8"
+                  style={styles.input}
+                  autoCapitalize="words"
+                />
+                <Text style={styles.label}>Expected salary / package</Text>
+                <TextInput
+                  value={expectedPackage}
+                  onChangeText={setExpectedPackage}
+                  placeholder="e.g. ₹35,000 per month"
+                  placeholderTextColor="#94a3b8"
+                  style={styles.input}
+                />
+                <Text style={styles.label}>Notice period</Text>
+                <TextInput
+                  value={noticePeriod}
+                  onChangeText={setNoticePeriod}
+                  placeholder="e.g. 30 days / Immediately"
+                  placeholderTextColor="#94a3b8"
+                  style={styles.input}
+                />
+                <TouchableOpacity
+                  style={[styles.smallSave, savingProfile && { opacity: 0.6 }]}
+                  disabled={savingProfile}
+                  onPress={() =>
+                    void persistProfile(
+                      {
+                        desiredRole: desiredRole.trim(),
+                        expectedPackage: expectedPackage.trim(),
+                        noticePeriod: noticePeriod.trim(),
+                      },
+                      'Job preferences updated.',
+                    )
+                  }
+                >
+                  <Text style={styles.smallSaveText}>💾 Save Job Preferences</Text>
+                </TouchableOpacity>
+              </SectionCard>
+
               {/* ── Fresher / Experienced toggle ── */}
               <SectionCard title="Experience">
                 <Segmented
@@ -718,6 +841,8 @@ export default function MyProfileScreen() {
                 <SummaryRow label="Date of birth" value={dobDisplay} />
                 <SummaryRow label="Gender" value={gender} />
                 <SummaryRow label="City" value={city} />
+                <SummaryRow label="State" value={stateName} />
+                <SummaryRow label="Resume / CV" value={resumeName || resumeUrl} />
                 <SummaryRow label="Preferred HQ" value={preferredHq} />
                 <SummaryRow label="Two-wheeler" value={yesNo(twoWheeler)} />
                 <SummaryRow label="Driving licence" value={yesNo(license)} />
@@ -882,8 +1007,27 @@ export default function MyProfileScreen() {
         <Field label="Gender">
           <Segmented value={pGender} options={['Male', 'Female', 'Other']} onChange={setPGender} />
         </Field>
-        <Field label="City">
-          <TextInput value={pCity} onChangeText={setPCity} placeholder="e.g. Bengaluru" placeholderTextColor="#94a3b8" style={styles.input} />
+        <Field label="City *">
+          <TextInput value={pCity} onChangeText={setPCity} placeholder="e.g. Bengaluru" placeholderTextColor="#94a3b8" style={styles.input} autoCapitalize="words" />
+        </Field>
+        <Field label="State *">
+          <TextInput value={pState} onChangeText={setPState} placeholder="e.g. Karnataka" placeholderTextColor="#94a3b8" style={styles.input} autoCapitalize="words" />
+        </Field>
+        <Field label="Resume / CV link">
+          <TextInput
+            value={pResume}
+            onChangeText={setPResume}
+            placeholder="https://drive.google.com/… (shared as Anyone with link)"
+            placeholderTextColor="#94a3b8"
+            style={styles.input}
+            autoCapitalize="none"
+            keyboardType="url"
+          />
+          <Text style={styles.hint}>
+            {resumeName
+              ? `Uploaded resume on file: ${resumeName}. You can override it with a Drive link.`
+              : 'Paste a Google Drive / Dropbox link to your CV so recruiters can open it.'}
+          </Text>
         </Field>
         <Field label="Preferred HQ / work location">
           <TextInput value={pHq} onChangeText={setPHq} placeholder="e.g. Bengaluru, Hyderabad" placeholderTextColor="#94a3b8" style={styles.input} />
@@ -1097,6 +1241,31 @@ const styles = StyleSheet.create({
   cardEmail: { fontSize: 15, fontWeight: '800', color: colors.text },
   cardMeta: { marginTop: 3, fontSize: 12.5, color: colors.textMuted, fontWeight: '600' },
   label: { fontSize: 12, fontWeight: '800', color: '#334155', marginTop: 6 },
+  hint: { fontSize: 11, fontWeight: '600', color: '#64748b', marginTop: 4, lineHeight: 15 },
+  completeCard: {
+    backgroundColor: '#fff',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    padding: 14,
+    gap: 6,
+  },
+  completeTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  completeTitle: { fontSize: 13.5, fontWeight: '900', color: '#0f172a' },
+  completePct: { fontSize: 15, fontWeight: '900', color: colors.primary },
+  completeSub: { fontSize: 11.5, fontWeight: '700', color: '#475569', marginTop: 3 },
+  completeOk: { fontSize: 12, fontWeight: '800', color: '#15803d', marginTop: 3 },
+  gapRow: { fontSize: 12, fontWeight: '600', color: '#b45309' },
+  barTrack: { height: 7, borderRadius: 999, backgroundColor: '#e2e8f0', overflow: 'hidden' },
+  barFill: { height: 7, borderRadius: 999, backgroundColor: colors.primary },
+  smallSave: {
+    backgroundColor: colors.primary,
+    borderRadius: 10,
+    paddingVertical: 11,
+    alignItems: 'center',
+    marginTop: 8,
+  },
+  smallSaveText: { color: '#fff', fontSize: 13, fontWeight: '900' },
   input: {
     backgroundColor: '#fff', borderColor: '#cbd5e1', borderWidth: 1, borderRadius: 10,
     paddingHorizontal: 12, paddingVertical: 11, fontSize: 15, color: '#0f172a',

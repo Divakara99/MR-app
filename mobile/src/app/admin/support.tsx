@@ -234,6 +234,50 @@ export default function SupportTicketsScreen() {
                 <Text style={styles.detailsText}>{ticket.details ?? ''}</Text>
               </View>
 
+              {/* Direct contact with the member who raised the ticket */}
+              <View style={styles.contactRow}>
+                {ticket.mobile ? (
+                  <>
+                    <TouchableOpacity
+                      style={[styles.contactBtn, { backgroundColor: colors.primary }]}
+                      onPress={() =>
+                        Linking.openURL(`tel:+91${ticket.mobile}`).catch(() =>
+                          Alert.alert('Call', 'Dialer is not available here.'),
+                        )
+                      }
+                    >
+                      <Text style={styles.contactBtnText}>📞 Call</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.contactBtn, { backgroundColor: '#25D366' }]}
+                      onPress={() =>
+                        Linking.openURL(
+                          `https://wa.me/91${ticket.mobile}?text=${encodeURIComponent(
+                            `Hello ${ticket.name ?? ''}, regarding your Pharma Jobs Sales support ticket ${ticket.ticketNo ?? ''}.`,
+                          )}`,
+                        ).catch(() => Alert.alert('WhatsApp', 'WhatsApp could not be opened.'))
+                      }
+                    >
+                      <Text style={styles.contactBtnText}>💬 WhatsApp</Text>
+                    </TouchableOpacity>
+                  </>
+                ) : null}
+                {ticket.email ? (
+                  <TouchableOpacity
+                    style={[styles.contactBtn, { backgroundColor: '#475569' }]}
+                    onPress={() =>
+                      Linking.openURL(
+                        `mailto:${ticket.email}?subject=${encodeURIComponent(
+                          `Your Pharma Jobs Sales ticket ${ticket.ticketNo ?? ''}`,
+                        )}`,
+                      ).catch(() => Alert.alert('Email', 'Mail app could not be opened.'))
+                    }
+                  >
+                    <Text style={styles.contactBtnText}>📧 Email</Text>
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+
               <View style={styles.statusRow}>
                 {STATUS_OPTIONS.map((opt) => {
                   const active = ticket.status === opt.value;
@@ -266,6 +310,9 @@ export default function SupportTicketsScreen() {
 }
 
 const styles = StyleSheet.create({
+  contactRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+  contactBtn: { borderRadius: 9, paddingHorizontal: 11, paddingVertical: 8 },
+  contactBtnText: { color: '#fff', fontSize: 11.5, fontWeight: '900' },
   screen: { flex: 1, backgroundColor: colors.background },
   body: { padding: 16, gap: 12 },
   headRow: { flexDirection: 'row', gap: 10 },

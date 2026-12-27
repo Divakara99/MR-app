@@ -161,6 +161,7 @@ export default function ProfileScreen() {
           <Row glyph="👑" label="My Plan & Subscription" onPress={() => router.navigate('/plans')} />
           <Row glyph="📨" label="Applied Jobs" onPress={() => router.push('/applied-jobs')} />
           <Row glyph="👤" label="My Profile" onPress={() => router.push('/my-profile')} />
+          <Row glyph="🎫" label="My Tickets" onPress={() => router.push('/my-tickets')} />
           <Row glyph="🔗" label="Share App" onPress={() => void shareApp()} />
           <Row glyph="🔒" label="Privacy Policy & Legal" onPress={openPrivacy} />
         </View>

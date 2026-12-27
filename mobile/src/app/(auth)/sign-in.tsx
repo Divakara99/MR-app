@@ -27,7 +27,17 @@ type Mode = 'in' | 'up';
 export default function SignInScreen() {
   const router = useRouter();
   const { role } = useLocalSearchParams<{ role?: string }>();
-  const { session, loading, role: memberRole, roleSettled, refreshRole, signIn, signUp, signOut } = useAuth();
+  const {
+    session,
+    loading,
+    role: memberRole,
+    roleSettled,
+    roleError,
+    refreshRole,
+    signIn,
+    signUp,
+    signOut,
+  } = useAuth();
   const entryRole = role === 'recruiter' ? 'Recruiter' : 'Job Seeker';
   const [mode, setMode] = useState<Mode>('in');
   const [email, setEmail] = useState('');
@@ -55,6 +65,21 @@ export default function SignInScreen() {
         </SafeAreaView>
       );
     }
+    if (roleError && !memberRole) {
+      // Server unreachable and nothing cached: retry rather than dead-end.
+      return (
+        <SafeAreaView style={[styles.safe, { backgroundColor: colors.primaryDark }]} edges={['top', 'bottom']}>
+          <View style={styles.roleWait}>
+            <Text style={styles.roleWaitIcon}>📶</Text>
+            <Text style={[styles.roleWaitText, { color: '#fff', textAlign: 'center' }]}>
+              Could not confirm your account role — your connection dropped. Your login is safe, just
+              retry.
+            </Text>
+            <RoleRecoveryButtons onSignOut={() => void signOut()} onRetry={() => void refreshRole()} />
+          </View>
+        </SafeAreaView>
+      );
+    }
     if (!memberRole && roleSettled) {
       // No auth-linked profile row (e.g. confirmed by email but never linked).
       // Show a clear recovery screen instead of hanging forever.
@@ -71,34 +96,18 @@ export default function SignInScreen() {
         </SafeAreaView>
       );
     }
-    if (memberRole === 'admin') {
-      return (
-        <RoleBlocked
-          message="This is an Admin account. Admins sign in from the Admin Login screen."
-          expected="admin"
-          onSignOut={() => void signOut()}
-        />
-      );
-    }
+    // Role always wins over the page the member typed their password into:
+    // every case is an instant <Redirect>, so the correct home screen is the
+    // FIRST screen rendered — no interim dashboard, no "wrong page" dead end.
+    if (memberRole === 'admin') return <Redirect href="/admin" />;
     if (entryRole === 'Recruiter') {
       if (memberRole === 'recruiter') return <Redirect href="/recruiters" />;
-      return (
-        <RoleBlocked
-          message="You are registered as a Job Seeker. Use the Job Seeker Login to continue."
-          expected="seeker"
-          onSignOut={() => void signOut()}
-        />
-      );
+      // Job Seeker used the Recruiter login page → seeker home.
+      return <Redirect href="/" />;
     }
     if (memberRole === 'seeker') return <Redirect href="/" />;
-    return (
-      <RoleBlocked
-        message="You are registered as a Recruiter. Opening your Recruiter Dashboard instead."
-        expected="recruiter"
-        onSignOut={() => void signOut()}
-        autoRoute="/recruiters"
-      />
-    );
+    // Recruiter used the Job Seeker login page → recruiter dashboard.
+    return <Redirect href="/recruiters" />;
   }
 
   const switchMode = (next: Mode) => {
@@ -567,50 +576,6 @@ const styles = StyleSheet.create({
   },
 });
 
-/** Shown when the database role does not match the login page. Offers a
-    one-tap route to the correct dashboard (or sign-out for admins). */
-function RoleBlocked({
-  message,
-  expected,
-  onSignOut,
-  autoRoute,
-}: {
-  message: string;
-  expected: 'seeker' | 'recruiter' | 'admin';
-  onSignOut: () => void;
-  autoRoute?: '/recruiters';
-}) {
-  useEffect(() => {
-    Alert.alert('Wrong login page', message);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  return (
-    <View style={styles.safe}>
-      <View style={styles.blockedBox}>
-        <Text style={styles.blockedIcon}>🔒</Text>
-        <Text style={styles.blockedText}>{message}</Text>
-        {autoRoute ? (
-          <TouchableOpacity
-            style={styles.blockedBtn}
-            onPress={() => router.replace(autoRoute)}
-            activeOpacity={0.85}
-          >
-            <Text style={styles.blockedBtnText}>Go to Recruiter Dashboard</Text>
-          </TouchableOpacity>
-        ) : null}
-        <TouchableOpacity style={styles.blockedGhost} onPress={onSignOut} activeOpacity={0.85}>
-          <Text style={styles.blockedGhostText}>
-            {expected === 'admin'
-              ? 'Sign out & go to Admin Login'
-              : expected === 'recruiter'
-                ? 'Sign out & switch login'
-                : 'Sign out & use Job Seeker Login'}
-          </Text>
-        </TouchableOpacity>
-      </View>
-    </View>
-  );
-}
 
 function RoleRecoveryButtons({ onSignOut, onRetry }: { onSignOut: () => void; onRetry: () => void }) {
   return (

@@ -1,0 +1,381 @@
+import { useCallback, useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Linking,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { useAuth } from '@/context/auth';
+import { supabase } from '@/lib/supabase';
+import { colors } from '@/lib/theme';
+
+/**
+ * Recruiter → "Contact Requests" screen.
+ *
+ * Lists every candidate the recruiter asked Admin about, with the request
+ * status. Contact details (name / phone / email) come from the server ONLY for
+ * approved requests — the RPC returns `contact = null` while a request is
+ * pending or rejected, so nothing sensitive can be revealed client-side.
+ */
+
+type Status = 'pending' | 'approved' | 'rejected';
+
+type RequestRow = {
+  record_id: string;
+  candidate_id: string;
+  candidate_code: string;
+  request_status: Status;
+  requested_at: string;
+  unlocked: boolean;
+  contact: {
+    name?: string;
+    mobile?: string;
+    email?: string;
+    currentRole?: string;
+    company?: string;
+    resume?: string;
+  } | null;
+  profile: {
+    desiredRole?: string;
+    city?: string;
+    state?: string;
+    experienceType?: string;
+    totalExperience?: string;
+    qualification?: string;
+    expectedPackage?: string;
+  };
+};
+
+type Filter = 'all' | Status;
+
+const FILTERS: { key: Filter; label: string }[] = [
+  { key: 'all', label: 'All' },
+  { key: 'pending', label: 'Pending' },
+  { key: 'approved', label: 'Approved' },
+  { key: 'rejected', label: 'Rejected' },
+];
+
+const STATUS_META: Record<Status, { label: string; bg: string; fg: string; note: string }> = {
+  pending: {
+    label: '⏳ Pending Admin Approval',
+    bg: '#fef3c7',
+    fg: '#92400e',
+    note: 'M Divakar Reddy reviews this request. You will get the contact details after approval.',
+  },
+  approved: {
+    label: '✅ Approved by Admin',
+    bg: '#dcfce7',
+    fg: '#14532d',
+    note: 'Contact details unlocked below. Please be professional — candidate feedback keeps you hired.',
+  },
+  rejected: {
+    label: '⛔ Rejected by Admin',
+    bg: '#fee2e2',
+    fg: '#991b1b',
+    note: 'This request was rejected. Raise a support ticket if you need it reviewed.',
+  },
+};
+
+const digitsOf = (value?: string) => (value ?? '').replace(/[^0-9]/g, '').slice(-10);
+
+export default function RecruiterContactRequestsScreen() {
+  const { session } = useAuth();
+  const [rows, setRows] = useState<RequestRow[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [filter, setFilter] = useState<Filter>('all');
+
+  const load = useCallback(async () => {
+    try {
+      const { data, error: rpcError } = await supabase.rpc('list_recruiter_contact_requests');
+      if (rpcError) throw new Error(rpcError.message);
+      const list = Array.isArray(data)
+        ? (data as Record<string, unknown>[]).map((r) => ({
+            record_id: String(r.record_id ?? ''),
+            candidate_id: String(r.candidate_id ?? ''),
+            candidate_code: String(r.candidate_code ?? ''),
+            request_status: (['pending', 'approved', 'rejected'].includes(String(r.request_status))
+              ? String(r.request_status)
+              : 'pending') as Status,
+            requested_at: String(r.requested_at ?? ''),
+            unlocked: r.unlocked === true,
+            contact: (r.contact ?? null) as RequestRow['contact'],
+            profile: (r.profile ?? {}) as RequestRow['profile'],
+          }))
+        : [];
+      setRows(list);
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not load your contact requests.');
+      setRows([]);
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+    }, [load, session?.user.id]),
+  );
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await load();
+    setRefreshing(false);
+  }, [load]);
+
+  const counts = useMemo(
+    () => ({
+      all: (rows ?? []).length,
+      pending: (rows ?? []).filter((r) => r.request_status === 'pending').length,
+      approved: (rows ?? []).filter((r) => r.request_status === 'approved').length,
+      rejected: (rows ?? []).filter((r) => r.request_status === 'rejected').length,
+    }),
+    [rows],
+  );
+
+  const visible = (rows ?? []).filter((r) => filter === 'all' || r.request_status === filter);
+
+  const call = (mobile: string) => {
+    Linking.openURL(`tel:+91${mobile}`).catch(() => Alert.alert('Call', 'Dialer is not available here.'));
+  };
+
+  const whatsapp = (mobile: string, code: string) => {
+    const url = `https://wa.me/91${mobile}?text=${encodeURIComponent(
+      `Hi, this is regarding your profile ${code} on Pharma Jobs Sales.`,
+    )}`;
+    Linking.openURL(url).catch(() => Alert.alert('WhatsApp', 'WhatsApp could not be opened.'));
+  };
+
+  const mail = (email: string, code: string) => {
+    const url = `mailto:${email}?subject=${encodeURIComponent(`Job opportunity — ref ${code}`)}&body=${encodeURIComponent(
+      'Hello,\n\nI found your profile on Pharma Jobs Sales and would like to share an opening.\n\nRegards,',
+    )}`;
+    Linking.openURL(url).catch(() => Alert.alert('Email', 'Mail app could not be opened.'));
+  };
+
+  return (
+    <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
+      <View style={styles.header}>
+        <TouchableOpacity onPress={() => (router.canGoBack() ? router.back() : router.replace('/recruiters'))} style={styles.backBtn} hitSlop={10}>
+          <Text style={styles.backGlyph}>‹</Text>
+        </TouchableOpacity>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.headerTitle}>Contact Requests</Text>
+          <Text style={styles.headerSub}>Candidates you asked Admin about</Text>
+        </View>
+      </View>
+
+      <View style={styles.filterRow}>
+        {FILTERS.map((f) => {
+          const active = filter === f.key;
+          return (
+            <TouchableOpacity
+              key={f.key}
+              onPress={() => setFilter(f.key)}
+              style={[styles.filterChip, active && styles.filterChipActive]}
+            >
+              <Text style={[styles.filterText, active && styles.filterTextActive]}>
+                {f.label}
+                {rows ? ` (${counts[f.key]})` : ''}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+
+      <ScrollView
+        contentContainerStyle={styles.body}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} tintColor={colors.primary} />}
+      >
+        {rows === null && (
+          <View style={styles.centerBox}>
+            <ActivityIndicator color={colors.primary} size="large" />
+          </View>
+        )}
+
+        {error ? (
+          <View style={styles.errorBox}>
+            <Text style={styles.errorTitle}>Could not load requests</Text>
+            <Text style={styles.errorText}>{error}</Text>
+            <TouchableOpacity style={styles.retryBtn} onPress={onRefresh}>
+              <Text style={styles.retryText}>↻ Try again</Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
+
+        {rows !== null && visible.length === 0 ? (
+          <View style={styles.empty}>
+            <Text style={styles.emptyEmoji}>🔐</Text>
+            <Text style={styles.emptyTitle}>
+              {filter === 'all' ? 'No contact requests yet' : `No ${filter} requests`}
+            </Text>
+            <Text style={styles.emptyText}>
+              Open the Candidates List and tap “Request Contact via Admin”. Approved contacts appear
+              here with Call, WhatsApp and Email buttons.
+            </Text>
+            <TouchableOpacity style={styles.cta} onPress={() => router.push('/candidates')}>
+              <Text style={styles.ctaText}>👥 Candidates List</Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
+
+        {visible.map((row) => {
+          const meta = STATUS_META[row.request_status];
+          const contact = row.unlocked ? row.contact : null;
+          const mobile = digitsOf(contact?.mobile);
+          const p = row.profile ?? {};
+          return (
+            <View key={row.record_id} style={styles.card}>
+              <View style={styles.cardTop}>
+                <View style={styles.avatar}>
+                  <Text style={styles.avatarText}>👤</Text>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.code}>Candidate {row.candidate_code}</Text>
+                  <Text style={styles.codeSub} numberOfLines={1}>
+                    {p.desiredRole || 'Role not filled'}
+                    {p.city ? ` • ${p.city}` : ''}
+                    {p.state ? `, ${p.state}` : ''}
+                  </Text>
+                </View>
+                <View style={[styles.badge, { backgroundColor: meta.bg }]}>
+                  <Text style={[styles.badgeText, { color: meta.fg }]}>{meta.label}</Text>
+                </View>
+              </View>
+
+              {row.requested_at ? <Text style={styles.when}>Requested • {row.requested_at}</Text> : null}
+
+              {contact ? (
+                <View style={[styles.contactBox, { backgroundColor: '#f0fdf4', borderColor: '#bbf7d0' }]}>
+                  <Text style={styles.contactHeading}>📞 Contact details (approved)</Text>
+                  {contact.name ? (
+                    <View style={styles.contactRow}>
+                      <Text style={styles.contactLabel}>Name</Text>
+                      <Text style={styles.contactValue}>{contact.name}</Text>
+                    </View>
+                  ) : null}
+                  {contact.currentRole || contact.company ? (
+                    <View style={styles.contactRow}>
+                      <Text style={styles.contactLabel}>Profile</Text>
+                      <Text style={styles.contactValue}>
+                        {[contact.currentRole, contact.company].filter(Boolean).join(' • ')}
+                      </Text>
+                    </View>
+                  ) : null}
+                  {contact.mobile ? (
+                    <View style={styles.contactRow}>
+                      <Text style={styles.contactLabel}>Mobile</Text>
+                      <Text style={[styles.contactValue, { fontWeight: '900' }]}>+91 {contact.mobile}</Text>
+                    </View>
+                  ) : null}
+                  {contact.email ? (
+                    <View style={styles.contactRow}>
+                      <Text style={styles.contactLabel}>Email</Text>
+                      <Text style={styles.contactValue}>{contact.email}</Text>
+                    </View>
+                  ) : null}
+                  {contact.resume ? (
+                    <View style={styles.contactRow}>
+                      <Text style={styles.contactLabel}>Resume</Text>
+                      <Text style={styles.contactValue}>{contact.resume}</Text>
+                    </View>
+                  ) : null}
+
+                  <View style={styles.actionRow}>
+                    {mobile ? (
+                      <>
+                        <TouchableOpacity style={[styles.action, { backgroundColor: colors.primary }]} onPress={() => call(mobile)}>
+                          <Text style={styles.actionText}>📞 Call</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity style={[styles.action, { backgroundColor: '#25D366' }]} onPress={() => whatsapp(mobile, row.candidate_code)}>
+                          <Text style={styles.actionText}>💬 WhatsApp</Text>
+                        </TouchableOpacity>
+                      </>
+                    ) : null}
+                    {contact.email ? (
+                      <TouchableOpacity style={[styles.action, { backgroundColor: '#475569' }]} onPress={() => mail(contact.email ?? '', row.candidate_code)}>
+                        <Text style={styles.actionText}>📧 Email</Text>
+                      </TouchableOpacity>
+                    ) : null}
+                  </View>
+                </View>
+              ) : (
+                <View style={styles.lockedBox}>
+                  <Text style={styles.lockedGlyph}>🔒</Text>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.lockedTitle}>Contact details locked</Text>
+                    <Text style={styles.lockedText}>{meta.note}</Text>
+                  </View>
+                </View>
+              )}
+            </View>
+          );
+        })}
+        <View style={{ height: 40 }} />
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.background },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    backgroundColor: colors.primaryDark,
+  },
+  backBtn: { width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' },
+  backGlyph: { color: '#fff', fontSize: 24, fontWeight: '700', marginTop: -3 },
+  headerTitle: { color: '#fff', fontSize: 16, fontWeight: '900' },
+  headerSub: { color: 'rgba(255,255,255,0.75)', fontSize: 11, fontWeight: '600' },
+  filterRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: '#fff', borderBottomWidth: StyleSheet.hairlineWidth, borderColor: '#e2e8f0' },
+  filterChip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: '#f1f5f9', borderWidth: 1, borderColor: '#e2e8f0' },
+  filterChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+  filterText: { fontSize: 12, fontWeight: '800', color: '#475569' },
+  filterTextActive: { color: '#fff' },
+  body: { padding: 14, gap: 12 },
+  centerBox: { paddingVertical: 40, alignItems: 'center' },
+  card: { backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#e2e8f0', padding: 14, gap: 8 },
+  cardTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  avatar: { width: 42, height: 42, borderRadius: 12, backgroundColor: '#eef6ff', alignItems: 'center', justifyContent: 'center' },
+  avatarText: { fontSize: 20 },
+  code: { fontSize: 14.5, fontWeight: '900', color: '#0f172a' },
+  codeSub: { fontSize: 11.5, fontWeight: '600', color: '#64748b', marginTop: 1 },
+  badge: { borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4, maxWidth: 150 },
+  badgeText: { fontSize: 9.5, fontWeight: '900' },
+  when: { fontSize: 11, fontWeight: '600', color: '#94a3b8' },
+  contactBox: { borderRadius: 12, borderWidth: 1, padding: 12, gap: 6 },
+  contactHeading: { fontSize: 12.5, fontWeight: '900', color: '#14532d', marginBottom: 2 },
+  contactRow: { flexDirection: 'row', gap: 8 },
+  contactLabel: { width: 62, fontSize: 11.5, fontWeight: '800', color: '#475569' },
+  contactValue: { flex: 1, fontSize: 12.5, fontWeight: '700', color: '#0f172a' },
+  actionRow: { flexDirection: 'row', gap: 8, marginTop: 6, flexWrap: 'wrap' },
+  action: { borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9 },
+  actionText: { color: '#fff', fontSize: 12, fontWeight: '900' },
+  lockedBox: { flexDirection: 'row', gap: 10, alignItems: 'flex-start', backgroundColor: '#f8fafc', borderRadius: 12, borderWidth: 1, borderColor: '#e2e8f0', borderStyle: 'dashed', padding: 12 },
+  lockedGlyph: { fontSize: 20 },
+  lockedTitle: { fontSize: 12.5, fontWeight: '900', color: '#334155' },
+  lockedText: { fontSize: 11.5, fontWeight: '600', color: '#64748b', marginTop: 2, lineHeight: 16 },
+  empty: { alignItems: 'center', paddingVertical: 40, gap: 8, paddingHorizontal: 20 },
+  emptyEmoji: { fontSize: 40 },
+  emptyTitle: { fontSize: 16, fontWeight: '900', color: '#0f172a' },
+  emptyText: { fontSize: 12.5, color: '#64748b', textAlign: 'center', lineHeight: 18, fontWeight: '600' },
+  cta: { backgroundColor: colors.primary, borderRadius: 999, paddingHorizontal: 22, paddingVertical: 11, marginTop: 6 },
+  ctaText: { color: '#fff', fontWeight: '900', fontSize: 13 },
+  errorBox: { backgroundColor: '#fef2f2', borderRadius: 12, borderWidth: 1, borderColor: '#fecaca', padding: 14, gap: 6 },
+  errorTitle: { fontSize: 13.5, fontWeight: '900', color: '#991b1b' },
+  errorText: { fontSize: 12, color: '#7f1d1d', fontWeight: '600' },
+  retryBtn: { alignSelf: 'flex-start', backgroundColor: '#991b1b', borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8 },
+  retryText: { color: '#fff', fontWeight: '900', fontSize: 12 },
+});

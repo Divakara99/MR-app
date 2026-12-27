@@ -95,7 +95,7 @@ export default function AdminDashboard() {
 
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
-      <AdminHeader title="Admin Dashboard" onBack={() => router.replace('/')} />
+      <AdminHeader title="Admin Dashboard" showBack={false} />
       <ScrollView
         contentContainerStyle={styles.body}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
