@@ -18,6 +18,9 @@ type AuthContextValue = {
   role: MemberRole | null;
   /** True once the first role fetch has completed (even when it found no profile). */
   roleSettled: boolean;
+  /** True when the role could NOT be confirmed (server unreachable, nothing cached).
+   *  Screens offer Retry instead of spinning forever or guessing a dashboard. */
+  roleError: boolean;
   /** Re-fetches the role from the database (after sign-in / profile changes). */
   refreshRole: () => Promise<MemberRole | null>;
   /** Email + password sign in. Throws Error(message) on failure. */
@@ -122,6 +125,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [role, setRole] = useState<MemberRole | null>(null);
   const [roleSettled, setRoleSettled] = useState(false);
+  const [roleError, setRoleError] = useState(false);
   const roleFor = useRef<Session | null>(null);
   // Guards against an older resolveRole() call overwriting a newer one.
   const resolveSeq = useRef(0);
@@ -133,6 +137,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
    */
   const resolveRole = useCallback(async (next: Session | null): Promise<MemberRole | null> => {
     const seq = (resolveSeq.current += 1);
+    setRoleError(false);
 
     if (!next?.user.id) {
       setRole(null);
@@ -160,15 +165,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setRoleSettled(true);
         return cached;
       }
-      // Nothing cached — settle as an error state shortly so the caller can
-      // offer Retry instead of spinning forever.
+      // Nothing cached: give the network one more chance, then settle into an
+      // explicit error state so screens can offer Retry instead of spinning
+      // forever — and instead of guessing a dashboard.
       void wait(2500).then(async () => {
         if (seq !== resolveSeq.current) return;
         const retry = await fetchRole(next);
         if (seq !== resolveSeq.current) return;
-        setRole(retry.role);
-        setRoleSettled(!retry.unknown || retry.role !== null);
-        if (retry.role) void cacheRole(next.user.id, retry.role);
+        if (retry.role) {
+          setRole(retry.role);
+          setRoleSettled(true);
+          setRoleError(false);
+          void cacheRole(next.user.id, retry.role);
+          return;
+        }
+        setRole(null);
+        // A confirmed "no profile row" is settled, not an error; an unanswered
+        // server is an error the member can retry.
+        setRoleSettled(!retry.unknown);
+        setRoleError(retry.unknown);
       });
       return null;
     }
@@ -257,7 +272,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ session, loading, role, roleSettled, refreshRole, signIn, signUp, signOut }}
+      value={{ session, loading, role, roleSettled, roleError, refreshRole, signIn, signUp, signOut }}
     >
       {children}
     </AuthContext.Provider>

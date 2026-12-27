@@ -1,5 +1,5 @@
 import { Redirect, Tabs } from 'expo-router';
-import { ActivityIndicator, Image, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Text, TouchableOpacity, View } from 'react-native';
 import type { ColorValue } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -32,10 +32,38 @@ const tabIcon = (glyph: string) =>
   };
 
 export default function TabsLayout() {
-  const { session, loading, role, roleSettled } = useAuth();
+  const { session, loading, role, roleSettled, roleError, refreshRole, signOut } = useAuth();
 
   if (loading) return <BootView />;
   if (!session) return <Redirect href="/welcome" />;
+  // The server could not confirm this account's role (offline / RLS hiccup).
+  // Offer a way out instead of a permanent spinner or a guessed dashboard.
+  if (roleError && !role) {
+    return (
+      <SafeAreaView style={{ flex: 1, backgroundColor: colors.primaryDark }} edges={['top', 'bottom']}>
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 28 }}>
+          <Text style={{ color: '#fff', fontWeight: '900', fontSize: 15, textAlign: 'center' }}>
+            Could not confirm your account
+          </Text>
+          <Text style={{ color: 'rgba(255,255,255,0.8)', fontSize: 12.5, textAlign: 'center', fontWeight: '600', lineHeight: 18 }}>
+            Your internet connection dropped while checking your role. Nothing was lost — retry, or
+            sign in again.
+          </Text>
+          <TouchableOpacity
+            onPress={() => void refreshRole()}
+            style={{ backgroundColor: '#fff', borderRadius: 999, paddingHorizontal: 24, paddingVertical: 11 }}
+          >
+            <Text style={{ color: colors.primaryDark, fontWeight: '900', fontSize: 13.5 }}>↻ Retry</Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={() => void signOut()} hitSlop={8}>
+            <Text style={{ color: 'rgba(255,255,255,0.75)', fontWeight: '800', fontSize: 12.5, textDecorationLine: 'underline' }}>
+              Sign out
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    );
+  }
   // Strict role separation on launch / session restore. The role must be
   // FULLY resolved before anything renders: without this gate a Recruiter or
   // Admin briefly sees the Job Seeker feed (the reported blink), because the

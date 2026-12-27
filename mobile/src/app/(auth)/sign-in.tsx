@@ -27,7 +27,17 @@ type Mode = 'in' | 'up';
 export default function SignInScreen() {
   const router = useRouter();
   const { role } = useLocalSearchParams<{ role?: string }>();
-  const { session, loading, role: memberRole, roleSettled, refreshRole, signIn, signUp, signOut } = useAuth();
+  const {
+    session,
+    loading,
+    role: memberRole,
+    roleSettled,
+    roleError,
+    refreshRole,
+    signIn,
+    signUp,
+    signOut,
+  } = useAuth();
   const entryRole = role === 'recruiter' ? 'Recruiter' : 'Job Seeker';
   const [mode, setMode] = useState<Mode>('in');
   const [email, setEmail] = useState('');
@@ -51,6 +61,21 @@ export default function SignInScreen() {
           <View style={styles.roleWait}>
             <ActivityIndicator color="#fff" size="large" />
             <Text style={[styles.roleWaitText, { color: '#fff' }]}>Checking your account…</Text>
+          </View>
+        </SafeAreaView>
+      );
+    }
+    if (roleError && !memberRole) {
+      // Server unreachable and nothing cached: retry rather than dead-end.
+      return (
+        <SafeAreaView style={[styles.safe, { backgroundColor: colors.primaryDark }]} edges={['top', 'bottom']}>
+          <View style={styles.roleWait}>
+            <Text style={styles.roleWaitIcon}>📶</Text>
+            <Text style={[styles.roleWaitText, { color: '#fff', textAlign: 'center' }]}>
+              Could not confirm your account role — your connection dropped. Your login is safe, just
+              retry.
+            </Text>
+            <RoleRecoveryButtons onSignOut={() => void signOut()} onRetry={() => void refreshRole()} />
           </View>
         </SafeAreaView>
       );
