@@ -2,7 +2,6 @@ import { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Linking,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -14,6 +13,18 @@ import { router, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/context/auth';
+import { useJobs } from '@/context/jobs';
+import {
+  APP_NAME,
+  APP_URL,
+  bestEmail,
+  bestMobile,
+  call,
+  email as sendEmail,
+  recruiterToCandidateMessage,
+  recruiterToCandidateSubject,
+  whatsapp,
+} from '@/lib/contact';
 import { supabase } from '@/lib/supabase';
 import { colors } from '@/lib/theme';
 
@@ -43,6 +54,7 @@ type RequestRow = {
     company?: string;
     resume?: string;
   } | null;
+  recruiter_name?: string;
   profile: {
     desiredRole?: string;
     city?: string;
@@ -51,6 +63,11 @@ type RequestRow = {
     totalExperience?: string;
     qualification?: string;
     expectedPackage?: string;
+    /** Fallbacks only — the RPC sends the candidate's account columns first. */
+    mobile?: string;
+    phone?: string;
+    whatsapp?: string;
+    email?: string;
   };
 };
 
@@ -84,10 +101,11 @@ const STATUS_META: Record<Status, { label: string; bg: string; fg: string; note:
   },
 };
 
-const digitsOf = (value?: string) => (value ?? '').replace(/[^0-9]/g, '').slice(-10);
-
 export default function RecruiterContactRequestsScreen() {
   const { session } = useAuth();
+  const { jobs } = useJobs();
+  const [me, setMe] = useState<{ name?: string; mobile?: string; email?: string } | null>(null);
+  const [jobId, setJobId] = useState<string>('');
   const [rows, setRows] = useState<RequestRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -95,7 +113,15 @@ export default function RecruiterContactRequestsScreen() {
 
   const load = useCallback(async () => {
     try {
-      const { data, error: rpcError } = await supabase.rpc('list_recruiter_contact_requests');
+      const [requests, own] = await Promise.all([
+        supabase.rpc('list_recruiter_contact_requests'),
+        supabase.rpc('list_auth_profiles_for_current_user'),
+      ]);
+      const data = requests.data;
+      const rpcError = requests.error;
+      if (Array.isArray(own.data) && own.data.length > 0) {
+        setMe(own.data[0] as { name?: string; mobile?: string; email?: string });
+      }
       if (rpcError) throw new Error(rpcError.message);
       const list = Array.isArray(data)
         ? (data as Record<string, unknown>[]).map((r) => ({
@@ -108,6 +134,7 @@ export default function RecruiterContactRequestsScreen() {
             requested_at: String(r.requested_at ?? ''),
             unlocked: r.unlocked === true,
             contact: (r.contact ?? null) as RequestRow['contact'],
+            recruiter_name: String(r.recruiter_name ?? ''),
             profile: (r.profile ?? {}) as RequestRow['profile'],
           }))
         : [];
@@ -143,23 +170,54 @@ export default function RecruiterContactRequestsScreen() {
 
   const visible = (rows ?? []).filter((r) => filter === 'all' || r.request_status === filter);
 
-  const call = (mobile: string) => {
-    Linking.openURL(`tel:+91${mobile}`).catch(() => Alert.alert('Call', 'Dialer is not available here.'));
-  };
+  // The recruiter's own live vacancies, so the message can name a real job.
+  const myJobs = useMemo(() => {
+    const mineMobile = bestMobile(me?.mobile);
+    const mineEmail = (me?.email ?? '').toLowerCase().trim();
+    const owned = jobs.filter((j) => {
+      const raw = j as unknown as Record<string, unknown>;
+      const phone = bestMobile(String(raw.phone ?? ''));
+      const jobEmail = String(raw.email ?? '').toLowerCase().trim();
+      return (mineMobile && phone === mineMobile) || (mineEmail && jobEmail === mineEmail);
+    });
+    return owned.length > 0 ? owned : jobs.slice(0, 6);
+  }, [jobs, me]);
 
-  const whatsapp = (mobile: string, code: string) => {
-    const url = `https://wa.me/91${mobile}?text=${encodeURIComponent(
-      `Hi, this is regarding your profile ${code} on Pharma Jobs Sales.`,
-    )}`;
-    Linking.openURL(url).catch(() => Alert.alert('WhatsApp', 'WhatsApp could not be opened.'));
-  };
+  // Default to the newest vacancy the recruiter posted; they can switch below.
+  const activeJob = useMemo(
+    () => myJobs.find((j) => j.id === jobId) ?? myJobs[0] ?? null,
+    [myJobs, jobId],
+  );
 
-  const mail = (email: string, code: string) => {
-    const url = `mailto:${email}?subject=${encodeURIComponent(`Job opportunity — ref ${code}`)}&body=${encodeURIComponent(
-      'Hello,\n\nI found your profile on Pharma Jobs Sales and would like to share an opening.\n\nRegards,',
-    )}`;
-    Linking.openURL(url).catch(() => Alert.alert('Email', 'Mail app could not be opened.'));
-  };
+  const messageFor = (row: RequestRow) =>
+    recruiterToCandidateMessage({
+      candidateName: row.contact?.name,
+      recruiterName: me?.name || row.recruiter_name,
+      company: activeJob?.company,
+      jobTitle: activeJob?.title,
+      location: activeJob?.hq || activeJob?.state,
+      salary: activeJob?.ctc,
+      experience: activeJob?.exp,
+      jobUrl: activeJob ? `${APP_URL}/job/${activeJob.id}` : APP_URL,
+    });
+
+  const dial = (row: RequestRow) =>
+    call(bestMobile(row.contact?.mobile, row.profile?.mobile), 'This candidate has no saved mobile number.');
+
+  const chat = (row: RequestRow) =>
+    whatsapp(
+      bestMobile(row.contact?.mobile, row.profile?.mobile),
+      messageFor(row),
+      'This candidate has no saved WhatsApp number.',
+    );
+
+  const mail = (row: RequestRow) =>
+    sendEmail(
+      bestEmail(row.contact?.email, row.profile?.email),
+      recruiterToCandidateSubject({ jobTitle: activeJob?.title, company: activeJob?.company }),
+      messageFor(row),
+      'This candidate has no valid saved email address.',
+    );
 
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
@@ -172,6 +230,32 @@ export default function RecruiterContactRequestsScreen() {
           <Text style={styles.headerSub}>Candidates you asked Admin about</Text>
         </View>
       </View>
+
+      {myJobs.length > 0 ? (
+        <View style={styles.jobPick}>
+          <Text style={styles.jobPickLabel}>Vacancy to mention in your messages</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.jobPickRow}>
+            {myJobs.slice(0, 8).map((j) => {
+              const on = (activeJob?.id ?? '') === j.id;
+              return (
+                <TouchableOpacity
+                  key={j.id}
+                  onPress={() => setJobId(j.id)}
+                  style={[styles.jobChip, on && styles.jobChipActive]}
+                >
+                  <Text style={[styles.jobChipText, on && styles.jobChipTextActive]} numberOfLines={1}>
+                    {j.title}
+                    {j.company ? ` • ${j.company}` : ''}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+          <Text style={styles.jobPickHint}>
+            Your message includes this job&apos;s details, the candidate&apos;s name, {APP_NAME} and the app link.
+          </Text>
+        </View>
+      ) : null}
 
       <View style={styles.filterRow}>
         {FILTERS.map((f) => {
@@ -230,7 +314,6 @@ export default function RecruiterContactRequestsScreen() {
         {visible.map((row) => {
           const meta = STATUS_META[row.request_status];
           const contact = row.unlocked ? row.contact : null;
-          const mobile = digitsOf(contact?.mobile);
           const p = row.profile ?? {};
           return (
             <View key={row.record_id} style={styles.card}>
@@ -290,18 +373,18 @@ export default function RecruiterContactRequestsScreen() {
                   ) : null}
 
                   <View style={styles.actionRow}>
-                    {mobile ? (
+                    {bestMobile(contact.mobile, p.mobile) ? (
                       <>
-                        <TouchableOpacity style={[styles.action, { backgroundColor: colors.primary }]} onPress={() => call(mobile)}>
+                        <TouchableOpacity style={[styles.action, { backgroundColor: colors.primary }]} onPress={() => dial(row)}>
                           <Text style={styles.actionText}>📞 Call</Text>
                         </TouchableOpacity>
-                        <TouchableOpacity style={[styles.action, { backgroundColor: '#25D366' }]} onPress={() => whatsapp(mobile, row.candidate_code)}>
+                        <TouchableOpacity style={[styles.action, { backgroundColor: '#25D366' }]} onPress={() => chat(row)}>
                           <Text style={styles.actionText}>💬 WhatsApp</Text>
                         </TouchableOpacity>
                       </>
                     ) : null}
-                    {contact.email ? (
-                      <TouchableOpacity style={[styles.action, { backgroundColor: '#475569' }]} onPress={() => mail(contact.email ?? '', row.candidate_code)}>
+                    {bestEmail(contact.email, p.email) ? (
+                      <TouchableOpacity style={[styles.action, { backgroundColor: '#475569' }]} onPress={() => mail(row)}>
                         <Text style={styles.actionText}>📧 Email</Text>
                       </TouchableOpacity>
                     ) : null}
@@ -339,6 +422,22 @@ const styles = StyleSheet.create({
   backGlyph: { color: '#fff', fontSize: 24, fontWeight: '700', marginTop: -3 },
   headerTitle: { color: '#fff', fontSize: 16, fontWeight: '900' },
   headerSub: { color: 'rgba(255,255,255,0.75)', fontSize: 11, fontWeight: '600' },
+  jobPick: { paddingHorizontal: 16, paddingTop: 12, gap: 7 },
+  jobPickLabel: { fontSize: 11.5, fontWeight: '900', color: '#475569', letterSpacing: 0.3 },
+  jobPickRow: { gap: 7 },
+  jobChip: {
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    backgroundColor: '#fff',
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    maxWidth: 230,
+  },
+  jobChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+  jobChipText: { fontSize: 12, fontWeight: '800', color: '#334155' },
+  jobChipTextActive: { color: '#fff' },
+  jobPickHint: { fontSize: 11, color: '#64748b', fontWeight: '600' },
   filterRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: '#fff', borderBottomWidth: StyleSheet.hairlineWidth, borderColor: '#e2e8f0' },
   filterChip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: '#f1f5f9', borderWidth: 1, borderColor: '#e2e8f0' },
   filterChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },

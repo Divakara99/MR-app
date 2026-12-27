@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Linking,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -12,8 +11,18 @@ import {
 } from 'react-native';
 import { AdminHeader } from '@/components/AdminHeader';
 import { useJobs } from '@/context/jobs';
+import {
+  adminFollowupMessage,
+  adminFollowupSubject,
+  bestEmail,
+  bestMobile,
+  call as dialNumber,
+  email as sendEmail,
+  whatsapp as sendWhatsApp,
+} from '@/lib/contact';
 import { supabase } from '@/lib/supabase';
 import { colors as Colors } from '@/lib/theme';
+import { formatStamp } from '@/lib/format';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 type PendingRow = {
@@ -38,8 +47,9 @@ type ContactReqRow = {
   recruiter_name?: string;
   recruiter_mobile?: string;
   recruiter_email?: string;
-  /** Candidate identity — the RPC only unlocks it for Admin / approved rows. */
-  contact?: { name?: string; mobile?: string; email?: string } | null;
+  /** Candidate identity — the RPC only unlocks it for Admin / approved rows.
+   *  mobile / whatsapp arrive server-normalised to 10 digits. */
+  contact?: { name?: string; mobile?: string; whatsapp?: string; email?: string } | null;
 };
 
 export default function ApprovalsScreen() {
@@ -157,9 +167,7 @@ export default function ApprovalsScreen() {
         email: req.recruiter_email ?? '',
         status: decision,
         requestedAt: req.requested_at ?? '',
-        decidedAt: new Date().toLocaleString('en-IN', {
-          day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true,
-        }).toUpperCase(),
+        decidedAt: formatStamp(),
       };
       const { data: saved, error } = await supabase.rpc('upsert_app_sync_record', {
         p_collection_key: 'contact_requests',
@@ -202,24 +210,24 @@ export default function ApprovalsScreen() {
     );
   };
 
-  const dial = (mobile?: string) => {
-    if (!mobile) return;
-    Linking.openURL(`tel:+91${mobile}`).catch(() => Alert.alert('Call', 'Dialer is not available here.'));
-  };
+  // Every reach action goes through src/lib/contact.ts, so a saved number is
+  // normalised (and validated) the same way in Admin, Recruiter and Seeker screens.
+  const dial = (mobile?: string | null) => dialNumber(mobile, 'No valid mobile number is saved for this person.');
 
-  const chat = (mobile?: string, label?: string) => {
-    if (!mobile) return;
-    Linking.openURL(`https://wa.me/91${mobile}?text=${encodeURIComponent(`Regarding ${label ?? 'your Pharma Jobs Sales request'}.`)}`).catch(() =>
-      Alert.alert('WhatsApp', 'WhatsApp could not be opened.'),
+  const chat = (mobile?: string | null, name?: string, topic?: string) =>
+    sendWhatsApp(
+      mobile,
+      adminFollowupMessage({ name, topic }),
+      'No valid mobile number is saved for this person.',
     );
-  };
 
-  const write = (email?: string, subject?: string) => {
-    if (!email) return;
-    Linking.openURL(`mailto:${email}?subject=${encodeURIComponent(subject ?? 'Pharma Jobs Sales')}`).catch(() =>
-      Alert.alert('Email', 'Mail app could not be opened.'),
+  const write = (email?: string | null, topic?: string, name?: string) =>
+    sendEmail(
+      email,
+      adminFollowupSubject({ topic }),
+      adminFollowupMessage({ name, topic }),
+      'No valid email address is saved for this person.',
     );
-  };
 
   const reject = (pend: PendingRow) => {
     Alert.alert(
@@ -250,7 +258,7 @@ export default function ApprovalsScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
+    <SafeAreaView style={styles.screen} edges={['bottom']}>
       <AdminHeader title="Approvals" />
       <ScrollView
         contentContainerStyle={styles.body}
@@ -275,6 +283,9 @@ export default function ApprovalsScreen() {
             </Text>
             {contactReqs.map((req) => {
               const status = req.request_status ?? 'pending';
+              // The candidate's OWN saved number / email — never the recruiter's.
+              const candidateMobile = bestMobile(req.contact?.mobile, req.contact?.whatsapp);
+              const candidateEmail = bestEmail(req.contact?.email);
               const tone =
                 status === 'approved'
                   ? { bg: '#dcfce7', fg: '#14532d', label: '✅ APPROVED' }
@@ -303,34 +314,47 @@ export default function ApprovalsScreen() {
                   <Text style={styles.cardMeta} numberOfLines={1}>
                     Requested {req.requested_at ?? ''}
                   </Text>
-                  {req.contact?.mobile || req.contact?.name ? (
+                  {req.contact?.name || candidateMobile || candidateEmail ? (
                     <Text style={styles.cardMeta} numberOfLines={1}>
-                      Candidate: {req.contact?.name ?? '—'} • +91 {req.contact?.mobile ?? '—'}
+                      Candidate: {req.contact?.name ?? '—'}
+                      {candidateMobile ? ` • +91 ${candidateMobile}` : ''}
+                      {candidateEmail ? ` • ${candidateEmail}` : ''}
                     </Text>
                   ) : null}
 
-                  {/* Direct contact — Admin can reach both sides instantly */}
+                  {/* Admin reaches BOTH sides. Each button names the person it
+                      calls and uses that person's own saved details. */}
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 2 }}>
-                    {req.recruiter_mobile ? (
-                      <>
-                        <TouchableOpacity style={styles.miniBtn} onPress={() => dial(req.recruiter_mobile)}>
-                          <Text style={styles.miniBtnText}>📞 Call recruiter</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity style={[styles.miniBtn, { backgroundColor: '#25D366' }]} onPress={() => chat(req.recruiter_mobile, `contact request ${req.candidate_code ?? ''}`)}>
-                          <Text style={styles.miniBtnText}>💬 WhatsApp</Text>
-                        </TouchableOpacity>
-                      </>
-                    ) : null}
-                    {req.recruiter_email ? (
-                      <TouchableOpacity style={[styles.miniBtn, { backgroundColor: '#475569' }]} onPress={() => write(req.recruiter_email, `Contact request ${req.candidate_code ?? ''}`)}>
-                        <Text style={styles.miniBtnText}>📧 Email</Text>
-                      </TouchableOpacity>
-                    ) : null}
-                    {req.contact?.mobile ? (
-                      <TouchableOpacity style={[styles.miniBtn, { backgroundColor: '#0f766e' }]} onPress={() => dial(req.contact?.mobile)}>
-                        <Text style={styles.miniBtnText}>📞 Call candidate</Text>
-                      </TouchableOpacity>
-                    ) : null}
+                    <TouchableOpacity style={styles.miniBtn} onPress={() => dial(req.recruiter_mobile)}>
+                      <Text style={styles.miniBtnText}>📞 Call recruiter</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.miniBtn, { backgroundColor: '#25D366' }]}
+                      onPress={() => chat(req.recruiter_mobile, req.recruiter_name, `your contact request for candidate ${req.candidate_code ?? ''}`)}
+                    >
+                      <Text style={styles.miniBtnText}>💬 WhatsApp recruiter</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.miniBtn, { backgroundColor: '#475569' }]}
+                      onPress={() => write(req.recruiter_email, `Contact request for candidate ${req.candidate_code ?? ''}`, req.recruiter_name)}
+                    >
+                      <Text style={styles.miniBtnText}>📧 Email recruiter</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={[styles.miniBtn, { backgroundColor: '#0f766e' }]} onPress={() => dial(candidateMobile)}>
+                      <Text style={styles.miniBtnText}>📞 Call candidate</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.miniBtn, { backgroundColor: '#15803d' }]}
+                      onPress={() => chat(candidateMobile, req.contact?.name, `your profile ${req.candidate_code ?? ''} on Pharma Jobs Sales`)}
+                    >
+                      <Text style={styles.miniBtnText}>💬 WhatsApp candidate</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.miniBtn, { backgroundColor: '#334155' }]}
+                      onPress={() => write(candidateEmail, `Your profile ${req.candidate_code ?? ''} on Pharma Jobs Sales`, req.contact?.name)}
+                    >
+                      <Text style={styles.miniBtnText}>📧 Email candidate</Text>
+                    </TouchableOpacity>
                   </View>
 
                   <View style={styles.actions}>

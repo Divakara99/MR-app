@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabase';
 import { SUPPORT_EMAIL } from '@/lib/legal';
+import { formatStamp } from '@/lib/format';
 
 /**
  * Raise Ticket / Support tracking — standalone (no AI chat).
@@ -96,13 +97,7 @@ export async function submitTicket(input: {
   if (!first?.mobile) {
     throw new Error('Your account needs a registered mobile number before raising a ticket.');
   }
-  const now = new Date().toLocaleString('en-IN', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
+  const now = formatStamp();
   const id = `support-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const ticketNo = `MR-SUP-2026-${String(Date.now()).slice(-6)}`;
   // ⚠️ upsert_app_sync_record REQUIRES payload.id === record_id — without it

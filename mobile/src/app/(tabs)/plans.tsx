@@ -20,6 +20,7 @@ import { loadTierInfo } from '@/lib/reveal';
 import { fetchPlayProduct, payWithRazorpay, purchaseOnGooglePlay, recordStorePayment } from '@/lib/billing';
 import { supabase } from '@/lib/supabase';
 import { colors } from '@/lib/theme';
+import { formatDateOnly } from '@/lib/format';
 
 const FAQ = [
   {
@@ -239,7 +240,7 @@ export default function PlansScreen() {
         {activePaid ? (
           <>
             <Text style={styles.activeMeta}>
-              Valid till {new Date(tier.activeUntil as string).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+              Valid till {formatDateOnly(tier.activeUntil as string)}
               {' · '}
               <Text style={styles.activeDays}>{daysLeft} day{daysLeft === 1 ? '' : 's'} remaining</Text>
             </Text>
@@ -473,8 +474,8 @@ export default function PlansScreen() {
                   {p.plan === 'pro' ? 'Pro' : 'Starter'} • ₹{Number(p.amount_inr) || 0} • {p.method}
                 </Text>
                 <Text style={styles.histMeta}>
-                  {p.transaction_id} • {new Date(p.purchased_at).toLocaleDateString('en-IN')}
-                  {p.expires_at ? ` → till ${new Date(p.expires_at).toLocaleDateString('en-IN')}` : ''}
+                  {p.transaction_id} • {formatDateOnly(p.purchased_at as string)}
+                  {p.expires_at ? ` → till ${formatDateOnly(p.expires_at as string)}` : ''}
                 </Text>
               </View>
               <View

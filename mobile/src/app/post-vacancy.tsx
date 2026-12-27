@@ -15,6 +15,7 @@ import { router } from 'expo-router';
 import { useAuth } from '@/context/auth';
 import { supabase } from '@/lib/supabase';
 import { colors } from '@/lib/theme';
+import { formatStamp } from '@/lib/format';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 const JOB_ROLES = ['Trainee MR', 'Field MR', 'Senior MR', 'ASM', 'RSM', 'ZSM', 'NSM'];
@@ -121,7 +122,7 @@ export default function PostVacancyScreen() {
         perks: ['TA/DA', 'Incentives', 'Mobile Allowance'],
         postedBy: posterName,
         postedByRole: posterRole,
-        submittedAt: new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }),
+        submittedAt: formatStamp(),
         submittedBy: posterName,
         submittedByRole: posterRole,
       };

@@ -1,5 +1,12 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { profileStatus } from '@/lib/profile';
+import {
+  mailtoUrl,
+  mobileDigits,
+  seekerEmailSubject,
+  seekerToHrMessage,
+  waUrl,
+} from '@/lib/contact';
 import { useCallback, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
@@ -156,7 +163,7 @@ export default function JobDetailsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { jobs, loading } = useJobs();
-  const { session } = useAuth();
+  const { session, role } = useAuth();
   const job = jobs.find((item) => item.id === id);
 
   const [saved, setSaved] = useState(false);
@@ -476,13 +483,9 @@ export default function JobDetailsScreen() {
 
   const openWhatsApp = () => {
     const message = buildApplicationMessage();
-    const digits = job.phone.replace(/\D/g, '');
-    const waDigits = digits.length === 10 ? `91${digits}` : digits;
+    const waDigits = `91${mobileDigits(job.phone)}`;
     if (Platform.OS === 'web') {
-      openUrl(
-        `https://wa.me/${waDigits}?text=${encodeURIComponent(message)}`,
-        'WhatsApp could not open here.',
-      );
+      openUrl(waUrl(job.phone, message), 'WhatsApp could not open here.');
       return;
     }
     // Direct WhatsApp app deep-link first (chat opens with your profile
@@ -500,9 +503,16 @@ export default function JobDetailsScreen() {
 
   const openEmail = () => {
     const companyLabel = companyVisible ? job.company : job.title;
-    const subject = `Job application: ${profile?.name || 'Candidate'} — ${job.title} at ${companyLabel}`;
     openUrl(
-      `mailto:${job.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(buildApplicationMessage())}`,
+      mailtoUrl(
+        job.email,
+        seekerEmailSubject({
+          candidateName: profile?.name,
+          jobTitle: job.title,
+          company: companyVisible ? job.company : null,
+        }),
+        buildApplicationMessage(),
+      ),
       'No email app available on this device.',
     );
   };
@@ -617,6 +627,21 @@ export default function JobDetailsScreen() {
       />
 
       <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
+        {/* Admin owns every posting: open this same record in the editor. */}
+        {role === 'admin' ? (
+          <TouchableOpacity
+            style={styles.adminEditBar}
+            activeOpacity={0.85}
+            onPress={() => router.push({ pathname: '/admin/post', params: { edit: job.id } })}
+          >
+            <Text style={styles.adminEditIcon}>✏️</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.adminEditTitle}>Admin: edit this vacancy</Text>
+              <Text style={styles.adminEditSub}>Change any field and save — the feed updates instantly.</Text>
+            </View>
+            <Text style={styles.adminEditCta}>Edit ›</Text>
+          </TouchableOpacity>
+        ) : null}
         <View style={styles.heroCard}>
           <Text style={styles.heroTitle}>{job.title || 'Pharma vacancy'}</Text>
           {companyVisible ? (
@@ -711,9 +736,15 @@ export default function JobDetailsScreen() {
                     style={styles.waBtn}
                     onPress={() =>
                       openUrl(
-                        `https://wa.me/91${job.phone.replace(/\D/g, '').slice(-10)}?text=${encodeURIComponent(
-                          `Hi ${job.contactPerson || 'Hiring Team'}, I saw your ${job.title} vacancy on Pharma Jobs Sales and would like to apply.`,
-                        )}`,
+                        waUrl(
+                          job.phone,
+                          seekerToHrMessage({
+                            contactPerson: job.contactPerson,
+                            jobTitle: job.title,
+                            company: companyVisible ? job.company : null,
+                            candidateName: profile?.name,
+                          }),
+                        ),
                         'WhatsApp is not installed or could not open.',
                       )
                     }
@@ -948,6 +979,21 @@ const styles = StyleSheet.create({
   },
   headerTitle: { flex: 1, textAlign: 'center', fontSize: 16.5, fontWeight: '900', color: colors.white },
   body: { padding: 16, paddingBottom: 36 },
+  adminEditBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#fff7ed',
+    borderColor: '#fdba74',
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: 12,
+    marginBottom: 10,
+  },
+  adminEditIcon: { fontSize: 18 },
+  adminEditTitle: { fontSize: 13.5, fontWeight: '900', color: '#9a3412' },
+  adminEditSub: { fontSize: 11.5, color: '#b45309', fontWeight: '600', marginTop: 2 },
+  adminEditCta: { fontSize: 12.5, fontWeight: '900', color: '#9a3412' },
   heroCard: { backgroundColor: colors.primary, borderRadius: radius.lg, padding: 18, marginBottom: 14 },
   heroTitle: { fontSize: 20, fontWeight: '900', color: colors.white, lineHeight: 26 },
   heroCompany: { marginTop: 4, fontSize: 15, fontWeight: '800', color: '#BBD9F2' },

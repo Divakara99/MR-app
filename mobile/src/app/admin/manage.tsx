@@ -8,6 +8,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { router } from 'expo-router';
 import { AdminHeader } from '@/components/AdminHeader';
 import { useJobs } from '@/context/jobs';
 import { supabase } from '@/lib/supabase';
@@ -82,7 +83,7 @@ export default function ManageVacanciesScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
+    <SafeAreaView style={styles.screen} edges={['bottom']}>
       <AdminHeader title="Manage Vacancies" />
       <ScrollView
         contentContainerStyle={styles.body}
@@ -108,7 +109,12 @@ export default function ManageVacanciesScreen() {
         )}
 
         {jobs.map((job) => (
-          <View key={job.id} style={styles.card}>
+          <TouchableOpacity
+            key={job.id}
+            style={styles.card}
+            activeOpacity={0.85}
+            onPress={() => router.push({ pathname: '/job/[id]', params: { id: job.id } })}
+          >
             <View style={{ flex: 1 }}>
               <Text style={styles.cardTitle} numberOfLines={1}>
                 {job.company} • {job.title}
@@ -129,6 +135,14 @@ export default function ManageVacanciesScreen() {
                 </View>
               </View>
             </View>
+            {/* Full details first, then a real editor — the card itself opens
+                the job, so Admin never has to guess what a posting says. */}
+            <TouchableOpacity
+              onPress={() => router.push({ pathname: '/admin/post', params: { edit: job.id } })}
+              style={styles.editBtn}
+            >
+              <Text style={styles.editText}>Edit</Text>
+            </TouchableOpacity>
             <TouchableOpacity
               disabled={busy}
               onPress={() => confirmDelete(job.id, `${job.company} • ${job.title}`)}
@@ -136,7 +150,7 @@ export default function ManageVacanciesScreen() {
             >
               <Text style={styles.delText}>Delete</Text>
             </TouchableOpacity>
-          </View>
+          </TouchableOpacity>
         ))}
         <View style={{ height: 40 }} />
       </ScrollView>
@@ -176,6 +190,14 @@ const styles = StyleSheet.create({
   tags: { flexDirection: 'row', gap: 6, marginTop: 7 },
   tag: { borderRadius: 6, paddingHorizontal: 7, paddingVertical: 3 },
   tagText: { fontSize: 9.5, fontWeight: '900', letterSpacing: 0.5 },
+  editBtn: {
+    borderWidth: 1.5,
+    borderColor: Colors.primary,
+    borderRadius: 999,
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+  },
+  editText: { color: Colors.primary, fontWeight: '900', fontSize: 12.5 },
   delBtn: {
     borderWidth: 1.5,
     borderColor: '#dc2626',

@@ -11,8 +11,16 @@ import {
   View,
 } from 'react-native';
 import { AdminHeader } from '@/components/AdminHeader';
+import {
+  adminFollowupMessage,
+  adminFollowupSubject,
+  call as dialNumber,
+  email as sendEmail,
+  whatsapp as sendWhatsApp,
+} from '@/lib/contact';
 import { supabase } from '@/lib/supabase';
 import { colors } from '@/lib/theme';
+import { formatStamp } from '@/lib/format';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 const SUPPORT_EMAIL = 'akhildivakara@gmail.com';
@@ -102,13 +110,7 @@ export default function SupportTicketsScreen() {
   const doSetStatus = async (ticket: TicketRow, status: TicketStatus) => {
     setBusyId(ticket.id);
     try {
-      const updatedAt = new Date().toLocaleString('en-IN', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-        hour: 'numeric',
-        minute: '2-digit',
-      });
+      const updatedAt = formatStamp();
       const payload = {
         id: ticket.id,
         ticketNo: ticket.ticketNo,
@@ -153,7 +155,7 @@ export default function SupportTicketsScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
+    <SafeAreaView style={styles.screen} edges={['bottom']}>
       <AdminHeader title="Support Tickets" />
       <ScrollView
         contentContainerStyle={styles.body}
@@ -241,9 +243,7 @@ export default function SupportTicketsScreen() {
                     <TouchableOpacity
                       style={[styles.contactBtn, { backgroundColor: colors.primary }]}
                       onPress={() =>
-                        Linking.openURL(`tel:+91${ticket.mobile}`).catch(() =>
-                          Alert.alert('Call', 'Dialer is not available here.'),
-                        )
+dialNumber(ticket.mobile)
                       }
                     >
                       <Text style={styles.contactBtnText}>📞 Call</Text>
@@ -251,11 +251,14 @@ export default function SupportTicketsScreen() {
                     <TouchableOpacity
                       style={[styles.contactBtn, { backgroundColor: '#25D366' }]}
                       onPress={() =>
-                        Linking.openURL(
-                          `https://wa.me/91${ticket.mobile}?text=${encodeURIComponent(
-                            `Hello ${ticket.name ?? ''}, regarding your Pharma Jobs Sales support ticket ${ticket.ticketNo ?? ''}.`,
-                          )}`,
-                        ).catch(() => Alert.alert('WhatsApp', 'WhatsApp could not be opened.'))
+                        sendWhatsApp(
+                          ticket.mobile,
+                          adminFollowupMessage({
+                            name: ticket.name,
+                            topic: `your support ticket ${ticket.ticketNo ?? ''}`,
+                            ticketNo: ticket.ticketNo,
+                          }),
+                        )
                       }
                     >
                       <Text style={styles.contactBtnText}>💬 WhatsApp</Text>
@@ -266,11 +269,15 @@ export default function SupportTicketsScreen() {
                   <TouchableOpacity
                     style={[styles.contactBtn, { backgroundColor: '#475569' }]}
                     onPress={() =>
-                      Linking.openURL(
-                        `mailto:${ticket.email}?subject=${encodeURIComponent(
-                          `Your Pharma Jobs Sales ticket ${ticket.ticketNo ?? ''}`,
-                        )}`,
-                      ).catch(() => Alert.alert('Email', 'Mail app could not be opened.'))
+                      sendEmail(
+                        ticket.email,
+                        adminFollowupSubject({ topic: 'your support ticket', ticketNo: ticket.ticketNo }),
+                        adminFollowupMessage({
+                          name: ticket.name,
+                          topic: `support ticket ${ticket.ticketNo ?? ''}`,
+                          ticketNo: ticket.ticketNo,
+                        }),
+                      )
                     }
                   >
                     <Text style={styles.contactBtnText}>📧 Email</Text>

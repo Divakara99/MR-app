@@ -226,7 +226,12 @@ begin
     case
       when v_is_admin or lower(coalesce(r.payload->>'status','open')) in ('approved','shared','done')
       then jsonb_strip_nulls(jsonb_build_object(
-        'name', c.name, 'mobile', c.mobile, 'email', c.email,
+        'name', nullif(btrim(coalesce(c.name, '')), ''),
+        -- Account column first, then any number saved inside the profile JSON,
+        -- always normalised to 10 digits so Call / WhatsApp never break.
+        'mobile', nullif(public.normalize_app_mobile(coalesce(nullif(c.mobile, ''), c.profile->>'mobile', c.profile->>'phone', c.profile->>'whatsapp')), ''),
+        'whatsapp', nullif(public.normalize_app_mobile(coalesce(nullif(c.profile->>'whatsapp', ''), nullif(c.mobile, ''), c.profile->>'mobile', c.profile->>'phone')), ''),
+        'email', nullif(lower(btrim(coalesce(nullif(c.email, ''), c.profile->>'email', ''))), ''),
         'currentRole', nullif(coalesce(c.profile->>'currentRole',''), ''),
         'company', nullif(coalesce(c.profile->>'currentCompany',''), ''),
         'resume', nullif(coalesce(c.profile->>'resumeName',''), ''),
@@ -258,6 +263,98 @@ $function$;
 
 grant execute on function public.list_recruiter_contact_requests() to authenticated;
 revoke all on function public.list_recruiter_contact_requests() from public, anon;
+
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- resolve_current_member_role()  —  the app's single source of truth for
+-- "which dashboard does this login belong to?".
+--
+-- Returns jsonb { status, role, auth_user_id, linked? } where status is:
+--   member          → definitive role ('admin' | 'recruiter' | 'seeker')
+--   no_profile      → authenticated, but genuinely no account row
+--   unauthenticated → the request carried no usable identity (expired token,
+--                     mid-refresh) → the client MUST retry, never dead-end.
+-- The earlier client used list_auth_profiles_for_current_user(), which returns
+-- an EMPTY ARRAY (not an error) for both "no profile" and "identity not
+-- established yet" — that ambiguity is what produced the
+-- "We could not load your account role" screen on perfectly valid logins.
+-- Also self-heals website/mobile-registered rows that were never linked.
+-- ─────────────────────────────────────────────────────────────────────────────
+create or replace function public.resolve_current_member_role()
+ returns jsonb
+ language plpgsql
+ volatile
+ security definer
+ set search_path = 'public'
+as $$
+declare
+  v_uid   uuid := auth.uid();
+  v_email text := lower(btrim(coalesce((select u.email from auth.users u where u.id = v_uid), '')));
+  v_phone text := public.normalize_app_mobile(coalesce((select u.phone from auth.users u where u.id = v_uid), ''));
+  v_admin public.app_admins%rowtype;
+  v_acct  public.app_accounts%rowtype;
+begin
+  if v_uid is null then
+    return jsonb_build_object('status', 'unauthenticated');
+  end if;
+
+  -- Admin allowlist, matched by link first then by email (links on success).
+  select * into v_admin from public.app_admins a
+    where a.auth_user_id = v_uid order by a.created_at limit 1;
+  if found then
+    update public.app_admins set last_login_at = now() where id = v_admin.id;
+    return jsonb_build_object('status', 'member', 'role', 'admin', 'auth_user_id', v_uid);
+  end if;
+
+  if v_email <> '' then
+    select * into v_admin from public.app_admins a
+      where lower(btrim(a.email)) = v_email
+        and (a.auth_user_id is null or a.auth_user_id = v_uid)
+      order by a.created_at limit 1;
+    if found then
+      update public.app_admins
+        set auth_user_id = case when v_admin.auth_user_id is null then v_uid else v_admin.auth_user_id end,
+            last_login_at = now()
+        where id = v_admin.id;
+      return jsonb_build_object('status', 'member', 'role', 'admin', 'auth_user_id', v_uid, 'linked', 'admin_allowlist');
+    end if;
+  end if;
+
+  -- Already-linked account row.
+  select * into v_acct from public.app_accounts a
+    where a.auth_user_id = v_uid order by a.created_at limit 1;
+  if found then
+    return jsonb_build_object('status', 'member', 'role', v_acct.role, 'auth_user_id', v_uid);
+  end if;
+
+  -- Self-heal an unlinked row (website / mobile-number registration) by email…
+  if v_email <> '' then
+    select * into v_acct from public.app_accounts a
+      where a.auth_user_id is null and lower(btrim(coalesce(a.email, ''))) = v_email
+      order by a.created_at limit 1;
+    if found then
+      update public.app_accounts set auth_user_id = v_uid, updated_at = now() where id = v_acct.id;
+      return jsonb_build_object('status', 'member', 'role', v_acct.role, 'auth_user_id', v_uid, 'linked', 'email');
+    end if;
+  end if;
+
+  -- …then by normalised mobile number.
+  if v_phone <> '' then
+    select * into v_acct from public.app_accounts a
+      where a.auth_user_id is null and public.normalize_app_mobile(coalesce(a.mobile, '')) = v_phone
+      order by a.created_at limit 1;
+    if found then
+      update public.app_accounts set auth_user_id = v_uid, updated_at = now() where id = v_acct.id;
+      return jsonb_build_object('status', 'member', 'role', v_acct.role, 'auth_user_id', v_uid, 'linked', 'mobile');
+    end if;
+  end if;
+
+  return jsonb_build_object('status', 'no_profile', 'auth_user_id', v_uid, 'email', v_email <> '', 'phone', v_phone <> '');
+end;
+$$;
+
+grant execute on function public.resolve_current_member_role() to authenticated;
+revoke all on function public.resolve_current_member_role() from public, anon;
 
 
 -- ---------------------------------------------------------------------------

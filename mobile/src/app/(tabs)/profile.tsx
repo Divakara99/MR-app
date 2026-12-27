@@ -16,6 +16,7 @@ import { useAuth } from '@/context/auth';
 import { checkIsAdmin } from '@/lib/admin';
 import { openExternal } from '@/lib/open';
 import { supabase } from '@/lib/supabase';
+import { formatDateOnly } from '@/lib/format';
 import {
   APP_VERSION,
   PLAY_STORE_URL,
@@ -54,10 +55,17 @@ const Row = ({
 );
 
 export default function ProfileScreen() {
-  const { session, signOut } = useAuth();
+  const { session, signOut, role: resolvedRole } = useAuth();
   const [busy, setBusy] = useState(false);
   const [isAdminUser, setIsAdminUser] = useState(false);
   const [memberRole, setMemberRole] = useState('');
+
+  // The auth context has already resolved this member's role, so the Account
+  // tab paints with the correct role immediately instead of waiting on a
+  // second identical RPC (that round-trip was the "Profile opens slowly" lag).
+  useEffect(() => {
+    if (resolvedRole) setMemberRole(resolvedRole);
+  }, [resolvedRole]);
 
   useEffect(() => {
     let active = true;
@@ -86,11 +94,7 @@ export default function ProfileScreen() {
   const email = session?.user.email ?? '';
   const initials = (email[0] || 'P').toUpperCase();
   const memberSince = session?.user.created_at
-    ? new Date(session.user.created_at).toLocaleDateString('en-IN', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-      })
+    ? formatDateOnly(session.user.created_at)
     : '—';
   const appVersion = Constants.expoConfig?.version ?? APP_VERSION;
 

@@ -19,6 +19,7 @@ import { Image } from 'react-native';
 import { useJobs } from '@/context/jobs';
 import { supabase } from '@/lib/supabase';
 import { profileStatus } from '@/lib/profile';
+import { FilterButton } from '@/components/FilterButton';
 import { loadBookmarks, saveBookmarks, toggleBookmark } from '@/lib/bookmarks';
 import {
   EMPTY_FILTERS,
@@ -268,35 +269,32 @@ export default function JobFeedScreen() {
           </View>
         </View>
 
-        <View style={styles.searchBox}>
-          <Text style={styles.searchIcon}>🔍</Text>
-          <TextInput
+        <View style={styles.searchRow}>
+          <View style={[styles.searchBox, { flex: 1, marginTop: 0 }]}>
+            <Text style={styles.searchIcon}>🔍</Text>
+            <TextInput
             style={styles.searchInput}
             value={filters.query}
             onChangeText={(value) => setFilters((prev) => ({ ...prev, query: value }))}
             placeholder="Search company, role, city, division…"
             placeholderTextColor="#94A3B8"
             returnKeyType="search"
-          />
-          {filters.query ? (
-            <TouchableOpacity
-              onPress={() => setFilters((prev) => ({ ...prev, query: '' }))}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <Text style={styles.searchClear}>✕</Text>
-            </TouchableOpacity>
-          ) : null}
+            />
+            {filters.query ? (
+              <TouchableOpacity
+                onPress={() => setFilters((prev) => ({ ...prev, query: '' }))}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Text style={styles.searchClear}>✕</Text>
+              </TouchableOpacity>
+            ) : null}
+            </View>
+
+          {/* Directly beside the search field, standard sliders glyph. */}
+          <FilterButton onPress={openFilters} activeCount={activeCount} tint={colors.primary} />
         </View>
 
         <View style={styles.chipsRow}>
-          <TouchableOpacity style={styles.filterBtn} onPress={openFilters} activeOpacity={0.85}>
-            <Text style={styles.filterBtnText}>⚙️ Filters</Text>
-            {activeCount > 0 ? (
-              <View style={styles.filterBadge}>
-                <Text style={styles.filterBadgeText}>{activeCount}</Text>
-              </View>
-            ) : null}
-          </TouchableOpacity>
 
           {(['state', 'hq', 'exp', 'division', 'type', 'salary'] as const).map((key) => {
             const value = String(filters[key] ?? '');
@@ -478,26 +476,6 @@ export default function JobFeedScreen() {
 }
 
 const styles = StyleSheet.create({
-  filterBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: 999,
-    backgroundColor: colors.primary,
-  },
-  filterBtnText: { color: '#fff', fontSize: 12.5, fontWeight: '900' },
-  filterBadge: {
-    minWidth: 19,
-    height: 19,
-    paddingHorizontal: 5,
-    borderRadius: 999,
-    backgroundColor: '#fff',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  filterBadgeText: { color: colors.primary, fontSize: 11, fontWeight: '900' },
   activePill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -603,6 +581,7 @@ const styles = StyleSheet.create({
   searchIcon: { fontSize: 14, marginRight: 8 },
   searchInput: { flex: 1, fontSize: 14.5, color: colors.text, paddingVertical: 0 },
   searchClear: { fontSize: 14, color: colors.textMuted, fontWeight: '800', paddingLeft: 6 },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12 },
   chipsRow: { gap: 8, paddingTop: 12 },
   chip: {
     backgroundColor: 'rgba(255,255,255,0.16)',

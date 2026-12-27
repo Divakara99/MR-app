@@ -88,8 +88,9 @@ export default function SignInScreen() {
           <View style={styles.roleWait}>
             <Text style={styles.roleWaitIcon}>⚠️</Text>
             <Text style={[styles.roleWaitText, { color: '#fff', textAlign: 'center' }]}>
-              We could not load your account role. Check your connection and retry — or sign out and
-              register again with your mobile number.
+              We couldn't find a member profile for this login. If you registered with your mobile
+              number on the website, sign out and register again here with the same number — or retry
+              if you just created the account.
             </Text>
             <RoleRecoveryButtons onSignOut={() => void signOut()} onRetry={() => void refreshRole()} />
           </View>

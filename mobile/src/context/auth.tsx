@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import type { ReactNode } from 'react';
 
 import { checkIsAdmin } from '@/lib/admin';
+import { clearAllMemberCache } from '@/lib/memberCache';
 import { supabase } from '@/lib/supabase';
 
 /** Last confirmed role, used only as an offline fallback for the SAME user id. */
@@ -65,37 +66,73 @@ const friendlyAuthError = (message: string): string => {
  */
 type RoleResult = {
   role: MemberRole | null;
-  /** True when the server could not be consulted (network/RLS error). The UI
-   *  must then keep waiting instead of showing "we could not load your role". */
+  /** True when the server could NOT give a definitive answer (offline, or the
+   *  access token had not reached it yet). The UI must keep waiting / offer
+   *  Retry — it must never claim the account has no role. */
   unknown: boolean;
 };
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+/**
+ * Ask the server who this member is.
+ *
+ * `resolve_current_member_role()` answers with an explicit status so an empty
+ * result can never be mistaken for "this account has no role":
+ *   member          → definitive role (admin allowlist, or the profile row;
+ *                     the RPC also self-heals an unlinked profile row by
+ *                     matching this Auth user's email / mobile)
+ *   no_profile      → definitive "authenticated, but no profile row exists"
+ *   unauthenticated → the request carried no usable identity (token still
+ *                     refreshing) → retry, never a dead end
+ */
 async function fetchRole(session: Session | null): Promise<RoleResult> {
   if (!session?.user.id) return { role: null, unknown: false };
 
-  let adminLookupFailed = false;
-  try {
-    if (await checkIsAdmin(session.user.id)) return { role: 'admin', unknown: false };
-  } catch {
-    adminLookupFailed = true;
-  }
+  let last: RoleResult = { role: null, unknown: true };
 
-  // A profile row can lag the auth event by a moment (sign-up links the row
-  // right after the session lands), so retry once before concluding anything.
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    const { data, error } = await supabase.rpc('list_auth_profiles_for_current_user');
-    if (error) return { role: null, unknown: true };
-    if (Array.isArray(data) && data.length > 0) {
-      const role = (data[0] as { role?: string }).role;
-      if (role === 'recruiter' || role === 'seeker') return { role, unknown: false };
+  // A profile row / token can lag the auth event by a moment, so retry with a
+  // short backoff before concluding anything.
+  for (const delay of [0, 350, 900, 1800]) {
+    if (delay) await wait(delay);
+
+    let result: { status?: string; role?: string } | null = null;
+    try {
+      const { data, error } = await supabase.rpc('resolve_current_member_role');
+      if (error) {
+        last = { role: null, unknown: true };
+        continue;
+      }
+      result = (data ?? null) as { status?: string; role?: string } | null;
+    } catch {
+      last = { role: null, unknown: true };
+      continue;
     }
-    if (attempt === 0) await wait(450);
+
+    if (result?.status === 'member') {
+      const role = result.role;
+      if (role === 'admin' || role === 'recruiter' || role === 'seeker') {
+        return { role, unknown: false };
+      }
+      last = { role: null, unknown: true };
+      continue;
+    }
+    if (result?.status === 'no_profile') {
+      // A real answer: this login has no profile row yet.
+      return { role: null, unknown: false };
+    }
+    if (result?.status === 'unauthenticated') {
+      // The server never saw this member's token (expired / mid-refresh).
+      // This is NOT "the account has no role" — retry instead of dead-ending,
+      // which is exactly what produced the reported login error.
+      last = { role: null, unknown: true };
+      continue;
+    }
+    // Anything unexpected → keep retrying rather than guessing.
+    last = { role: null, unknown: true };
   }
 
-  // No profile row: that is a real answer only if the queries actually worked.
-  return { role: null, unknown: adminLookupFailed };
+  return last;
 }
 
 const cacheRole = async (userId: string, role: MemberRole | null): Promise<void> => {
@@ -156,40 +193,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return result.role;
     }
 
+    // No role from the server.
     if (result.unknown) {
-      // Server unreachable: fall back to the cached role for this exact user.
+      // Server unreachable / identity not established yet. Fall back to the
+      // cached role for this exact user, otherwise surface Retry — never a
+      // guessed dashboard and never a permanent spinner.
       const cached = await readCachedRole(next.user.id);
       if (seq !== resolveSeq.current) return cached;
       if (cached) {
         setRole(cached);
         setRoleSettled(true);
+        setRoleError(false);
         return cached;
       }
-      // Nothing cached: give the network one more chance, then settle into an
-      // explicit error state so screens can offer Retry instead of spinning
-      // forever — and instead of guessing a dashboard.
-      void wait(2500).then(async () => {
-        if (seq !== resolveSeq.current) return;
-        const retry = await fetchRole(next);
-        if (seq !== resolveSeq.current) return;
-        if (retry.role) {
-          setRole(retry.role);
-          setRoleSettled(true);
-          setRoleError(false);
-          void cacheRole(next.user.id, retry.role);
-          return;
-        }
-        setRole(null);
-        // A confirmed "no profile row" is settled, not an error; an unanswered
-        // server is an error the member can retry.
-        setRoleSettled(!retry.unknown);
-        setRoleError(retry.unknown);
-      });
+      setRole(null);
+      setRoleSettled(false);
+      setRoleError(true);
       return null;
     }
 
+    // Definitive: authenticated account with no profile row.
     setRole(null);
     setRoleSettled(true);
+    setRoleError(false);
     void cacheRole(next.user.id, null);
     return null;
   }, []);
@@ -262,12 +288,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const signOut = async () => {
+    const leaving = session?.user.id ?? roleFor.current?.user.id;
     await supabase.auth.signOut();
     resolveSeq.current += 1;
     setRole(null);
     setRoleSettled(true);
+    setRoleError(false);
     roleFor.current = null;
+    // Never leave the next member on this device with someone else's cached
+    // role, profile or dashboard numbers.
     void AsyncStorage.removeItem(ROLE_CACHE_KEY).catch(() => undefined);
+    void clearAllMemberCache(leaving).catch(() => undefined);
   };
 
   return (

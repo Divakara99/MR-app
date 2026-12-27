@@ -42,9 +42,12 @@ export default function AdminLayout() {
   if (!session) return <Redirect href="/welcome" />;
   if (adminState === 'no') return <Redirect href="/" />;
 
+  // No safe-area here on purpose: every admin screen starts with AdminHeader,
+  // which paints the status-bar strip. Wrapping them in another top inset is
+  // what produced the doubled gap under the clock.
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: Colors.background }} edges={['top', 'bottom']}>
+    <View style={{ flex: 1, backgroundColor: Colors.background }}>
       <Stack screenOptions={{ headerShown: false }} />
-    </SafeAreaView>
+    </View>
   );
 }
