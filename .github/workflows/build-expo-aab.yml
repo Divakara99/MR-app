@@ -7,18 +7,28 @@
 #     "android". Never regenerate — that would break Play signing.
 #   • Same production AdMob app + units (app.json androidAppId and
 #     mobile/src/lib/ads.ts already carry the shell's live IDs).
-#   • versionCode = 1007 + THIS workflow's run number (1008, 1009, …) —
-#     strictly above the code live on Play (1007). The shell build workflow
-#     is RETIRED: never run build-shell-aab.yml again, it would emit
-#     1016+ and collide with this counter.
+#   • versionCode defaults to 1007 + THIS workflow's run number, and the
+#     `version_code` dispatch input overrides it for a single run. Whatever
+#     value is used MUST be strictly higher than the highest version code
+#     already present in the Play Console (currently 1015 live).
+#     The shell build workflow is RETIRED: never run build-shell-aab.yml
+#     again, its counter would collide with this one.
 #
 # Run from the Actions tab (workflow_dispatch) → download
 # expo-release-bundle (upload to Play) and expo-release-apk (device test).
+# Leave `version_code` empty for the automatic counter, or type the exact
+# number Play should see (e.g. 1016).
 
 name: Build Expo AAB (Expo app release)
 
 on:
   workflow_dispatch:
+    inputs:
+      version_code:
+        description: 'Exact versionCode for Play (blank = auto: 1007 + run number)'
+        required: false
+        type: string
+        default: ''
 
 jobs:
   build:
@@ -152,8 +162,22 @@ jobs:
           KEYSTORE_PASSWORD: ${{ steps.keystore.outputs.password }}
         run: |
           set -euo pipefail
-          export APP_VERSION_CODE=$((1007 + GITHUB_RUN_NUMBER))
-          echo "::notice::versionCode=$APP_VERSION_CODE (1007 + Expo workflow run number; first build = 1008, must exceed Play's live 1007)"
+          OVERRIDE='${{ github.event.inputs.version_code }}'
+          if [ -n "$OVERRIDE" ]; then
+            case "$OVERRIDE" in
+              ''|*[!0-9]*) echo "::error::version_code must be a plain integer (got: $OVERRIDE)"; exit 1 ;;
+            esac
+            if [ "$OVERRIDE" -le 1015 ]; then
+              echo "::error::version_code $OVERRIDE is not above the code already in Play (1015). Pick a higher number."
+              exit 1
+            fi
+            export APP_VERSION_CODE="$OVERRIDE"
+            echo "::notice::versionCode=$APP_VERSION_CODE (explicit dispatch override)"
+          else
+            export APP_VERSION_CODE=$((1007 + GITHUB_RUN_NUMBER))
+            echo "::notice::versionCode=$APP_VERSION_CODE (auto: 1007 + run number)"
+          fi
+          echo "versionCode: **$APP_VERSION_CODE**" >> "$GITHUB_STEP_SUMMARY"
           python3 - "$APP_VERSION_CODE" <<'PY'
           import re, sys
           p = 'mobile/android/app/build.gradle'

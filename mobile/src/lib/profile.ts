@@ -40,10 +40,6 @@ const hasList = (value: unknown): boolean =>
       : text(item).length > 0,
   );
 
-/** Resume may arrive from the web upload (resumeName) or an app link (resumeUrl). */
-const hasResume = (p: ProfileRecord): boolean =>
-  Boolean(text(p.resumeName) || text(p.resumeUrl) || text(p.resumeLink));
-
 const allChecks = (
   p: ProfileRecord | null | undefined,
   account: { name?: string | null; mobile?: string | null; email?: string | null } = {},
@@ -78,7 +74,6 @@ const allChecks = (
 
   // Optional but strongly encouraged — never blocks an application.
   checks.push(
-    { key: 'resume', label: 'Resume / CV', hint: 'Add your resume (uploaded file or a Google Drive link) in Profile → Personal details.', required: false, missing: !hasResume(profile) },
     { key: 'expectedPackage', label: 'Expected salary / package', hint: 'Add your expected package so matching vacancies reach you.', required: false, missing: text(profile.expectedPackage).length === 0 },
     { key: 'noticePeriod', label: 'Notice period', hint: 'Add your notice period / earliest joining date.', required: false, missing: text(profile.noticePeriod).length === 0 },
   );
@@ -126,13 +121,4 @@ export const profileStatus = (
     optionalGaps,
     complete: blockingGaps.length === 0,
   };
-};
-
-/** Has the member filled ANYTHING? (used to decide the first-login redirect) */
-export const profileLooksEmpty = (p: ProfileRecord | null | undefined): boolean => {
-  const profile = (p ?? {}) as ProfileRecord;
-  const meaningful = Object.entries(profile).filter(
-    ([key, value]) => key !== 'updatedAt' && (text(value).length > 0 || hasList(value) || hasResume(profile)),
-  );
-  return meaningful.length === 0;
 };
