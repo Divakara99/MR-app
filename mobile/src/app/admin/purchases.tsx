@@ -91,7 +91,7 @@ export default function PurchaseListScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
+    <SafeAreaView style={styles.screen} edges={['bottom']}>
       <AdminHeader title="Purchase List" />
       <ScrollView
         contentContainerStyle={styles.body}

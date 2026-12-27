@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
   Platform,
@@ -11,7 +12,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { AdminHeader } from '@/components/AdminHeader';
 import { useJobs } from '@/context/jobs';
 import { supabase } from '@/lib/supabase';
@@ -55,8 +56,77 @@ const EMPTY: Form = {
 
 export default function AdminPostScreen() {
   const { reload } = useJobs();
+  // ?edit=<jobId> turns this form into the Admin job editor (opened from
+  // Manage Vacancies or from the job's own details screen).
+  const { edit } = useLocalSearchParams<{ edit?: string }>();
+  const editing = Boolean(edit);
   const [form, setForm] = useState<Form>(EMPTY);
   const [busy, setBusy] = useState(false);
+  const [loadingJob, setLoadingJob] = useState(editing);
+  // The untouched server payload, so saving keeps every key the form does not
+  // show (color, skills, submittedBy, approval metadata…).
+  const originalRef = useRef<Record<string, unknown>>({});
+
+  useEffect(() => {
+    if (!edit) return;
+    let active = true;
+    void (async () => {
+      try {
+        const { data, error } = await supabase.rpc('list_app_sync_records', {
+          p_collection_key: 'jobs',
+        });
+        if (error) throw new Error(error.message);
+        const row = ((data ?? []) as Array<{ record_id: string; payload: Record<string, unknown> }>).find(
+          (r) => r.record_id === edit,
+        );
+        if (!row || !active) {
+          if (active) {
+            Alert.alert('Job not found', 'This vacancy is no longer in the live feed.');
+            router.back();
+          }
+          return;
+        }
+        const raw = row.payload;
+        originalRef.current = raw;
+        const txt = (v: unknown) => String(v ?? '').trim();
+        const hqText = txt(raw.hq);
+        const hqs: Hq[] = (hqText ? hqText.split(';') : [])
+          .map((part) => part.trim())
+          .filter(Boolean)
+          .map((part) => {
+            const [city, ...rest] = part.split(' - ');
+            return { city: city.trim(), area: rest.join(' - ').trim() };
+          });
+        const person = txt(raw.contactPerson);
+        const [personName, personRole] = person.split(' - ');
+        setForm({
+          company: txt(raw.company),
+          title: txt(raw.title) || EMPTY.title,
+          division: txt(raw.division),
+          type: txt(raw.type) || EMPTY.type,
+          state: txt(raw.state) || EMPTY.state,
+          hqs: hqs.length > 0 ? hqs : [{ city: txt(raw.hq), area: '' }],
+          exp: txt(raw.exp) || EMPTY.exp,
+          ctc: txt(raw.ctc),
+          vacancies: String(raw.vacancies ?? '1'),
+          qual: txt(raw.qual) || EMPTY.qual,
+          desc: txt(raw.desc),
+          contactType: txt(personRole) || txt(raw.contactType) || EMPTY.contactType,
+          contactPerson: txt(personName),
+          phone: txt(raw.phone),
+          email: txt(raw.email),
+          urgent: raw.urgent === true,
+        });
+      } catch (e) {
+        if (active) Alert.alert('Could not load the job', e instanceof Error ? e.message : 'Please try again.');
+      } finally {
+        if (active) setLoadingJob(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [edit]);
 
   const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((f) => ({ ...f, [key]: value }));
 
@@ -87,7 +157,7 @@ export default function AdminPostScreen() {
     }
 
     Alert.alert(
-      'Post this vacancy LIVE?',
+      editing ? 'Save changes to this vacancy?' : 'Post this vacancy LIVE?',
       `${form.company} • ${form.title || 'Vacancy'} will be published to all Job Seekers immediately.`,
       [
         { text: 'Cancel', style: 'cancel' },
@@ -105,7 +175,7 @@ export default function AdminPostScreen() {
         .join('; ');
       const firstCity = form.hqs[0].city.trim();
       const payload = {
-        id: `admin-${Date.now()}`,
+        id: editing && edit ? edit : `admin-${Date.now()}`,
         company: form.company.trim(),
         color: '#0284c7',
         division: form.division.trim() || `${form.company.trim()} — General Division`,
@@ -117,7 +187,7 @@ export default function AdminPostScreen() {
         vacancies: Math.max(1, parseInt(form.vacancies, 10) || 1),
         qual: form.qual.trim() || 'B.Pharm / B.Sc',
         type: form.type,
-        posted: 'Just now',
+        posted: editing ? String(originalRef.current.posted ?? 'Just now') : 'Just now',
         verified: true,
         urgent: form.urgent,
         hot: true,
@@ -135,14 +205,22 @@ export default function AdminPostScreen() {
         submittedBy: 'M Divakar Reddy',
         submittedByRole: 'admin',
       };
+      // Editing must not silently drop fields the form does not expose.
+      const body = editing ? { ...originalRef.current, ...payload } : payload;
       const { error } = await supabase.rpc('upsert_app_sync_record', {
         p_collection_key: 'jobs',
-        p_record_id: payload.id,
+        p_record_id: body.id,
         p_position: 0,
-        p_payload: payload,
+        p_payload: body,
       });
       if (error) throw new Error(error.message);
       await reload();
+      if (editing) {
+        Alert.alert('Changes saved ✅', `${payload.company} • ${payload.title} was updated for all Job Seekers.`, [
+          { text: 'OK', onPress: () => router.back() },
+        ]);
+        return;
+      }
       Alert.alert('Posted LIVE ✅', `${payload.company} • ${payload.title} is now visible to all Job Seekers.`, [
         { text: 'OK', onPress: () => router.replace('/admin/manage') },
       ]);
@@ -155,17 +233,25 @@ export default function AdminPostScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
-      <AdminHeader title="Post Vacancy" />
+    <SafeAreaView style={styles.screen} edges={['bottom']}>
+      <AdminHeader title={editing ? 'Edit Vacancy' : 'Post Vacancy'} />
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-          <Text style={styles.intro}>
-            Same form as the Job Seeker upload — the only difference: your vacancy goes LIVE for every
-            Job Seeker the moment you post (no approval queue).
-          </Text>
+          {loadingJob ? (
+            <View style={styles.loadingBox}>
+              <ActivityIndicator color={Colors.primary} />
+              <Text style={styles.intro}>Loading the saved vacancy…</Text>
+            </View>
+          ) : (
+            <Text style={styles.intro}>
+              {editing
+                ? 'Edit any field and save — the live posting updates for every Job Seeker immediately. Fields you do not touch are kept exactly as they were.'
+                : 'Same form as the Job Seeker upload — the only difference: your vacancy goes LIVE for every Job Seeker the moment you post (no approval queue).'}
+            </Text>
+          )}
 
           <Field label="Company Name *" value={form.company} onChangeText={(t) => set('company', t)} placeholder="e.g. Sun Pharma" />
           <Field label="Job Title" value={form.title} onChangeText={(t) => set('title', t)} placeholder="Medical Representative" />
@@ -252,7 +338,7 @@ export default function AdminPostScreen() {
           </View>
 
           <TouchableOpacity disabled={busy} onPress={submit} style={[styles.cta, busy && { opacity: 0.6 }]}>
-            <Text style={styles.ctaText}>{busy ? 'Posting…' : 'Post Vacancy LIVE'}</Text>
+            <Text style={styles.ctaText}>{busy ? (editing ? 'Saving…' : 'Posting…') : editing ? 'Save Changes' : 'Post Vacancy LIVE'}</Text>
           </TouchableOpacity>
           <Text style={styles.note}>
             Admin posts skip the approval queue — verified &amp; hot on the Jobs page instantly.
@@ -341,6 +427,7 @@ function SelectField({
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: Colors.background },
   body: { padding: 16, gap: 10 },
+  loadingBox: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   intro: { fontSize: 12.5, color: '#475569', lineHeight: 18, fontWeight: '600' },
   groupLabel: { fontSize: 11, fontWeight: '900', letterSpacing: 1.2, color: '#0369a1', marginTop: 8 },
   field: { gap: 5 },

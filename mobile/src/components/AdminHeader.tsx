@@ -1,8 +1,11 @@
 import { router } from 'expo-router';
-import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/context/auth';
+import { APP_NAME } from '@/lib/contact';
 import { colors as Colors } from '@/lib/theme';
+
+const brandLogo = require('@/assets/images/icon.png');
 
 /**
  * One blue admin header: title + ADMIN badge + Logout, plus an icon-only back
@@ -35,6 +38,9 @@ export function AdminHeader({
   };
 
   return (
+    // This header paints the status-bar strip itself, so admin screens must
+    // NOT add a top safe-area inset as well — that double padding was the
+    // "too much space under the clock" complaint.
     <View style={[styles.wrap, { paddingTop: insets.top + 8 }]}>
       <View style={styles.row}>
         {showBack ? (
@@ -49,9 +55,15 @@ export function AdminHeader({
         ) : (
           <View style={styles.backSpace} />
         )}
-        <Text style={styles.title} numberOfLines={1}>
-          {title}
-        </Text>
+        <Image source={brandLogo} style={styles.logo} resizeMode="contain" accessibilityLabel={APP_NAME} />
+        <View style={styles.titleCol}>
+          <Text style={styles.title} numberOfLines={1}>
+            {title}
+          </Text>
+          <Text style={styles.appName} numberOfLines={1}>
+            {APP_NAME}
+          </Text>
+        </View>
         <View style={styles.badge}>
           <Text style={styles.badgeText}>ADMIN</Text>
         </View>
@@ -76,7 +88,10 @@ const styles = StyleSheet.create({
     borderBottomLeftRadius: 18,
     borderBottomRightRadius: 18,
   },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 9 },
+  logo: { width: 26, height: 26, borderRadius: 7, backgroundColor: '#fff' },
+  titleCol: { flex: 1, gap: 1 },
+  appName: { color: 'rgba(255,255,255,0.82)', fontSize: 10.5, fontWeight: '800', letterSpacing: 0.3 },
   backSpace: { width: 8 },
   back: {
     width: 36,
@@ -87,7 +102,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   backGlyph: { color: '#fff', fontSize: 26, lineHeight: 28, fontWeight: '700' },
-  title: { flex: 1, color: '#fff', fontSize: 17, fontWeight: '800' },
+  title: { color: '#fff', fontSize: 16.5, fontWeight: '900' },
   badge: {
     backgroundColor: '#fbbf24',
     borderRadius: 999,

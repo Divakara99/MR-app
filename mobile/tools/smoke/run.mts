@@ -21,16 +21,33 @@ const libDir = resolve(here, '../../src/lib');
 const tmp = '/tmp/mr-smoke';
 mkdirSync(tmp, { recursive: true });
 
-// ── stub the Supabase client out of jobs.ts ────────────────────────────────
-const jobsSrc = readFileSync(resolve(libDir, 'jobs.ts'), 'utf8').replace(
-  /^import\s*\{[^}]*\}\s*from\s*'@\/lib\/supabase';?$/m,
-  'const supabase = null as unknown;',
-);
-writeFileSync(resolve(tmp, 'jobs.mts'), jobsSrc);
+/** Mirror a browser-only source file into Node by stubbing its native imports. */
+const mirror = (file, replacements) => {
+  let src = readFileSync(resolve(libDir, file), 'utf8');
+  for (const [pattern, stub] of replacements) {
+    if (!pattern.test(src)) throw new Error(`stub pattern not found in ${file}: ${pattern}`);
+    src = src.replace(pattern, stub);
+  }
+  const out = resolve(tmp, file.replace(/\.ts$/, '.mts'));
+  writeFileSync(out, src);
+  return out;
+};
+
+const jobsPath = mirror('jobs.ts', [
+  [/^import\s*\{[^}]*\}\s*from\s*'@\/lib\/supabase';?$/m, 'const supabase = null as unknown;'],
+]);
+const contactPath = mirror('contact.ts', [
+  [
+    /^import \{[^}]*\} from 'react-native';?$/m,
+    "const Alert = { alert: () => undefined };" +
+      " const Linking = { openURL: () => Promise.resolve() };" +
+      " const Platform = { OS: 'web' };",
+  ],
+]);
 
 const { profileStatus, seekerGaps } = await import(pathToFileURL(resolve(libDir, 'profile.ts')).href);
 const { EMPTY_FILTERS, filterJobs, matchesSalaryBucket, countActiveFilters, ctcLpaRange, SALARY_BUCKETS } =
-  await import(pathToFileURL(resolve(tmp, 'jobs.mts')).href);
+  await import(pathToFileURL(jobsPath).href);
 
 let pass = 0;
 let fail = 0;
@@ -142,24 +159,60 @@ ok('empty filters count 0', countActiveFilters(EMPTY_FILTERS) === 0);
 ok('salary buckets offered', SALARY_BUCKETS.length === 4, String(SALARY_BUCKETS.length));
 ok('query search still works', filterJobs(jobs, { ...EMPTY_FILTERS, query: 'cipla' }).length === 1);
 
-// ── item 6 · 12-hour applied stamp ────────────────────────────────────────
-console.log('\u2014 applied-jobs 12-hour stamp (item 6)');
-const src = readFileSync(resolve(here, '../../src/app/applied-jobs.tsx'), 'utf8');
-const fnMatch = src.match(/^const fmtDate = \([\s\S]*?\n\};$/m);
-ok('fmtDate found in applied-jobs.tsx', Boolean(fnMatch));
-if (fnMatch) {
-  const body = fnMatch[0]
-    .replace(/^const fmtDate = /, '')
-    .replace(/\(iso\?: string\): string =>/, '(iso) =>')
-    .replace(/;$/, '');
-  const fmtDate = new Function(`return (${body})`)();
-  // The sandbox runs UTC, so the ISO hour maps straight through.
-  const out = fmtDate('2026-12-27T08:30:00.000Z');
-  ok('renders "27 Dec 2026, 08:30 AM" exactly', out === '27 Dec 2026, 08:30 AM', JSON.stringify(out));
-  ok('afternoon prints PM, zero-padded', fmtDate('2026-12-27T14:05:00.000Z') === '27 Dec 2026, 02:05 PM', JSON.stringify(fmtDate('2026-12-27T14:05:00.000Z')));
-  ok('midnight prints 12 AM, not 00', fmtDate('2026-12-27T00:30:00.000Z') === '27 Dec 2026, 12:30 AM', JSON.stringify(fmtDate('2026-12-27T00:30:00.000Z')));
-  ok('bad input yields empty string', fmtDate('nope') === '' && fmtDate(undefined) === '');
-}
+const { formatStamp, formatDateOnly } = await import(pathToFileURL(resolve(libDir, 'format.ts')).href);
+const {
+  APP_URL,
+  bestEmail,
+  bestMobile,
+  isValidMobile,
+  mailtoUrl,
+  mobileDigits,
+  recruiterToCandidateMessage,
+  seekerToHrMessage,
+  telUrl,
+  waUrl,
+} = await import(pathToFileURL(contactPath).href);
+
+// ── item 6 · one 12-hour stamp for every screen ───────────────────────────
+console.log('\u2014 shared 12-hour stamp (items 4/6)');
+// The sandbox runs UTC, so the ISO hour maps straight through.
+ok('renders "27 Dec 2026, 08:30 AM" exactly', formatStamp('2026-12-27T08:30:00.000Z') === '27 Dec 2026, 08:30 AM', JSON.stringify(formatStamp('2026-12-27T08:30:00.000Z')));
+ok('afternoon prints PM, zero-padded', formatStamp('2026-12-27T14:05:00.000Z') === '27 Dec 2026, 02:05 PM', JSON.stringify(formatStamp('2026-12-27T14:05:00.000Z')));
+ok('midnight prints 12 AM, not 00', formatStamp('2026-12-27T00:30:00.000Z') === '27 Dec 2026, 12:30 AM', JSON.stringify(formatStamp('2026-12-27T00:30:00.000Z')));
+ok('noon prints 12 PM', formatStamp('2026-12-27T12:00:00.000Z') === '27 Dec 2026, 12:00 PM', JSON.stringify(formatStamp('2026-12-27T12:00:00.000Z')));
+ok('bad input yields empty string', formatStamp('nope') === '' && formatStamp(undefined) === '');
+ok('date-only variant has no clock', /^\d{2} \w{3} \d{4}$/.test(formatDateOnly('2026-12-27T08:30:00.000Z')), formatDateOnly('2026-12-27T08:30:00.000Z'));
+ok('applied-jobs imports the shared stamp', readFileSync(resolve(here, '../../src/app/applied-jobs.tsx'), 'utf8').includes("formatStamp as fmtDate"));
+ok('my-tickets imports the shared stamp', readFileSync(resolve(here, '../../src/app/my-tickets.tsx'), 'utf8').includes("formatStamp as fmtStamp"));
+
+// ── items 2/4/5 · shared reach helpers ───────────────────────────────────
+console.log('\u2014 shared contact / message library (items 2, 4, 5)');
+ok('strips +91 and separators', mobileDigits('+91 98765-43210') === '9876543210', mobileDigits('+91 98765-43210'));
+ok('strips leading 0', mobileDigits('09876543210') === '9876543210');
+ok('short number is invalid', isValidMobile('987654321') === false);
+ok('tel url is E.164-ish', telUrl('+91 98765-43210') === 'tel:+919876543210', telUrl('+91 98765-43210'));
+ok('wa url carries the 10 digits once', waUrl('0 98765 43210', 'hi') === 'https://wa.me/919876543210?text=hi', waUrl('0 98765 43210', 'hi'));
+ok('mailto encodes subject + body', mailtoUrl('a@b.co', 'Hi there', 'Line 1\nLine 2') === 'mailto:a@b.co?subject=Hi%20there&body=Line%201%0ALine%202', mailtoUrl('a@b.co', 'Hi there', 'Line 1\nLine 2'));
+ok('bestMobile prefers the first valid value', bestMobile('', 'bad', '+91 9876543210') === '9876543210');
+ok('bestEmail needs a real address', bestEmail('nope', ' a@b.co ') === 'a@b.co', bestEmail('nope', ' a@b.co '));
+const hr = seekerToHrMessage({ contactPerson: 'Ramesh', jobTitle: 'MR', company: 'Cipla', candidateName: 'Ravi' });
+ok('seeker→HR opens with a respectful greeting', hr.startsWith('Dear Ramesh,'), hr.slice(0, 20));
+ok('seeker→HR has no "Hi" opener', !hr.startsWith('Hi'));
+ok('seeker→HR names the job + app + link', hr.includes('MR') && hr.includes('Cipla') && hr.includes(APP_URL), hr.slice(0, 80));
+const hrGeneric = seekerToHrMessage({ jobTitle: 'MR' });
+ok('unknown contact falls back to Dear Sir/Madam,', hrGeneric.startsWith('Dear Sir/Madam,'), hrGeneric.slice(0, 24));
+const rc = recruiterToCandidateMessage({
+  candidateName: 'BHARATHI', recruiterName: 'Divakar', company: 'Nutrova',
+  jobTitle: 'ASM', location: 'Bengaluru', salary: '₹6-8 LPA', jobUrl: APP_URL + '/job/x',
+});
+ok('recruiter→candidate greets the candidate by name', rc.startsWith('Dear BHARATHI,'), rc.slice(0, 24));
+ok('recruiter→candidate includes job title', rc.includes('ASM'));
+ok('recruiter→candidate includes salary + location', rc.includes('₹6-8 LPA') && rc.includes('Bengaluru'));
+ok('recruiter→candidate includes app name', rc.includes('Pharma Jobs Sales'));
+ok('recruiter→candidate includes app link', rc.includes(APP_URL), rc.slice(-60));
+ok('recruiter→candidate omits empty fields', !recruiterToCandidateMessage({ candidateName: 'X' }).includes('• Salary:'));
+const mail = mailtoUrl('x@y.z', 's', recruiterToCandidateMessage({ candidateName: 'BHARATHI' }));
+ok('email body survives url encoding', decodeURIComponent(mail.split('body=')[1]).includes('Dear BHARATHI,'));
 
 console.log(`\n${pass} passed, ${fail} failed\n`);
 process.exit(fail === 0 ? 0 : 1);

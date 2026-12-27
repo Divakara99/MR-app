@@ -27,7 +27,7 @@ const brandLogo = require('@/assets/images/icon.png');
  */
 export default function AdminLoginScreen() {
   const router = useRouter();
-  const { session, loading } = useAuth();
+  const { session, loading, role } = useAuth();
 
   const [adminId, setAdminId] = useState('');
   const [password, setPassword] = useState('');
@@ -41,7 +41,11 @@ export default function AdminLoginScreen() {
   const [forgotError, setForgotError] = useState('');
   const [forgotBusy, setForgotBusy] = useState(false);
 
-  if (!loading && session) return <Redirect href="/admin" />;
+  // A live session here does NOT mean the member is an Admin — anyone who
+  // deep-links to this page must be sent to their own dashboard, and the role
+  // gate at / decides which one that is (it also routes Admins to /admin once
+  // the role is confirmed).
+  if (!loading && session) return <Redirect href={role === 'admin' ? '/admin' : '/'} />;
 
   const resolveAdminEmail = async (identifier: string): Promise<string | null> => {
     const { data, error: rpcError } = await supabase.rpc('get_admin_auth_email', {

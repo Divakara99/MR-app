@@ -14,6 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/context/auth';
 import { useJobs } from '@/context/jobs';
+import { readMemberCache, writeMemberCache } from '@/lib/memberCache';
 import { supabase } from '@/lib/supabase';
 import { colors } from '@/lib/theme';
 
@@ -41,7 +42,7 @@ type ProfileRow = { mobile?: string; email?: string; name?: string; role?: strin
 const digitsOf = (value?: string) => (value ?? '').replace(/[^0-9]/g, '').slice(-10);
 
 export default function RecruitersScreen() {
-  const { session, signOut } = useAuth();
+  const { session, signOut, role } = useAuth();
   const { jobs } = useJobs();
 
   const [profile, setProfile] = useState<ProfileRow | null>(null);
@@ -56,8 +57,25 @@ export default function RecruitersScreen() {
   const mineMobile = digitsOf(profile?.mobile);
   const mineEmail = (profile?.email ?? '').toLowerCase().trim();
 
+  /** Last rendered snapshot, restored before the network is consulted so the
+   *  dashboard never sits on "Loading recruiter dashboard…". */
+  type HomeSnapshot = {
+    profile: ProfileRow;
+    candidatesCount: number;
+    pending: PendingRow[];
+    requests: ContactRow[];
+  };
+
   const load = useCallback(async () => {
     setFailed(false);
+    const uid = session?.user.id;
+    void readMemberCache<HomeSnapshot>(uid, 'recruiter_home').then((snap) => {
+      if (!snap) return;
+      setProfile(snap.profile ?? {});
+      if (typeof snap.candidatesCount === 'number') setCandidatesCount(snap.candidatesCount);
+      if (Array.isArray(snap.pending)) setMyPending(snap.pending);
+      if (Array.isArray(snap.requests)) setContactRequests(snap.requests);
+    });
     // All panels load in parallel; Promise.allSettled means one slow or failing
     // query can never leave this dashboard hanging on a spinner.
     const [profiles, cands, pending, requests] = await Promise.allSettled([
@@ -102,7 +120,29 @@ export default function RecruitersScreen() {
     );
 
     if (profiles.status !== 'fulfilled' || cands.status !== 'fulfilled') setFailed(true);
-  }, []);
+    else {
+      void writeMemberCache(uid, 'recruiter_home', {
+        profile: (profileRows && profileRows.length > 0 ? profileRows[0] : {}) as ProfileRow,
+        candidatesCount: Array.isArray(candRows) ? candRows.length : 0,
+        pending: (Array.isArray(pendingRows)
+          ? (pendingRows as { record_id: string; payload: Record<string, unknown> }[]).map((r) => ({
+              ...(r.payload as object),
+              id: r.record_id,
+            }))
+          : []) as PendingRow[],
+        requests: Array.isArray(reqRows)
+          ? (reqRows as Record<string, unknown>[]).map((r) => ({
+              record_id: String(r.record_id ?? ''),
+              candidate_code: String(r.candidate_code ?? ''),
+              request_status: (['pending', 'approved', 'rejected'].includes(String(r.request_status))
+                ? String(r.request_status)
+                : 'pending') as ContactRow['request_status'],
+              requested_at: String(r.requested_at ?? ''),
+            }))
+          : [],
+      });
+    }
+  }, [session?.user.id]);
 
   useEffect(() => {
     void load();
@@ -137,7 +177,9 @@ export default function RecruitersScreen() {
     ]);
   };
 
-  const isRecruiter = profile?.role === 'recruiter';
+  // The auth context already settled this member's role, so the dashboard does
+  // not have to wait for its own profile RPC before it is allowed to render.
+  const isRecruiter = role === 'recruiter' || profile?.role === 'recruiter';
   const loaded =
     profile !== null && candidatesCount !== null && myPending !== null && contactRequests !== null;
 

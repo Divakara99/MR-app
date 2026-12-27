@@ -54,10 +54,17 @@ const Row = ({
 );
 
 export default function ProfileScreen() {
-  const { session, signOut } = useAuth();
+  const { session, signOut, role: resolvedRole } = useAuth();
   const [busy, setBusy] = useState(false);
   const [isAdminUser, setIsAdminUser] = useState(false);
   const [memberRole, setMemberRole] = useState('');
+
+  // The auth context has already resolved this member's role, so the Account
+  // tab paints with the correct role immediately instead of waiting on a
+  // second identical RPC (that round-trip was the "Profile opens slowly" lag).
+  useEffect(() => {
+    if (resolvedRole) setMemberRole(resolvedRole);
+  }, [resolvedRole]);
 
   useEffect(() => {
     let active = true;

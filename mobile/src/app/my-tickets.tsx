@@ -2,10 +2,12 @@ import { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Linking,
+  Modal,
   RefreshControl,
   ScrollView,
   StyleSheet,
+  KeyboardAvoidingView,
+  Platform,
   Text,
   TouchableOpacity,
   View,
@@ -14,7 +16,9 @@ import { router, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { SUPPORT_EMAIL, loadMyTickets, statusColors, statusLabel, type SupportTicket } from '@/lib/support';
+import { APP_NAME, adminFollowupMessage, email as sendEmail } from '@/lib/contact';
 import { colors } from '@/lib/theme';
+import { formatStamp as fmtStamp } from '@/lib/format';
 
 /**
  * "My Tickets" — support ticket tracking for Job Seekers & Recruiters.
@@ -31,25 +35,13 @@ const FILTERS: { key: FilterKey; label: string }[] = [
   { key: 'closed', label: 'Closed' },
 ];
 
-const fmtStamp = (iso?: string): string => {
-  if (!iso) return '';
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleString('en-IN', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: true,
-  });
-};
 
 export default function MyTicketsScreen() {
   const [tickets, setTickets] = useState<SupportTicket[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState<FilterKey>('all');
+  const [openTicket, setOpenTicket] = useState<SupportTicket | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -87,12 +79,23 @@ export default function MyTicketsScreen() {
 
   const visible = (tickets ?? []).filter((t) => filter === 'all' || (t.status ?? 'open') === filter);
 
-  const mailToAdmin = (ticket: SupportTicket) => {
-    const url = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(
-      `Ticket ${ticket.ticketNo ?? ticket.id}`,
-    )}&body=${encodeURIComponent(`Please update my ticket ${ticket.ticketNo ?? ''}:\n\n${ticket.subject ?? ''}\n`)}`;
-    Linking.openURL(url).catch(() => Alert.alert('Email', `Write to ${SUPPORT_EMAIL} quoting ${ticket.ticketNo ?? ''}.`));
-  };
+  const mailToAdmin = (ticket: SupportTicket) =>
+    sendEmail(
+      SUPPORT_EMAIL,
+      `${APP_NAME} — ticket ${ticket.ticketNo ?? ticket.id}`,
+      [
+        'Dear Support Team,',
+        '',
+        `Kindly update me on my ticket ${ticket.ticketNo ?? ''}.`,
+        ticket.subject ? `Subject: ${ticket.subject}` : undefined,
+        ticket.details ? `What I reported: ${ticket.details}` : undefined,
+        '',
+        'Thank you.',
+      ]
+        .filter((line): line is string => line !== undefined)
+        .join('\n'),
+      `Write to ${SUPPORT_EMAIL} quoting ${ticket.ticketNo ?? ''}.`,
+    );
 
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
@@ -175,7 +178,12 @@ export default function MyTicketsScreen() {
         {visible.map((ticket) => {
           const tone = statusColors(ticket.status);
           return (
-            <View key={ticket.id} style={styles.card}>
+            <TouchableOpacity
+              key={ticket.id}
+              style={styles.card}
+              activeOpacity={0.85}
+              onPress={() => setOpenTicket(ticket)}
+            >
               <View style={styles.cardTop}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.ticketNo}>{ticket.ticketNo ?? ticket.id}</Text>
@@ -190,6 +198,12 @@ export default function MyTicketsScreen() {
               {ticket.details ? (
                 <Text style={styles.details} numberOfLines={4}>{ticket.details}</Text>
               ) : null}
+
+              <View style={styles.openRow}>
+                <Text style={styles.openText}>
+                  {ticket.adminReply || ticket.reply ? 'View full status & Admin reply ›' : 'Track this ticket ›'}
+                </Text>
+              </View>
 
               {ticket.adminReply || ticket.reply ? (
                 <View style={styles.replyBox}>
@@ -209,12 +223,118 @@ export default function MyTicketsScreen() {
                   <Text style={styles.mailLink}>✉️ Follow up</Text>
                 </TouchableOpacity>
               </View>
-            </View>
+            </TouchableOpacity>
           );
         })}
         <View style={{ height: 40 }} />
       </ScrollView>
+
+      {/* Full ticket: status, history, the Admin reply and reply actions. */}
+      <Modal visible={Boolean(openTicket)} transparent animationType="slide" onRequestClose={() => setOpenTicket(null)}>
+        <KeyboardAvoidingView style={styles.sheetWrap} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={() => setOpenTicket(null)} />
+          {openTicket ? (
+            <View style={styles.sheet}>
+              <View style={styles.sheetHead}>
+                <Text style={styles.sheetTitle}>{openTicket.ticketNo ?? openTicket.id}</Text>
+                <TouchableOpacity onPress={() => setOpenTicket(null)} hitSlop={12}>
+                  <Text style={styles.sheetClose}>✕</Text>
+                </TouchableOpacity>
+              </View>
+              <ScrollView style={styles.sheetScroll} contentContainerStyle={styles.sheetBody}>
+                <Text style={styles.sheetSubject}>{openTicket.subject ?? 'Support request'}</Text>
+                <View style={[styles.badge, { backgroundColor: statusColors(openTicket.status).bg, alignSelf: 'flex-start' }]}>
+                  <Text style={[styles.badgeText, { color: statusColors(openTicket.status).fg }]}>
+                    {statusLabel(openTicket.status)}
+                  </Text>
+                </View>
+
+                <View style={styles.timeline}>
+                  <TimelineRow
+                    title="Ticket raised"
+                    when={fmtStamp(openTicket.createdAt)}
+                    done
+                  />
+                  <TimelineRow
+                    title={openTicket.adminReply || openTicket.reply ? 'Admin replied' : 'Waiting for Admin'}
+                    when={openTicket.adminReply || openTicket.reply ? fmtStamp(openTicket.updatedAt) : 'Usually within 24 hours'}
+                    done={Boolean(openTicket.adminReply || openTicket.reply)}
+                  />
+                  <TimelineRow
+                    title={openTicket.status === 'closed' || openTicket.status === 'resolved' ? 'Resolved' : 'In progress'}
+                    when={openTicket.status === 'closed' || openTicket.status === 'resolved' ? fmtStamp(openTicket.updatedAt) : 'Pending'}
+                    done={openTicket.status === 'closed' || openTicket.status === 'resolved'}
+                  />
+                </View>
+
+                {openTicket.category ? (
+                  <Text style={styles.sheetMeta}>Category • {openTicket.category}</Text>
+                ) : null}
+                {openTicket.details ? (
+                  <View style={styles.sheetBlock}>
+                    <Text style={styles.sheetBlockHead}>What you reported</Text>
+                    <Text style={styles.sheetBlockText}>{openTicket.details}</Text>
+                  </View>
+                ) : null}
+                {openTicket.adminReply || openTicket.reply ? (
+                  <View style={[styles.replyBox, { marginTop: 0 }]}>
+                    <Text style={styles.replyHead}>👤 Admin reply</Text>
+                    <Text style={styles.replyText}>{openTicket.adminReply ?? openTicket.reply}</Text>
+                  </View>
+                ) : (
+                  <Text style={styles.pendingNote}>
+                    ⏳ An Admin has been notified. You will see the reply here, and it is also emailed to{' '}
+                    {openTicket.email || SUPPORT_EMAIL}.
+                  </Text>
+                )}
+              </ScrollView>
+              <View style={styles.sheetFooter}>
+                <TouchableOpacity
+                  style={[styles.sheetBtn, { backgroundColor: colors.primary }]}
+                  onPress={() =>
+                    sendEmail(
+                      openTicket.email || '',
+                      `${'Pharma Jobs Sales'} — ${openTicket.ticketNo ?? 'ticket'} follow-up`,
+                      adminFollowupMessage({
+                        name: openTicket.name,
+                        topic: openTicket.subject,
+                        ticketNo: openTicket.ticketNo,
+                      }),
+                      'No mail app is available on this device.',
+                    )
+                  }
+                >
+                  <Text style={styles.sheetBtnText}>✉️ Reply to Admin</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.sheetBtn, { backgroundColor: '#25D366' }]}
+                  onPress={() => {
+                    setOpenTicket(null);
+                    router.push({ pathname: '/legal', params: { tab: 'support' } });
+                  }}
+                >
+                  <Text style={styles.sheetBtnText}>➕ Raise another</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          ) : null}
+        </KeyboardAvoidingView>
+      </Modal>
     </SafeAreaView>
+  );
+}
+
+function TimelineRow({ title, when, done }: { title: string; when?: string; done: boolean }) {
+  return (
+    <View style={styles.tlRow}>
+      <View style={[styles.tlDot, { backgroundColor: done ? '#15803d' : '#cbd5e1' }]}>
+        {done ? <Text style={styles.tlCheck}>✓</Text> : null}
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.tlTitle}>{title}</Text>
+        {when ? <Text style={styles.tlWhen}>{when}</Text> : null}
+      </View>
+    </View>
   );
 }
 
@@ -250,6 +370,50 @@ const styles = StyleSheet.create({
   filterTextActive: { color: '#fff' },
   body: { padding: 14, gap: 12 },
   centerBox: { paddingVertical: 40, alignItems: 'center' },
+  openRow: { marginTop: 8 },
+  openText: { color: colors.primary, fontSize: 12, fontWeight: '900' },
+  sheetWrap: { flex: 1, justifyContent: 'flex-end' },
+  backdrop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(2,6,23,0.45)' },
+  sheet: {
+    backgroundColor: '#fff',
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    maxHeight: '86%',
+    paddingBottom: 12,
+  },
+  sheetHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 18,
+    paddingTop: 16,
+    paddingBottom: 8,
+  },
+  sheetTitle: { fontSize: 15, fontWeight: '900', color: '#0f172a' },
+  sheetClose: { fontSize: 16, color: '#64748b', fontWeight: '900', paddingHorizontal: 6 },
+  sheetScroll: { flexGrow: 0 },
+  sheetBody: { paddingHorizontal: 18, gap: 10, paddingBottom: 8 },
+  sheetSubject: { fontSize: 15, fontWeight: '900', color: '#0f172a' },
+  sheetMeta: { fontSize: 12.5, color: '#64748b', fontWeight: '700' },
+  sheetBlock: { backgroundColor: '#f8fafc', borderRadius: 12, padding: 12, gap: 4 },
+  sheetBlockHead: { fontSize: 11, fontWeight: '900', color: '#475569', letterSpacing: 0.4 },
+  sheetBlockText: { fontSize: 13, color: '#0f172a', lineHeight: 19 },
+  timeline: { gap: 10 },
+  tlRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  tlDot: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 1,
+  },
+  tlCheck: { color: '#fff', fontSize: 11, fontWeight: '900' },
+  tlTitle: { fontSize: 13, fontWeight: '900', color: '#0f172a' },
+  tlWhen: { fontSize: 11.5, color: '#64748b', fontWeight: '600', marginTop: 1 },
+  sheetFooter: { flexDirection: 'row', gap: 10, paddingHorizontal: 18, paddingTop: 6 },
+  sheetBtn: { flex: 1, borderRadius: 12, paddingVertical: 12, alignItems: 'center' },
+  sheetBtnText: { color: '#fff', fontSize: 12.5, fontWeight: '900' },
   card: { backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#e2e8f0', padding: 14, gap: 6 },
   cardTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   ticketNo: { fontSize: 11, fontWeight: '900', color: colors.primary, letterSpacing: 0.4 },

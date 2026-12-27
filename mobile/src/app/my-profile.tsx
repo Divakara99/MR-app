@@ -15,6 +15,7 @@ import { router } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/context/auth';
 import { profileStatus } from '@/lib/profile';
+import { readMemberCache, writeMemberCache } from '@/lib/memberCache';
 import { supabase } from '@/lib/supabase';
 import { colors, radius } from '@/lib/theme';
 
@@ -233,8 +234,12 @@ function Sheet({
   footer?: React.ReactNode;
 }) {
   const insets = useSafeAreaInsets();
+  // Mounting this sheet is expensive (a dozen inputs each). On web a hidden
+  // Modal keeps its children mounted, so every closed sheet used to be built
+  // at screen-open time — that is the lag this removes.
+  if (!visible) return null;
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView style={styles.sheetWrap} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={onClose} />
         <View style={[styles.sheet, { paddingBottom: 12 + insets.bottom }]}>
@@ -350,35 +355,66 @@ export default function MyProfileScreen() {
     setPrevCompanies(Array.isArray(p.experience) ? p.experience : []);
   };
 
+  /** One row of `list_auth_profiles_for_current_user`. */
+  type ProfileRow = {
+    name?: string;
+    mobile?: string;
+    email?: string;
+    role?: string;
+    created_at?: string;
+    profile?: ProfileJSON;
+  };
+
+  // Last known rows, so a save can refresh the cache without re-fetching.
+  const rowsRef = useRef<ProfileRow[]>([]);
+
+  /** Push account + profile values into the screen's state. */
+  const applyRows = (rows: ProfileRow[]) => {
+    if (rows.length === 0) return false;
+    const p = rows[0];
+    setName(p.name ?? '');
+    setMobile(p.mobile ?? '');
+    setEmail(p.email ?? session?.user?.email ?? '');
+    setRole(p.role ?? '');
+    setMemberSince(
+      p.created_at
+        ? new Date(p.created_at).toLocaleDateString('en-IN', {
+            day: 'numeric',
+            month: 'short',
+            year: 'numeric',
+          })
+        : '—',
+    );
+    // The profile JSON lives on the Job Seeker row (recruiter rows keep it empty).
+    const seekerRow = rows.find((r) => r.role === 'seeker') ?? p;
+    profileRef.current = (seekerRow.profile ?? {}) as ProfileJSON;
+    applyProfile(profileRef.current);
+    rowsRef.current = rows;
+    return true;
+  };
+
   useEffect(() => {
     let active = true;
+    const uid = session?.user.id;
+
+    // Paint from the last known copy first, so the screen is never blank while
+    // the network answers, then overwrite with live data.
+    void readMemberCache<ProfileRow[]>(uid, 'member_profile').then((cached) => {
+      if (!active || !cached || cached.length === 0) return;
+      if (applyRows(cached)) setLoading(false);
+    });
+
     void supabase
       .rpc('list_auth_profiles_for_current_user')
       .then(
         ({ data }) => {
           if (!active) return;
-          const rows = (Array.isArray(data) ? data : []) as Array<{
-            name: string; mobile: string; email: string; role: string; created_at: string; profile?: ProfileJSON;
-          }>;
+          const rows = (Array.isArray(data) ? data : []) as ProfileRow[];
           if (rows.length > 0) {
-            const p = rows[0];
-            setName(p.name ?? '');
-            setMobile(p.mobile ?? '');
-            setEmail(p.email ?? session?.user.email ?? '');
-            setRole(p.role ?? '');
-            setMemberSince(
-              p.created_at
-                ? new Date(p.created_at).toLocaleDateString('en-IN', {
-                    day: 'numeric', month: 'short', year: 'numeric',
-                  })
-                : '—',
-            );
-            // profile JSON lives on the Job Seeker row (recruiter rows keep it empty)
-            const seekerRow = rows.find((r) => r.role === 'seeker') ?? p;
-            profileRef.current = (seekerRow.profile ?? {}) as ProfileJSON;
-            applyProfile(profileRef.current);
+            void writeMemberCache(uid, 'member_profile', rows);
+            applyRows(rows);
           } else {
-            setEmail(session?.user.email ?? '');
+            setEmail(session?.user?.email ?? '');
           }
           setLoading(false);
         },
@@ -389,7 +425,8 @@ export default function MyProfileScreen() {
     return () => {
       active = false;
     };
-  }, [session?.user.email]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session?.user.id, session?.user.email]);
 
   /** merge-persist the seeker profile JSON (keeps website-written keys intact) */
   const persistProfile = async (patch: Partial<ProfileJSON>, successMsg?: string) => {
@@ -400,6 +437,18 @@ export default function MyProfileScreen() {
     try {
       const { error } = await supabase.rpc('update_auth_seeker_profile', { p_profile: next });
       if (error) throw new Error(error.message);
+      // Keep the offline copy in step with what was just saved, so the next
+      // visit to this screen shows it instantly.
+      const uid = session?.user.id;
+      const cached = await readMemberCache<ProfileRow[]>(uid, 'member_profile');
+      const base = cached && cached.length > 0 ? cached : rowsRef.current;
+      if (base.length > 0) {
+        const idx = base.findIndex((r) => r.role === 'seeker');
+        const target = idx >= 0 ? idx : 0;
+        const updated = base.map((r, i) => (i === target ? { ...r, profile: next } : r));
+        rowsRef.current = updated;
+        void writeMemberCache(uid, 'member_profile', updated);
+      }
       if (successMsg) Alert.alert('Saved ✅', successMsg);
     } catch (e) {
       Alert.alert('Could not save', e instanceof Error ? e.message : 'Please try again.');

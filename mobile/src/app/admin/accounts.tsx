@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import { AdminHeader } from '@/components/AdminHeader';
+import { adminFollowupMessage, adminFollowupSubject, call as dialNumber, email as sendEmail, whatsapp as sendWhatsApp } from '@/lib/contact';
 import { supabase } from '@/lib/supabase';
 import { colors } from '@/lib/theme';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -150,22 +151,25 @@ export default function AccountRequestsScreen() {
     }
   };
 
-  const callUser = (mobile?: string) => {
-    if (!mobile) return;
-    Linking.openURL(`tel:+91${mobile}`).catch(() => Alert.alert('Call', 'Dialer is not available here.'));
-  };
-  const waUser = (req: DeletionRow) => {
-    if (!req.mobile) return;
-    const text = encodeURIComponent(
-      `Hi ${req.name ?? ''}, I am M Divakar Reddy from Pharma Jobs Sales. I am reviewing your account deletion request.`,
+  const callUser = (mobile?: string) => dialNumber(mobile, 'No mobile number saved for this member.');
+
+  const waUser = (req: DeletionRow) =>
+    sendWhatsApp(
+      req.mobile,
+      adminFollowupMessage({ name: req.name, topic: 'their account deletion request' }),
+      'No mobile number saved for this member.',
     );
-    Linking.openURL(`https://wa.me/91${req.mobile}?text=${text}`).catch(() =>
-      Alert.alert('WhatsApp', 'WhatsApp could not be opened.'),
+
+  const mailUser = (req: DeletionRow) =>
+    sendEmail(
+      req.email,
+      adminFollowupSubject({ topic: 'your account deletion request' }),
+      adminFollowupMessage({ name: req.name, topic: 'their account deletion request' }),
+      'No email address saved for this member.',
     );
-  };
 
   return (
-    <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
+    <SafeAreaView style={styles.screen} edges={['bottom']}>
       <AdminHeader title="Account Requests" />
       <ScrollView
         contentContainerStyle={styles.body}
@@ -225,6 +229,9 @@ export default function AccountRequestsScreen() {
               </TouchableOpacity>
               <TouchableOpacity style={styles.waBtn} onPress={() => waUser(req)}>
                 <Text style={styles.waText}>WhatsApp</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.waBtn} onPress={() => mailUser(req)}>
+                <Text style={styles.waText}>Email</Text>
               </TouchableOpacity>
               <View style={{ flex: 1 }} />
               <TouchableOpacity
