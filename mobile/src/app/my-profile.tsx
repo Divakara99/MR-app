@@ -301,8 +301,6 @@ export default function MyProfileScreen() {
   const [gender, setGender] = useState('');
   const [city, setCity] = useState('');
   const [stateName, setStateName] = useState('');
-  const [resumeUrl, setResumeUrl] = useState('');
-  const [resumeName, setResumeName] = useState('');
   const [preferredHq, setPreferredHq] = useState('');
   const [twoWheeler, setTwoWheeler] = useState('');
   const [license, setLicense] = useState('');
@@ -320,7 +318,6 @@ export default function MyProfileScreen() {
   const [pGender, setPGender] = useState('');
   const [pCity, setPCity] = useState('');
   const [pState, setPState] = useState('');
-  const [pResume, setPResume] = useState('');
   const [pHq, setPHq] = useState('');
   const [pTwo, setPTwo] = useState('');
   const [pLic, setPLic] = useState('');
@@ -341,8 +338,6 @@ export default function MyProfileScreen() {
     setGender(asText(p.gender));
     setCity(asText(p.city));
     setStateName(asText(p.state));
-    setResumeUrl(asText(p.resumeUrl ?? p.resumeLink));
-    setResumeName(asText(p.resumeName));
     setPreferredHq(asText(p.preferredHq));
     setTwoWheeler(asText(p.twoWheeler));
     setLicense(asText(p.license));
@@ -450,7 +445,6 @@ export default function MyProfileScreen() {
     setPGender(asText(gender));
     setPCity(asText(city));
     setPState(asText(stateName));
-    setPResume(asText(resumeUrl));
     setPHq(asText(preferredHq));
     setPTwo(asText(twoWheeler));
     setPLic(asText(license));
@@ -479,7 +473,6 @@ export default function MyProfileScreen() {
         gender: asText(pGender),
         city: asText(pCity).trim(),
         state: asText(pState).trim(),
-        resumeUrl: asText(pResume).trim(),
         preferredHq: asText(pHq).trim(),
         twoWheeler: asText(pTwo),
         license: asText(pLic),
@@ -719,7 +712,6 @@ export default function MyProfileScreen() {
                     experienceType,
                     city,
                     state: stateName,
-                    resumeUrl,
                     desiredRole,
                     expectedPackage,
                     noticePeriod,
@@ -842,7 +834,6 @@ export default function MyProfileScreen() {
                 <SummaryRow label="Gender" value={gender} />
                 <SummaryRow label="City" value={city} />
                 <SummaryRow label="State" value={stateName} />
-                <SummaryRow label="Resume / CV" value={resumeName || resumeUrl} />
                 <SummaryRow label="Preferred HQ" value={preferredHq} />
                 <SummaryRow label="Two-wheeler" value={yesNo(twoWheeler)} />
                 <SummaryRow label="Driving licence" value={yesNo(license)} />
@@ -1012,22 +1003,6 @@ export default function MyProfileScreen() {
         </Field>
         <Field label="State *">
           <TextInput value={pState} onChangeText={setPState} placeholder="e.g. Karnataka" placeholderTextColor="#94a3b8" style={styles.input} autoCapitalize="words" />
-        </Field>
-        <Field label="Resume / CV link">
-          <TextInput
-            value={pResume}
-            onChangeText={setPResume}
-            placeholder="https://drive.google.com/… (shared as Anyone with link)"
-            placeholderTextColor="#94a3b8"
-            style={styles.input}
-            autoCapitalize="none"
-            keyboardType="url"
-          />
-          <Text style={styles.hint}>
-            {resumeName
-              ? `Uploaded resume on file: ${resumeName}. You can override it with a Drive link.`
-              : 'Paste a Google Drive / Dropbox link to your CV so recruiters can open it.'}
-          </Text>
         </Field>
         <Field label="Preferred HQ / work location">
           <TextInput value={pHq} onChangeText={setPHq} placeholder="e.g. Bengaluru, Hyderabad" placeholderTextColor="#94a3b8" style={styles.input} />
@@ -1241,7 +1216,6 @@ const styles = StyleSheet.create({
   cardEmail: { fontSize: 15, fontWeight: '800', color: colors.text },
   cardMeta: { marginTop: 3, fontSize: 12.5, color: colors.textMuted, fontWeight: '600' },
   label: { fontSize: 12, fontWeight: '800', color: '#334155', marginTop: 6 },
-  hint: { fontSize: 11, fontWeight: '600', color: '#64748b', marginTop: 4, lineHeight: 15 },
   completeCard: {
     backgroundColor: '#fff',
     borderRadius: 14,
