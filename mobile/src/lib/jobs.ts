@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { formatDateOnly, formatDayMonth } from '@/lib/format';
 
 /**
  * Job vacancies live in the EXISTING Supabase project inside the generic
@@ -204,7 +205,7 @@ export const fmtPostedDate = (job: Pick<Job, 'postedAt' | 'posted'>): string => 
   if (job.postedAt) {
     const date = new Date(job.postedAt);
     if (!Number.isNaN(date.getTime())) {
-      return date.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+      return formatDateOnly(job.postedAt);
     }
   }
   const raw = (job.posted ?? '').trim();
@@ -217,7 +218,7 @@ export const jobFreshnessBadge = (job: Job): { label: string; tone: 'new' | 'exp
   if (job.expiresAt) {
     const date = new Date(job.expiresAt);
     if (!Number.isNaN(date.getTime())) {
-      return { label: `Expires ${date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`, tone: 'expiry' };
+      return { label: `Expires ${formatDayMonth(job.expiresAt)}`, tone: 'expiry' };
     }
   }
   const posted = fmtPostedDate(job);

@@ -15,6 +15,7 @@ import { useAuth } from '@/context/auth';
 import { checkIsAdmin } from '@/lib/admin';
 import { supabase } from '@/lib/supabase';
 import { colors } from '@/lib/theme';
+import { formatStamp } from '@/lib/format';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 type CandidateProfile = {
@@ -134,9 +135,7 @@ export default function CandidatesScreen() {
         mobile: ownProfile?.mobile ?? '',
         email: (ownProfile?.email ?? '').toLowerCase(),
         status: 'open',
-        requestedAt: new Date().toLocaleString('en-IN', {
-          day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit',
-        }),
+        requestedAt: formatStamp(),
       };
       const { data: saved, error } = await supabase.rpc('upsert_app_sync_record', {
         p_collection_key: 'contact_requests',

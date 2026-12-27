@@ -20,6 +20,7 @@ import {
 } from '@/lib/contact';
 import { supabase } from '@/lib/supabase';
 import { colors } from '@/lib/theme';
+import { formatStamp } from '@/lib/format';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 const SUPPORT_EMAIL = 'akhildivakara@gmail.com';
@@ -109,13 +110,7 @@ export default function SupportTicketsScreen() {
   const doSetStatus = async (ticket: TicketRow, status: TicketStatus) => {
     setBusyId(ticket.id);
     try {
-      const updatedAt = new Date().toLocaleString('en-IN', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-        hour: 'numeric',
-        minute: '2-digit',
-      });
+      const updatedAt = formatStamp();
       const payload = {
         id: ticket.id,
         ticketNo: ticket.ticketNo,

@@ -16,6 +16,7 @@ import { useAuth } from '@/context/auth';
 import { checkIsAdmin } from '@/lib/admin';
 import { openExternal } from '@/lib/open';
 import { supabase } from '@/lib/supabase';
+import { formatDateOnly } from '@/lib/format';
 import {
   APP_VERSION,
   PLAY_STORE_URL,
@@ -93,11 +94,7 @@ export default function ProfileScreen() {
   const email = session?.user.email ?? '';
   const initials = (email[0] || 'P').toUpperCase();
   const memberSince = session?.user.created_at
-    ? new Date(session.user.created_at).toLocaleDateString('en-IN', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-      })
+    ? formatDateOnly(session.user.created_at)
     : '—';
   const appVersion = Constants.expoConfig?.version ?? APP_VERSION;
 

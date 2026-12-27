@@ -16,6 +16,7 @@ import {
   type SupportTicket,
 } from '@/lib/support';
 import { colors } from '@/lib/theme';
+import { formatStamp } from '@/lib/format';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 type Tab = 'privacy' | 'terms' | 'support';
@@ -174,9 +175,7 @@ function SupportPanel() {
           category,
           details: details.trim(),
           status: 'open',
-          createdAt: new Date().toLocaleString('en-IN', {
-            day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit',
-          }),
+          createdAt: formatStamp(),
         },
         ...prev,
       ]);

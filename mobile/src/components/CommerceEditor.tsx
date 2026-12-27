@@ -21,6 +21,7 @@ import {
   saveCommerceSettings,
 } from '@/lib/commerce';
 import { colors } from '@/lib/theme';
+import { formatStamp } from '@/lib/format';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 type Mode = 'plan' | 'payment';
@@ -131,7 +132,7 @@ export function CommerceEditor({ mode }: { mode: Mode }) {
             ? 'Controls what a plan is: name, price, validity, daily contacts, purchase ON/OFF and the benefit lines shown on each Job Seeker plan card. Save after changing anything.'
             : 'Controls where money is received: Google Play Billing product IDs, Razorpay key, receiver name and instructions. In-app payments are Google Play Billing + Razorpay ONLY. Never enter a Razorpay key secret or Google service-account JSON here.'}
         </Text>
-        {savedAt ? <Text style={styles.savedAt}>Last saved: {new Date(savedAt).toLocaleString('en-IN')}</Text> : null}
+        {savedAt ? <Text style={styles.savedAt}>Last saved: {formatStamp(savedAt)}</Text> : null}
 
         {mode === 'plan' ? (
           <>

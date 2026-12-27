@@ -17,6 +17,7 @@ import { AdminHeader } from '@/components/AdminHeader';
 import { useJobs } from '@/context/jobs';
 import { supabase } from '@/lib/supabase';
 import { colors as Colors } from '@/lib/theme';
+import { formatStamp } from '@/lib/format';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 // Exactly the Job Seeker "Post a Vacancy" field system — same dropdowns,
@@ -201,7 +202,7 @@ export default function AdminPostScreen() {
         perks: ['TA/DA', 'Incentives', 'Mobile Allowance'],
         postedBy: 'M Divakar Reddy',
         postedByRole: 'admin',
-        submittedAt: new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }),
+        submittedAt: formatStamp(),
         submittedBy: 'M Divakar Reddy',
         submittedByRole: 'admin',
       };

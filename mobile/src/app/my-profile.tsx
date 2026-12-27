@@ -18,6 +18,7 @@ import { profileStatus } from '@/lib/profile';
 import { readMemberCache, writeMemberCache } from '@/lib/memberCache';
 import { supabase } from '@/lib/supabase';
 import { colors, radius } from '@/lib/theme';
+import { formatDateOnly } from '@/lib/format';
 
 const MOBILE_RE = /^[6-9]\d{9}$/;
 
@@ -378,11 +379,7 @@ export default function MyProfileScreen() {
     setRole(p.role ?? '');
     setMemberSince(
       p.created_at
-        ? new Date(p.created_at).toLocaleDateString('en-IN', {
-            day: 'numeric',
-            month: 'short',
-            year: 'numeric',
-          })
+        ? formatDateOnly(p.created_at)
         : '—',
     );
     // The profile JSON lives on the Job Seeker row (recruiter rows keep it empty).

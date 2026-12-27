@@ -12,7 +12,7 @@
  * bundler, so it is mirrored to a temp file with that one import stubbed.
  * Exits non-zero on any failed assertion.
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -35,6 +35,8 @@ const mirror = (file, replacements) => {
 
 const jobsPath = mirror('jobs.ts', [
   [/^import\s*\{[^}]*\}\s*from\s*'@\/lib\/supabase';?$/m, 'const supabase = null as unknown;'],
+  // lib/format is pure TypeScript with no native imports — resolve it directly.
+  [/'@\/lib\/format'/g, () => `'${resolve(libDir, 'format.ts')}'`],
 ]);
 const contactPath = mirror('contact.ts', [
   [
@@ -159,7 +161,7 @@ ok('empty filters count 0', countActiveFilters(EMPTY_FILTERS) === 0);
 ok('salary buckets offered', SALARY_BUCKETS.length === 4, String(SALARY_BUCKETS.length));
 ok('query search still works', filterJobs(jobs, { ...EMPTY_FILTERS, query: 'cipla' }).length === 1);
 
-const { formatStamp, formatDateOnly } = await import(pathToFileURL(resolve(libDir, 'format.ts')).href);
+const { formatStamp, formatDateOnly, formatDayMonth } = await import(pathToFileURL(resolve(libDir, 'format.ts')).href);
 const {
   APP_URL,
   bestEmail,
@@ -184,6 +186,23 @@ ok('bad input yields empty string', formatStamp('nope') === '' && formatStamp(un
 ok('date-only variant has no clock', /^\d{2} \w{3} \d{4}$/.test(formatDateOnly('2026-12-27T08:30:00.000Z')), formatDateOnly('2026-12-27T08:30:00.000Z'));
 ok('applied-jobs imports the shared stamp', readFileSync(resolve(here, '../../src/app/applied-jobs.tsx'), 'utf8').includes("formatStamp as fmtDate"));
 ok('my-tickets imports the shared stamp', readFileSync(resolve(here, '../../src/app/my-tickets.tsx'), 'utf8').includes("formatStamp as fmtStamp"));
+// No screen may hand-roll a date again: locale-dependent output is what made the
+// same ticket print two different ways. Allowed: the formatter itself, the
+// rupee grouping in commerce, and the local YYYY-MM-DD key in reveal.
+const strays = [];
+const walk = (dir) => {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = resolve(dir, entry.name);
+    if (entry.isDirectory()) { walk(full); continue; }
+    if (!/\.(ts|tsx)$/.test(entry.name)) continue;
+    if (['lib/format.ts', 'lib/commerce.ts', 'lib/reveal.ts'].some((ok0) => full.endsWith(ok0))) continue;
+    if (/toLocale(String|DateString|TimeString)/.test(readFileSync(full, 'utf8'))) strays.push(full.replace(resolve(here, '../..') + '/', ''));
+  }
+};
+walk(resolve(here, '../../src'));
+ok('no hand-rolled date formatting outside lib/format', strays.length === 0, strays.join(', '));
+ok('stamp renders identically for a date-only input with time', formatStamp('2026-06-05T09:05:00.000Z') === '05 Jun 2026, 09:05 AM', formatStamp('2026-06-05T09:05:00.000Z'));
+ok('compact badge skips the year', formatDayMonth('2026-06-05T09:05:00.000Z') === '5 Jun', formatDayMonth('2026-06-05T09:05:00.000Z'));
 
 // ── items 2/4/5 · shared reach helpers ───────────────────────────────────
 console.log('\u2014 shared contact / message library (items 2, 4, 5)');

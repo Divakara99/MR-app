@@ -12,6 +12,7 @@ import {
 import { router } from 'expo-router';
 import { supabase } from '@/lib/supabase';
 import { colors } from '@/lib/theme';
+import { formatStamp } from '@/lib/format';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 const DELETION_REASON_OPTIONS = [
@@ -114,7 +115,7 @@ export default function DeleteAccountScreen() {
         reasonCategory: category,
         reasonDetails: clean,
         status: 'pending',
-        requestedAt: new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }),
+        requestedAt: formatStamp(),
       };
       const { error } = await supabase.rpc('upsert_app_sync_record', {
         p_collection_key: 'deletion_requests',

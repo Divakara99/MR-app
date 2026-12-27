@@ -22,6 +22,7 @@ import {
 } from '@/lib/contact';
 import { supabase } from '@/lib/supabase';
 import { colors as Colors } from '@/lib/theme';
+import { formatStamp } from '@/lib/format';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 type PendingRow = {
@@ -166,9 +167,7 @@ export default function ApprovalsScreen() {
         email: req.recruiter_email ?? '',
         status: decision,
         requestedAt: req.requested_at ?? '',
-        decidedAt: new Date().toLocaleString('en-IN', {
-          day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true,
-        }).toUpperCase(),
+        decidedAt: formatStamp(),
       };
       const { data: saved, error } = await supabase.rpc('upsert_app_sync_record', {
         p_collection_key: 'contact_requests',

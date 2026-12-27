@@ -14,6 +14,7 @@ import { AdminHeader } from '@/components/AdminHeader';
 import { adminFollowupMessage, adminFollowupSubject, call as dialNumber, email as sendEmail, whatsapp as sendWhatsApp } from '@/lib/contact';
 import { supabase } from '@/lib/supabase';
 import { colors } from '@/lib/theme';
+import { formatStamp } from '@/lib/format';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 type DeletionRow = {
@@ -125,13 +126,7 @@ export default function AccountRequestsScreen() {
       const payload = {
         ...record.payload,
         status: 'rejected',
-        reviewedAt: new Date().toLocaleString('en-IN', {
-          day: 'numeric',
-          month: 'short',
-          year: 'numeric',
-          hour: 'numeric',
-          minute: '2-digit',
-        }),
+        reviewedAt: formatStamp(),
       };
       const { error } = await supabase.rpc('upsert_app_sync_record', {
         p_collection_key: 'deletion_requests',

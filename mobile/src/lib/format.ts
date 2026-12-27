@@ -85,3 +85,11 @@ const shift = (iso: string, timeZone: string): Date => {
     get('second'),
   );
 };
+
+/** Day + month only, e.g. "27 Dec" — the compact form expiry badges use. */
+export const formatDayMonth = (iso?: string | null): string => {
+  const date = parts(iso);
+  if (!date) return '';
+  // Day is deliberately not zero-padded here — this is the compact badge form.
+  return `${date.getDate()} ${MONTHS[date.getMonth()]}`;
+};

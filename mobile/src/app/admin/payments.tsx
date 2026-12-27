@@ -10,8 +10,10 @@ import {
   View,
 } from 'react-native';
 import { AdminHeader } from '@/components/AdminHeader';
+import { formatINR } from '@/lib/commerce';
 import { supabase } from '@/lib/supabase';
 import { colors } from '@/lib/theme';
+import { formatDateOnly } from '@/lib/format';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 type PurchaseRow = {
@@ -32,10 +34,7 @@ type PurchaseRow = {
 const isGooglePlay = (row: PurchaseRow) =>
   (row.method ?? '').trim().toLowerCase().startsWith('google play');
 
-const fmtDate = (iso: string | null) =>
-  iso
-    ? new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
-    : '—';
+const fmtDate = (iso: string | null) => formatDateOnly(iso ?? undefined) || '—';
 
 export default function PaymentsListScreen() {
   const [rows, setRows] = useState<PurchaseRow[] | null>(null);
@@ -126,13 +125,13 @@ export default function PaymentsListScreen() {
           <View style={[styles.stat, { backgroundColor: '#ecfdf5' }]}>
             <Text style={[styles.statLabel, { color: '#047857' }]}>Total Collected</Text>
             <Text style={[styles.statValue, { color: '#047857' }]}>
-              ₹{totalRevenue.toLocaleString('en-IN')}
+              {formatINR(totalRevenue)}
             </Text>
           </View>
           <View style={[styles.stat, { backgroundColor: '#f0f9ff' }]}>
             <Text style={[styles.statLabel, { color: '#0369a1' }]}>This Month</Text>
             <Text style={[styles.statValue, { color: '#0369a1' }]}>
-              ₹{thisMonthRevenue.toLocaleString('en-IN')}
+              {formatINR(thisMonthRevenue)}
             </Text>
           </View>
           <View style={[styles.stat, { backgroundColor: '#f8fafc' }]}>
