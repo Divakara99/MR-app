@@ -185,6 +185,81 @@ begin
 end;
 $function$;
 
+-- Recruiter "Contact Requests" screen: the recruiter's own requests (Admin sees
+-- all) with Pending / Approved / Rejected status. A candidate's identity block
+-- is returned ONLY when the request is approved (or to the Admin, who approves
+-- it) — pending/rejected rows come back with contact = NULL, so the app cannot
+-- reveal a phone number by accident.
+create or replace function public.list_recruiter_contact_requests()
+ returns table(record_id text, candidate_id text, candidate_code text, request_status text, requested_at text, recruiter_name text, recruiter_mobile text, recruiter_email text, unlocked boolean, contact jsonb, profile jsonb)
+ language plpgsql
+ stable
+ security definer
+ set search_path to 'public'
+as $function$
+#variable_conflict use_column
+declare
+  v_uid uuid := auth.uid();
+  v_is_admin boolean := public.is_current_user_admin();
+begin
+  if v_uid is null then return; end if;
+
+  return query
+  select
+    r.record_id,
+    coalesce(r.payload->>'candidateId', '') as candidate_id,
+    coalesce(r.payload->>'candidateCode',
+            'MR-2026-' || (1000 + abs(hashtext(coalesce(r.payload->>'candidateId','0')) % 9000))::text) as candidate_code,
+    case
+      when lower(coalesce(r.payload->>'status','open')) in ('approved','shared','done') then 'approved'
+      when lower(coalesce(r.payload->>'status','open')) = 'rejected' then 'rejected'
+      else 'pending'
+    end as request_status,
+    coalesce(r.payload->>'requestedAt', to_char(r.created_at at time zone 'Asia/Kolkata', 'DD Mon YYYY, HH12:MI AM')) as requested_at,
+    coalesce(r.payload->>'recruiterName','') as recruiter_name,
+    public.normalize_app_mobile(r.payload->>'mobile') as recruiter_mobile,
+    lower(coalesce(r.payload->>'email','')) as recruiter_email,
+    (
+      v_is_admin
+      or lower(coalesce(r.payload->>'status','open')) in ('approved','shared','done')
+    ) as unlocked,
+    case
+      when v_is_admin or lower(coalesce(r.payload->>'status','open')) in ('approved','shared','done')
+      then jsonb_strip_nulls(jsonb_build_object(
+        'name', c.name, 'mobile', c.mobile, 'email', c.email,
+        'currentRole', nullif(coalesce(c.profile->>'currentRole',''), ''),
+        'company', nullif(coalesce(c.profile->>'currentCompany',''), ''),
+        'resume', nullif(coalesce(c.profile->>'resumeName',''), ''),
+        'resumeUrl', nullif(coalesce(c.profile->>'resumeUrl',''), '')
+      ))
+      else null
+    end as contact,
+    coalesce(c.profile, '{}'::jsonb) - 'profilePhoto' - 'resumeStoragePath' - 'address' - 'dob' as profile
+  from public.app_sync_records r
+  left join public.app_accounts c
+    on c.id::text = r.payload->>'candidateId' and c.role = 'seeker'
+  where r.collection_key = 'contact_requests'
+    and (
+      v_is_admin
+      or exists (
+        select 1 from public.app_accounts me
+        where me.auth_user_id = v_uid
+          and (
+            me.mobile = public.normalize_app_mobile(r.payload->>'mobile')
+            or lower(me.email) = lower(coalesce(r.payload->>'email',''))
+          )
+      )
+    )
+  order by
+    case when lower(coalesce(r.payload->>'status','open')) = 'open' then 0 else 1 end asc,
+    r.updated_at desc;
+end;
+$function$;
+
+grant execute on function public.list_recruiter_contact_requests() to authenticated;
+revoke all on function public.list_recruiter_contact_requests() from public, anon;
+
+
 -- ---------------------------------------------------------------------------
 -- Admin-managed data: Purchases/Payments + Admin accounts (all three roles).
 -- Job Seeker and Recruiter accounts live in public.app_accounts above.

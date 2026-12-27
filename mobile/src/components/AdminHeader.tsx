@@ -4,8 +4,20 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/context/auth';
 import { colors as Colors } from '@/lib/theme';
 
-/** One blue admin header: icon-only back arrow + title + ADMIN badge + Logout. */
-export function AdminHeader({ title, onBack }: { title: string; onBack?: () => void }) {
+/**
+ * One blue admin header: title + ADMIN badge + Logout, plus an icon-only back
+ * arrow. `showBack={false}` is REQUIRED for the Admin home screen — a back
+ * button there would drop the founder onto the Job Seeker feed / login.
+ */
+export function AdminHeader({
+  title,
+  onBack,
+  showBack = true,
+}: {
+  title: string;
+  onBack?: () => void;
+  showBack?: boolean;
+}) {
   const insets = useSafeAreaInsets();
   const { signOut } = useAuth();
 
@@ -25,14 +37,18 @@ export function AdminHeader({ title, onBack }: { title: string; onBack?: () => v
   return (
     <View style={[styles.wrap, { paddingTop: insets.top + 8 }]}>
       <View style={styles.row}>
-        <TouchableOpacity
-          accessibilityLabel="Back"
-          hitSlop={12}
-          onPress={onBack ?? (() => router.back())}
-          style={styles.back}
-        >
-          <Text style={styles.backGlyph}>‹</Text>
-        </TouchableOpacity>
+        {showBack ? (
+          <TouchableOpacity
+            accessibilityLabel="Back"
+            hitSlop={12}
+            onPress={onBack ?? (() => router.back())}
+            style={styles.back}
+          >
+            <Text style={styles.backGlyph}>‹</Text>
+          </TouchableOpacity>
+        ) : (
+          <View style={styles.backSpace} />
+        )}
         <Text style={styles.title} numberOfLines={1}>
           {title}
         </Text>
@@ -61,6 +77,7 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: 18,
   },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  backSpace: { width: 8 },
   back: {
     width: 36,
     height: 36,

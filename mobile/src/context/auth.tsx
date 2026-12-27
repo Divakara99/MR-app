@@ -1,9 +1,13 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Session } from '@supabase/supabase-js';
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { checkIsAdmin } from '@/lib/admin';
 import { supabase } from '@/lib/supabase';
+
+/** Last confirmed role, used only as an offline fallback for the SAME user id. */
+const ROLE_CACHE_KEY = 'pjs_role_cache_v1';
 
 export type MemberRole = 'seeker' | 'recruiter' | 'admin';
 
@@ -56,25 +60,62 @@ const friendlyAuthError = (message: string): string => {
  * Session restore (onAuthStateChange) re-fetches it, so a recruiter or admin
  * is never routed into the Job Seeker dashboard after reopening the app.
  */
-async function fetchRole(session: Session | null): Promise<MemberRole | null> {
-  if (!session?.user.id) return null;
+type RoleResult = {
+  role: MemberRole | null;
+  /** True when the server could not be consulted (network/RLS error). The UI
+   *  must then keep waiting instead of showing "we could not load your role". */
+  unknown: boolean;
+};
+
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+async function fetchRole(session: Session | null): Promise<RoleResult> {
+  if (!session?.user.id) return { role: null, unknown: false };
+
+  let adminLookupFailed = false;
   try {
-    if (await checkIsAdmin(session.user.id)) return 'admin';
+    if (await checkIsAdmin(session.user.id)) return { role: 'admin', unknown: false };
   } catch {
-    /* fall through to profile lookup */
+    adminLookupFailed = true;
   }
-  try {
-    const { data } = await supabase.rpc('list_auth_profiles_for_current_user');
+
+  // A profile row can lag the auth event by a moment (sign-up links the row
+  // right after the session lands), so retry once before concluding anything.
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const { data, error } = await supabase.rpc('list_auth_profiles_for_current_user');
+    if (error) return { role: null, unknown: true };
     if (Array.isArray(data) && data.length > 0) {
       const role = (data[0] as { role?: string }).role;
-      if (role === 'recruiter') return 'recruiter';
-      if (role === 'seeker') return 'seeker';
+      if (role === 'recruiter' || role === 'seeker') return { role, unknown: false };
     }
-  } catch {
-    /* offline — keep previous role */
+    if (attempt === 0) await wait(450);
   }
-  return null;
+
+  // No profile row: that is a real answer only if the queries actually worked.
+  return { role: null, unknown: adminLookupFailed };
 }
+
+const cacheRole = async (userId: string, role: MemberRole | null): Promise<void> => {
+  try {
+    await AsyncStorage.setItem(ROLE_CACHE_KEY, JSON.stringify({ userId, role }));
+  } catch {
+    /* cache is best-effort only */
+  }
+};
+
+const readCachedRole = async (userId: string): Promise<MemberRole | null> => {
+  try {
+    const raw = await AsyncStorage.getItem(ROLE_CACHE_KEY);
+    if (!raw) return null;
+    const cached = JSON.parse(raw) as { userId?: string; role?: MemberRole | null };
+    // Never trust the cache across a different account.
+    return cached.userId === userId && (cached.role === 'admin' || cached.role === 'recruiter' || cached.role === 'seeker')
+      ? cached.role
+      : null;
+  } catch {
+    return null;
+  }
+};
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
@@ -82,13 +123,66 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [role, setRole] = useState<MemberRole | null>(null);
   const [roleSettled, setRoleSettled] = useState(false);
   const roleFor = useRef<Session | null>(null);
+  // Guards against an older resolveRole() call overwriting a newer one.
+  const resolveSeq = useRef(0);
+
+  /**
+   * Resolve the role for a session and settle the gate ONLY when the answer is
+   * trustworthy. `roleSettled` staying false means "keep showing the splash" —
+   * that is what stops a Recruiter/Admin from ever flashing the Job Seeker feed.
+   */
+  const resolveRole = useCallback(async (next: Session | null): Promise<MemberRole | null> => {
+    const seq = (resolveSeq.current += 1);
+
+    if (!next?.user.id) {
+      setRole(null);
+      setRoleSettled(true);
+      return null;
+    }
+
+    const result = await fetchRole(next);
+
+    if (seq !== resolveSeq.current) return result.role; // superseded
+
+    if (result.role) {
+      setRole(result.role);
+      setRoleSettled(true);
+      void cacheRole(next.user.id, result.role);
+      return result.role;
+    }
+
+    if (result.unknown) {
+      // Server unreachable: fall back to the cached role for this exact user.
+      const cached = await readCachedRole(next.user.id);
+      if (seq !== resolveSeq.current) return cached;
+      if (cached) {
+        setRole(cached);
+        setRoleSettled(true);
+        return cached;
+      }
+      // Nothing cached — settle as an error state shortly so the caller can
+      // offer Retry instead of spinning forever.
+      void wait(2500).then(async () => {
+        if (seq !== resolveSeq.current) return;
+        const retry = await fetchRole(next);
+        if (seq !== resolveSeq.current) return;
+        setRole(retry.role);
+        setRoleSettled(!retry.unknown || retry.role !== null);
+        if (retry.role) void cacheRole(next.user.id, retry.role);
+      });
+      return null;
+    }
+
+    setRole(null);
+    setRoleSettled(true);
+    void cacheRole(next.user.id, null);
+    return null;
+  }, []);
 
   const refreshRole = useCallback(async (): Promise<MemberRole | null> => {
-    const next = await fetchRole(session);
-    setRole(next);
-    setRoleSettled(true);
-    return next;
-  }, [session]);
+    setRoleSettled(false);
+    return resolveRole(session);
+  }, [resolveRole, session]);
 
   useEffect(() => {
     let mounted = true;
@@ -98,13 +192,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .then(async ({ data }) => {
         if (!mounted) return;
         setSession(data.session ?? null);
-        setLoading(false);
         roleFor.current = data.session ?? null;
-        setRole(await fetchRole(data.session ?? null));
-        setRoleSettled(true);
+        // Hold the splash until the role is known, so the very first render
+        // after a cold start is already the correct role's home screen.
+        await resolveRole(data.session ?? null);
+        if (mounted) setLoading(false);
       })
       .catch(() => {
         if (mounted) setLoading(false);
+        if (mounted) setRoleSettled(true);
       });
 
     const { data: subscription } = supabase.auth.onAuthStateChange(async (_event, next) => {
@@ -112,14 +208,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(next ?? null);
       setLoading(false);
       if (!next) {
+        resolveSeq.current += 1;
         setRole(null);
         setRoleSettled(true);
+        void AsyncStorage.removeItem(ROLE_CACHE_KEY).catch(() => undefined);
+        return;
       }
       // Re-fetch the role from the database on every session change —
       // never route on a stale or guessed role.
       if (next !== roleFor.current) {
         roleFor.current = next ?? null;
-        setRole(await fetchRole(next ?? null));
+        setRoleSettled(false);
+        await resolveRole(next);
       }
     });
 
@@ -127,7 +227,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       mounted = false;
       subscription.subscription.unsubscribe();
     };
-  }, []);
+  }, [resolveRole]);
 
   const signIn = async (email: string, password: string) => {
     const { error } = await supabase.auth.signInWithPassword({
@@ -148,8 +248,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = async () => {
     await supabase.auth.signOut();
+    resolveSeq.current += 1;
     setRole(null);
+    setRoleSettled(true);
     roleFor.current = null;
+    void AsyncStorage.removeItem(ROLE_CACHE_KEY).catch(() => undefined);
   };
 
   return (

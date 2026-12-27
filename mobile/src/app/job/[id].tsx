@@ -1,4 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { profileStatus } from '@/lib/profile';
 import { useCallback, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
@@ -137,20 +138,18 @@ const ageFromIso = (iso: string): number | null => {
 
 type ProfileLike = { name?: string; mobile?: string; email?: string; profile?: Record<string, unknown> | null } | null;
 
-/** Required My-Profile fields the candidate must fill before applying. */
+/**
+ * Required My-Profile fields the candidate must fill before applying — driven by
+ * the SAME engine the Profile screen shows, so what a member is told they are
+ * missing is exactly what blocks an application.
+ */
 const missingProfileFields = (profile: ProfileLike): string[] => {
   if (!profile) return ['sign in first'];
-  const p = (profile.profile ?? {}) as Record<string, unknown>;
-  const txt = (v: unknown) => String(v ?? '').trim();
-  const missing: string[] = [];
-  const expType = txt(p.experienceType);
-  if (expType !== 'fresher' && expType !== 'experienced') missing.push('Fresher / Experienced choice');
-  if (!txt(p.city)) missing.push('City');
-  if (!txt(p.twoWheeler)) missing.push('Two-wheeler');
-  const edu = Array.isArray(p.education) ? p.education : [];
-  if (edu.length === 0) missing.push('Education (at least one entry)');
-  if (expType === 'experienced' && (!txt(p.currentCompany) || !txt(p.currentRole))) missing.push('Current company & role');
-  return missing;
+  return profileStatus(profile.profile, {
+    name: profile.name,
+    mobile: profile.mobile,
+    email: profile.email,
+  }).blockingGaps.map((gap) => gap.label);
 };
 
 export default function JobDetailsScreen() {
@@ -523,8 +522,8 @@ export default function JobDetailsScreen() {
     const missing = missingProfileFields(profile);
     if (missing.length > 0) {
       Alert.alert(
-        'Complete your profile',
-        `Before applying, fill these required details: ${missing.join(', ')}.`,
+        'Complete your profile first',
+        `Recruiters only shortlist complete profiles. Please add: ${missing.join(', ')}.`,
         [
           { text: 'Not now', style: 'cancel' },
           { text: 'Complete Profile', onPress: () => router.push('/my-profile') },

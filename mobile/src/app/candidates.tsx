@@ -148,7 +148,11 @@ export default function CandidatesScreen() {
       if (saved !== true) throw new Error('The server rejected this request.');
       Alert.alert(
         'Request sent ✅',
-        `Request sent to Admin M Divakar Reddy for Candidate ${candidate.code}. Contact will be shared only after candidate consent.`,
+        `Request sent to Admin M Divakar Reddy for Candidate ${candidate.code}. The contact unlocks here once Admin APPROVES the request.`,
+        [
+          { text: 'Keep browsing', style: 'cancel' },
+          { text: 'My Contact Requests', onPress: () => router.push('/recruiter-contact-requests') },
+        ],
       );
     } catch (e) {
       Alert.alert(
@@ -208,7 +212,7 @@ export default function CandidatesScreen() {
         <View style={styles.privacyNote}>
           <Text style={styles.privacyText}>
             🛡️ Contact details are shared only through Admin after the candidate gives consent. Name,
-            mobile &amp; email stay hidden.
+            mobile &amp; email stay hidden until Admin approves your request.
           </Text>
         </View>
 
@@ -296,12 +300,15 @@ export default function CandidatesScreen() {
               )}
 
               <TouchableOpacity
-                disabled={isRequested}
-                onPress={() => void requestContact(c)}
+                onPress={() =>
+                  isRequested ? router.push('/recruiter-contact-requests') : void requestContact(c)
+                }
                 style={[styles.requestBtn, isRequested && styles.requestBtnDone]}
               >
                 <Text style={[styles.requestText, isRequested && { color: '#fff' }]}>
-                  {isRequested ? '✓ Contact Requested via Admin' : '🔒 Request Contact via Admin'}
+                  {isRequested
+                    ? '✓ Sent to Admin — tap to see status'
+                    : '🔒 Request Contact via Admin'}
                 </Text>
               </TouchableOpacity>
             </View>

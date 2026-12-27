@@ -23,13 +23,20 @@ type AccountRow = {
   auth_user_id: string | null;
   auth_linked: boolean;
   created_at: string | null;
+  /** Profile jsonb (admin_list_accounts_auth returns it) — carries state/city. */
+  profile?: Record<string, unknown> | null;
 };
+
+const stateOf = (row: AccountRow) => String(row.profile?.state ?? '').trim();
+const cityOf = (row: AccountRow) => String(row.profile?.city ?? '').trim();
 
 const FILTERS = ['all', 'seeker', 'recruiter'] as const;
 
 export default function UsersListScreen() {
   const [rows, setRows] = useState<AccountRow[] | null>(null);
   const [query, setQuery] = useState('');
+  const [stateFilter, setStateFilter] = useState('all');
+  const [cityFilter, setCityFilter] = useState('all');
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>('all');
   const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -90,13 +97,35 @@ export default function UsersListScreen() {
   };
 
   const q = query.trim().toLowerCase();
+
+  // State-wise / City-wise filter values, derived from the real data so the
+  // dropdowns never offer an option that matches nothing.
+  const stateOptions = Array.from(
+    new Set((rows ?? []).map(stateOf).filter((v) => v && v.toLowerCase() !== 'not filled')),
+  ).sort((a, b) => a.localeCompare(b));
+  const cityOptions = Array.from(
+    new Set(
+      (rows ?? [])
+        .filter((r) => stateFilter === 'all' || stateOf(r) === stateFilter)
+        .map(cityOf)
+        .filter((v) => v && v.toLowerCase() !== 'not filled'),
+    ),
+  ).sort((a, b) => a.localeCompare(b));
+
   const visible = (rows ?? []).filter((r) => {
     if (filter !== 'all' && r.role !== filter) return false;
+    if (stateFilter !== 'all' && stateOf(r) !== stateFilter) return false;
+    if (cityFilter !== 'all' && cityOf(r) !== cityFilter) return false;
     if (!q) return true;
-    return [r.name, r.mobile, r.email, r.role]
+    return [r.name, r.mobile, r.email, r.role, stateOf(r), cityOf(r)]
       .filter(Boolean)
       .some((v) => String(v).toLowerCase().includes(q));
   });
+
+  const pickState = (value: string) => {
+    setStateFilter(value);
+    setCityFilter('all'); // city list narrows to the chosen state
+  };
 
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
@@ -127,9 +156,72 @@ export default function UsersListScreen() {
           ))}
         </View>
 
+        {stateOptions.length > 0 ? (
+          <View style={styles.locBlock}>
+            <Text style={styles.locTitle}>📍 State</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.locRow}>
+              <TouchableOpacity
+                onPress={() => pickState('all')}
+                style={[styles.locChip, stateFilter === 'all' && styles.locChipOn]}
+              >
+                <Text style={[styles.locChipText, stateFilter === 'all' && styles.locChipTextOn]}>
+                  All ({(rows ?? []).filter((r) => stateOf(r)).length})
+                </Text>
+              </TouchableOpacity>
+              {stateOptions.map((st) => (
+                <TouchableOpacity
+                  key={st}
+                  onPress={() => pickState(st)}
+                  style={[styles.locChip, stateFilter === st && styles.locChipOn]}
+                >
+                  <Text style={[styles.locChipText, stateFilter === st && styles.locChipTextOn]}>
+                    {st} ({(rows ?? []).filter((r) => stateOf(r) === st).length})
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+
+            <Text style={styles.locTitle}>🏙️ City{stateFilter !== 'all' ? ` • in ${stateFilter}` : ''}</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.locRow}>
+              <TouchableOpacity
+                onPress={() => setCityFilter('all')}
+                style={[styles.locChip, cityFilter === 'all' && styles.locChipOn]}
+              >
+                <Text style={[styles.locChipText, cityFilter === 'all' && styles.locChipTextOn]}>All</Text>
+              </TouchableOpacity>
+              {cityOptions.map((ct) => (
+                <TouchableOpacity
+                  key={ct}
+                  onPress={() => setCityFilter(ct)}
+                  style={[styles.locChip, cityFilter === ct && styles.locChipOn]}
+                >
+                  <Text style={[styles.locChipText, cityFilter === ct && styles.locChipTextOn]}>
+                    {ct} ({(rows ?? []).filter((r) => cityOf(r) === ct).length})
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+            {stateFilter !== 'all' || cityFilter !== 'all' ? (
+              <TouchableOpacity onPress={() => { setStateFilter('all'); setCityFilter('all'); }}>
+                <Text style={styles.clearLoc}>✕ Clear location filters</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        ) : null}
+
         <Text style={styles.count}>
           {rows === null ? 'Loading…' : `${visible.length} of ${rows.length} accounts`}
+          {stateFilter !== 'all' ? ` • ${stateFilter}` : ''}
+          {cityFilter !== 'all' ? `, ${cityFilter}` : ''}
         </Text>
+
+        {rows !== null && visible.length === 0 && (rows ?? []).length > 0 ? (
+          <View style={styles.empty}>
+            <Text style={styles.emptyGlyph}>🔎</Text>
+            <Text style={styles.emptyTitle}>No accounts match</Text>
+            <Text style={styles.emptySub}>Try clearing the search, role or location filters.</Text>
+          </View>
+        ) : null}
 
         {rows === null && <ActivityIndicator color="#0A4D8C" style={{ marginTop: 24 }} />}
         {rows?.length === 0 && (
@@ -178,6 +270,11 @@ export default function UsersListScreen() {
               <Text style={styles.cardMeta} numberOfLines={1}>
                 {row.mobile || 'no mobile'} • {row.email || 'no email'}
               </Text>
+              {stateOf(row) || cityOf(row) ? (
+                <Text style={styles.cardLoc} numberOfLines={1}>
+                  📍 {[cityOf(row), stateOf(row)].filter(Boolean).join(', ') || '—'}
+                </Text>
+              ) : null}
               <Text style={styles.cardMeta} numberOfLines={1}>
                 {row.auth_linked ? '🔗 Auth linked' : '⚠️ No Auth user'}
                 {row.created_at ? ` • joined ${String(row.created_at).slice(0, 10)}` : ''}
@@ -212,6 +309,23 @@ const styles = StyleSheet.create({
     color: '#0f172a',
   },
   filters: { flexDirection: 'row', gap: 8 },
+  locBlock: { backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: '#e2e8f0', padding: 10, gap: 6 },
+  locTitle: { fontSize: 11, fontWeight: '900', color: '#475569', letterSpacing: 0.3 },
+  locRow: { gap: 7, paddingVertical: 1 },
+  locChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: '#f1f5f9',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  locChipOn: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  locChipText: { fontSize: 11.5, fontWeight: '800', color: '#475569' },
+  locChipTextOn: { color: '#fff' },
+  clearLoc: { fontSize: 11.5, fontWeight: '900', color: Colors.primary, marginTop: 2 },
+  cardLoc: { fontSize: 11.5, fontWeight: '800', color: '#0369a1', marginTop: 2 },
+  emptySub: { fontSize: 12, color: '#64748b', textAlign: 'center', fontWeight: '600' },
   chip: {
     borderWidth: 1,
     borderColor: '#cbd5e1',

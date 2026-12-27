@@ -110,12 +110,61 @@ export async function fetchJobs(): Promise<Job[]> {
 export type JobFilters = {
   query: string;
   state: string;
+  /** City / work HQ */
   hq: string;
   exp: string;
+  /** Division / segment (Pharma, devices, OTA …) */
   division?: string;
+  /** Employment type (Field MR, Desk job …) */
+  type?: string;
+  /** Salary bucket key — see SALARY_BUCKETS */
+  salary?: string;
 };
 
-export const EMPTY_FILTERS: JobFilters = { query: '', state: '', hq: '', exp: '', division: '' };
+export const EMPTY_FILTERS: JobFilters = {
+  query: '',
+  state: '',
+  hq: '',
+  exp: '',
+  division: '',
+  type: '',
+  salary: '',
+};
+
+/** CTC buckets, in LPA. '' = Any salary. */
+export const SALARY_BUCKETS: { key: string; label: string; min: number; max: number }[] = [
+  { key: 'lt3', label: 'Under ₹3 LPA', min: 0, max: 3 },
+  { key: '3to6', label: '₹3 – 6 LPA', min: 3, max: 6 },
+  { key: '6to12', label: '₹6 – 12 LPA', min: 6, max: 12 },
+  { key: 'gt12', label: '₹12 LPA +', min: 12, max: Infinity },
+];
+
+/**
+ * Convert a free-text CTC ("₹3-5 LPA", "35,000 per month", "5") into an LPA
+ * range. Values >= 1000 are read as monthly ₹ and annualised. Non-numeric
+ * values ("Negotiable", "Not disclosed") return null → treated as a wildcard.
+ */
+export const ctcLpaRange = (ctc: string): [number, number] | null => {
+  const nums = (ctc.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((n) => Number(n.replace(/,/g, '')));
+  if (nums.length === 0 || nums.some((n) => Number.isNaN(n) || n <= 0)) return null;
+  const toLpa = (n: number) => (n >= 1000 ? (n * 12) / 100000 : n);
+  const values = nums.map(toLpa);
+  return [Math.min(...values), Math.max(...values)];
+};
+
+export const matchesSalaryBucket = (ctc: string, bucketKey: string): boolean => {
+  const bucket = SALARY_BUCKETS.find((b) => b.key === bucketKey);
+  if (!bucket) return true;
+  const range = ctcLpaRange(ctc ?? '');
+  if (!range) return true; // Negotiable / unspecified → never hidden by a salary filter
+  return range[0] <= bucket.max && range[1] >= bucket.min;
+};
+
+/** Number of active (non-empty) filters, for the Filters pill badge. */
+export const countActiveFilters = (filters: JobFilters): number =>
+  (['state', 'hq', 'exp', 'division', 'type', 'salary'] as const).filter(
+    (key) => String(filters[key] ?? '').trim() !== '',
+  ).length;
 
 /** Distinct sorted values of a field, for filter chip options. */
 export const uniqueJobValues = (jobs: Job[], key: keyof Job): string[] => {
@@ -135,6 +184,8 @@ export const filterJobs = (jobs: Job[], filters: JobFilters): Job[] => {
     if (filters.hq && job.hq !== filters.hq) return false;
     if (filters.exp && job.exp !== filters.exp) return false;
     if (filters.division && job.division !== filters.division) return false;
+    if (filters.type && job.type !== filters.type) return false;
+    if (filters.salary && !matchesSalaryBucket(job.ctc, filters.salary)) return false;
     if (!query) return true;
     const haystack = [job.company, job.title, job.hq, job.state, job.division]
       .join(' ')
