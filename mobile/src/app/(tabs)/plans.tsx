@@ -450,6 +450,23 @@ export default function PlansScreen() {
     setSelectedPlan(planId);
     setPaying({ method: 'play', plan: planId });
     try {
+      // Pre-flight the SKU. If Play cannot even see the product, the purchase sheet
+      // can only fail — and the failure you get is Google's own generic dialog
+      // ("This version of the application is not configured for billing through
+      // Google Play"), which tells a tester nothing actionable. There are exactly
+      // three causes, so name all three before starting a doomed flow.
+      const product = await fetchPlayProduct(sku);
+      if (!product) {
+        Alert.alert(
+          'Google Play cannot sell this plan yet',
+          `Play did not return the product "${sku}". That only happens for one of these reasons:\n\n` +
+            '\u2022 this build was installed outside Google Play (side-loaded). Play only bills apps that it installed itself.\n' +
+            '\u2022 your Google account has not accepted the closed-testing opt-in link.\n' +
+            '\u2022 the plan was not ticked under "Products included" on the release, or that release is not rolled out yet.\n\n' +
+            'Install this version from the Play testing link (or tick the product and roll out again). No money was taken.',
+        );
+        return;
+      }
       const { status, reference } = await purchaseOnGooglePlay(sku);
       if (status === 'completed' && reference) await finalizePurchase(planId, 'Google Play', reference);
       else if (status === 'cancelled') Alert.alert('Purchase cancelled', 'No payment was made.');
@@ -458,7 +475,12 @@ export default function PlansScreen() {
           'Play Billing unavailable',
           'Google Play Billing could not start here. Update the app from the Play Store and try again, or use Razorpay.',
         );
-      } else Alert.alert('Purchase failed', 'Google Play could not complete the purchase. No payment was made.');
+      } else {
+        Alert.alert(
+          'Purchase failed',
+          `Google Play could not complete the purchase of "${sku}". Nothing was charged — if the Play sheet never opened, the plan is probably not ticked under "Products included" on this release. Raise a ticket from the ? button if it keeps failing.`,
+        );
+      }
     } finally {
       setPaying(null);
     }

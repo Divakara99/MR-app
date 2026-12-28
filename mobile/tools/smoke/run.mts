@@ -523,6 +523,9 @@ ok('plans: a huge admin price shrinks instead of truncating or colliding', /adju
 ok('plans: sub-lines stay short enough for a half-width button', /function shortSub/.test(plansSrc) && !/Pay Now · /.test(plansSrc.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')));
 ok('plans: utility bodies unmount when collapsed (page stays short)', /\{open \? <View style=\{S\.uBody\}>\{children\}<\/View> : null\}/.test(plansSrc) && (plansSrc.match(/const \[\w+Open, set\w+Open\] = useState\(false\)/g) || []).length === 5);
 ok('plans: progress bar math is clamped to 0..100', /Math\.max\(0, Math\.min\(100, Math\.round\(\(daysLeft \/ activeTotal\) \* 100\)\)\)/.test(plansSrc) && /const activeTotal = Math\.max\(1,/.test(plansSrc));
+ok('plans: Play purchase pre-flights the SKU and names all three real causes', /const product = await fetchPlayProduct\(sku\);/.test(plansSrc) && /installed outside Google Play \(side-loaded\)/.test(plansSrc) && /closed-testing opt-in link/.test(plansSrc) && /Products included/.test(plansSrc));
+ok('plans: a failed Play purchase always says no money was taken, and always clears its spinner', /Nothing was charged/.test(plansSrc) && /No money was taken/.test(plansSrc) && (plansSrc.match(/finally \{\s*setPaying\(null\);/g) || []).length === 2);
+
 ok('plans: fine print survived the section removal', /Each payment id can be used only once/.test(plansSrc) && /extends from your current expiry/.test(plansSrc));
 ok('plans: comparison no longer advertises UPI', !/UPI \/ Link \/ Bank/.test(plansSrc));
 // the new banner format must be named honestly on the plan a free user reads
