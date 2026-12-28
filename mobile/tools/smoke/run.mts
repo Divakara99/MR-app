@@ -38,6 +38,11 @@ const jobsPath = mirror('jobs.ts', [
   // lib/format is pure TypeScript with no native imports — resolve it directly.
   [/'@\/lib\/format'/g, () => `'${resolve(libDir, 'format.ts')}'`],
 ]);
+const supportPath = mirror('support.ts', [
+  [/^import\s*\{[^}]*\}\s*from\s*'@\/lib\/supabase';?$/m, 'const supabase = null as unknown;'],
+  [/^import\s*\{[^}]*\}\s*from\s*'@\/lib\/legal';?$/m, "const SUPPORT_EMAIL = 'admin@example.test';"],
+  [/'@\/lib\/format'/g, () => `'${resolve(libDir, 'format.ts')}'`],
+]);
 const contactPath = mirror('contact.ts', [
   [
     /^import \{[^}]*\} from 'react-native';?$/m,
@@ -162,6 +167,7 @@ ok('salary buckets offered', SALARY_BUCKETS.length === 4, String(SALARY_BUCKETS.
 ok('query search still works', filterJobs(jobs, { ...EMPTY_FILTERS, query: 'cipla' }).length === 1);
 
 const { formatStamp, formatDateOnly, formatDayMonth } = await import(pathToFileURL(resolve(libDir, 'format.ts')).href);
+const { ticketStamp } = await import(pathToFileURL(supportPath).href);
 const {
   APP_URL,
   bestEmail,
@@ -169,7 +175,10 @@ const {
   isValidMobile,
   mailtoUrl,
   mobileDigits,
+  SUPPORT_EMAIL,
   recruiterToCandidateMessage,
+  seekerToAdminMessage,
+  seekerToAdminSubject,
   seekerToHrMessage,
   telUrl,
   waUrl,
@@ -185,7 +194,7 @@ ok('noon prints 12 PM', formatStamp('2026-12-27T12:00:00.000Z') === '27 Dec 2026
 ok('bad input yields empty string', formatStamp('nope') === '' && formatStamp(undefined) === '');
 ok('date-only variant has no clock', /^\d{2} \w{3} \d{4}$/.test(formatDateOnly('2026-12-27T08:30:00.000Z')), formatDateOnly('2026-12-27T08:30:00.000Z'));
 ok('applied-jobs imports the shared stamp', readFileSync(resolve(here, '../../src/app/applied-jobs.tsx'), 'utf8').includes("formatStamp as fmtDate"));
-ok('my-tickets imports the shared stamp', readFileSync(resolve(here, '../../src/app/my-tickets.tsx'), 'utf8').includes("formatStamp as fmtStamp"));
+ok('my-tickets renders dates through ticketStamp', readFileSync(resolve(here, '../../src/app/my-tickets.tsx'), 'utf8').includes('ticketStamp'));
 // No screen may hand-roll a date again: locale-dependent output is what made the
 // same ticket print two different ways. Allowed: the formatter itself, the
 // rupee grouping in commerce, and the local YYYY-MM-DD key in reveal.
@@ -232,6 +241,52 @@ ok('recruiter→candidate includes app link', rc.includes(APP_URL), rc.slice(-60
 ok('recruiter→candidate omits empty fields', !recruiterToCandidateMessage({ candidateName: 'X' }).includes('• Salary:'));
 const mail = mailtoUrl('x@y.z', 's', recruiterToCandidateMessage({ candidateName: 'BHARATHI' }));
 ok('email body survives url encoding', decodeURIComponent(mail.split('body=')[1]).includes('Dear BHARATHI,'));
+
+// ── follow-up · ticket reply must reach Admin, in the member's own voice ──
+console.log('\u2014 ticket follow-up (reply to Admin)');
+ok('support inbox is the live admin address', SUPPORT_EMAIL === 'akhildivakara@gmail.com', SUPPORT_EMAIL);
+// exactly one definition of the address: legal.ts re-exports it, admin screens import it
+const emailDefs = [];
+const scanDefs = (dir) => {
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const full = resolve(dir, e.name);
+    if (e.isDirectory()) { scanDefs(full); continue; }
+    if (!/\.(ts|tsx)$/.test(e.name)) continue;
+    if (/SUPPORT_EMAIL\s*=\s*'/.test(readFileSync(full, 'utf8'))) emailDefs.push(full.replace(resolve(here, '../..') + '/', ''));
+  }
+};
+scanDefs(resolve(here, '../../src'));
+ok('SUPPORT_EMAIL is defined in exactly one file', emailDefs.length === 1, emailDefs.join(', '));
+const sa = seekerToAdminMessage({
+  name: 'BHARATHI DIVAKAR', mobile: '9573070385', email: 'mglover961994@gmail.com',
+  ticketNo: 'MR-SUP-2026-069722', subject: 'Login issue', status: 'In Progress',
+  details: 'Cannot open the dashboard.', role: 'seeker',
+});
+ok('member→Admin opens with Dear Admin Team,', sa.startsWith('Dear Admin Team,'), sa.slice(0, 22));
+ok('member→Admin quotes the ticket number', sa.includes('MR-SUP-2026-069722'));
+ok('member→Admin is written as a request, not an admin memo', !/An Admin has been notified|regarding your support ticket/i.test(sa), sa.slice(0, 60));
+ok('member→Admin subject says follow-up from member', /follow-up from member/i.test(seekerToAdminSubject('MR-SUP-2026-069722')), seekerToAdminSubject('MR-SUP-2026-069722'));
+ok('member→Admin includes name + mobile for identification', sa.includes('BHARATHI DIVAKAR') && sa.includes('9573070385'));
+// the reported bug: the sheet used the member's OWN email as the recipient
+const ticketsSrc = readFileSync(resolve(here, '../../src/app/my-tickets.tsx'), 'utf8');
+// strip comments so the assertion reads the arguments, not the prose
+const noComments = ticketsSrc.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '');
+const toAdmin = (noComments.match(/sendEmail\(\s*SUPPORT_EMAIL\s*,/g) ?? []).length;
+const anyEmailCall = (noComments.match(/sendEmail\(/g) ?? []).length;
+ok('every mailto in the screen goes to the Admin inbox', anyEmailCall > 0 && toAdmin === anyEmailCall, `${toAdmin}/${anyEmailCall}`);
+ok('no ticket action posts to the member\'s own address', !/sendEmail\(\s*openTicket\.email/.test(ticketsSrc) && !/openTicket\.email \|\| ''/.test(ticketsSrc));
+ok('ticket sheet does not reuse the Admin template', !ticketsSrc.includes('adminFollowupMessage'));
+// ticket dates: ISO first, with a fallback for rows saved as display text
+const supportSrc = readFileSync(resolve(libDir, 'support.ts'), 'utf8');
+ok('tickets store a machine timestamp', supportSrc.includes('createdAtIso: new Date().toISOString()'));
+ok('tickets sort by the stored instant, not by text', /sort\(\(a, b\) => \(b\.createdAtIso/.test(supportSrc));
+const stampOf = { createdAt: '27 Dec 2026, 06:30 PM', createdAtIso: '2026-12-27T18:30:00.000Z' };
+ok('ticketStamp formats the ISO field', ticketStamp(stampOf, 'created') === '27 Dec 2026, 06:30 PM', ticketStamp(stampOf, 'created'));
+ok('legacy display-only row still shows a date', ticketStamp({ createdAt: '27 Dec 2026, 06:30 PM' }, 'created') === '27 Dec 2026, 06:30 PM', ticketStamp({ createdAt: '27 Dec 2026, 06:30 PM' }, 'created'));
+ok('a missing stamp is empty, never "undefined"', ticketStamp({}, 'updated') === '');
+ok('ticket sheet clears the system navigation bar', ticketsSrc.includes('useSafeAreaInsets') && /paddingBottom: 12 \+ Math\.max\(insets\.bottom, 8\)/.test(ticketsSrc));
+const feedSrc = readFileSync(resolve(here, '../../src/app/(tabs)/index.tsx'), 'utf8');
+ok('filter sheet clears the system navigation bar', feedSrc.includes('useSafeAreaInsets') && /paddingBottom: 20 \+ Math\.max\(insets\.bottom, 8\)/.test(feedSrc));
 
 console.log(`\n${pass} passed, ${fail} failed\n`);
 process.exit(fail === 0 ? 0 : 1);

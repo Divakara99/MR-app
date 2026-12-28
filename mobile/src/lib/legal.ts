@@ -1,4 +1,8 @@
-export const SUPPORT_EMAIL = 'akhildivakara@gmail.com'
+// Single source for the Admin inbox — see lib/contact.ts (verified against
+// public.app_admins.email, the address the Admin actually logs in with).
+import { SUPPORT_EMAIL } from '@/lib/contact';
+
+export { SUPPORT_EMAIL };
 export const LEGAL_POLICY_DATE = '20 October 2026'
 
 export const SUPPORT_TICKET_REASONS = [

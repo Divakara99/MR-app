@@ -13,7 +13,12 @@ import { Alert, Linking, Platform } from 'react-native';
 
 export const APP_NAME = 'Pharma Jobs Sales';
 export const APP_URL = 'https://pharmajobssales.in';
-export const SUPPORT_EMAIL = 'divakaraudya99@gmail.com';
+/**
+ * The Admin inbox members must reach. Single source for the whole app —
+ * this is the address the admin account actually signs in with
+ * (public.app_admins.email), so anything sent here is read by Admin.
+ */
+export const SUPPORT_EMAIL = 'akhildivakara@gmail.com';
 
 /** Digits only, Indian 10-digit form: strips +91 / 0 / spaces / dashes. */
 export const mobileDigits = (value?: string | null): string => {
@@ -211,6 +216,52 @@ export const adminFollowupMessage = (input: {
     'Thank you,',
     signOff('Admin Team'),
   ].join('\n');
+
+/**
+ * Member → Admin ticket follow-up. This is the voice a Job Seeker or Recruiter
+ * writes in — the opposite direction from adminFollowupMessage, and deliberately
+ * not reusing it: sending the Admin's own notice text back to the Admin made the
+ * mail read like an admin memo instead of a request for help.
+ */
+export const seekerToAdminMessage = (input: {
+  name?: string;
+  mobile?: string;
+  email?: string;
+  ticketNo?: string;
+  subject?: string;
+  status?: string;
+  details?: string;
+  note?: string;
+  role?: string;
+}): string =>
+  [
+    'Dear Admin Team,',
+    '',
+    `I am following up on my support ticket${input.ticketNo ? ` ${input.ticketNo}` : ''} in the ${APP_NAME} app${input.role ? ` (posted as ${input.role})` : ''}.`,
+    '',
+    input.ticketNo ? `• Ticket: ${input.ticketNo}` : undefined,
+    input.subject ? `• Subject: ${input.subject}` : undefined,
+    input.status ? `• Status shown in app: ${input.status}` : undefined,
+    input.name ? `• My name: ${input.name}` : undefined,
+    input.mobile ? `• My mobile: ${input.mobile}` : undefined,
+    input.email ? `• My email: ${input.email}` : undefined,
+    '',
+    input.details ? `What I reported:\n${input.details}` : undefined,
+    input.note ? `My additional note:\n${input.note}` : undefined,
+    '',
+    'Kindly let me know if you need any further details from me. An update would be helpful.',
+    '',
+    'Thank you,',
+    input.name || 'App user',
+    input.mobile ? `Mobile: ${input.mobile}` : undefined,
+    `${APP_NAME} • ${APP_URL}`,
+  ]
+    .filter((line): line is string => line !== undefined)
+    .join('\n');
+
+/** Marks the thread as a member request so it never reads as an admin memo. */
+export const seekerToAdminSubject = (ticketNo?: string): string =>
+  `${ticketNo ? `Ticket ${ticketNo}` : 'Support ticket'} — follow-up from member • ${APP_NAME}`;
 
 export const adminFollowupSubject = (input: { topic?: string | null; ticketNo?: string | null }): string =>
   `${APP_NAME}: ${input.topic || 'your request'}${input.ticketNo ? ` (${input.ticketNo})` : ''}`;

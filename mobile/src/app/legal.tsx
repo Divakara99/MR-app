@@ -176,6 +176,7 @@ function SupportPanel() {
           details: details.trim(),
           status: 'open',
           createdAt: formatStamp(),
+          createdAtIso: new Date().toISOString(),
         },
         ...prev,
       ]);

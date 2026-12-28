@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { AdminHeader } from '@/components/AdminHeader';
 import {
+  SUPPORT_EMAIL,
   adminFollowupMessage,
   adminFollowupSubject,
   call as dialNumber,
@@ -23,7 +24,6 @@ import { colors } from '@/lib/theme';
 import { formatStamp } from '@/lib/format';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-const SUPPORT_EMAIL = 'akhildivakara@gmail.com';
 
 type TicketStatus = 'open' | 'in-progress' | 'resolved' | 'closed';
 
@@ -42,6 +42,8 @@ type TicketRow = {
   source?: string;
   createdAt?: string;
   updatedAt?: string;
+  createdAtIso?: string;
+  updatedAtIso?: string;
 };
 
 const STATUS_OPTIONS: { value: TicketStatus; label: string }[] = [
@@ -111,7 +113,14 @@ export default function SupportTicketsScreen() {
     setBusyId(ticket.id);
     try {
       const updatedAt = formatStamp();
+      const updatedAtIso = new Date().toISOString();
+      // Spread the stored row so fields this screen does not render (the ISO
+      // timestamps above all) survive the round-trip; only the client-side
+      // position marker is stripped out.
+      const { __pos, ...stored } = ticket;
+      void __pos;
       const payload = {
+        ...stored,
         id: ticket.id,
         ticketNo: ticket.ticketNo,
         name: ticket.name,
@@ -124,7 +133,9 @@ export default function SupportTicketsScreen() {
         status,
         source: ticket.source,
         createdAt: ticket.createdAt,
+        createdAtIso: ticket.createdAtIso,
         updatedAt,
+        updatedAtIso,
       };
       const { error } = await supabase.rpc('upsert_app_sync_record', {
         p_collection_key: 'support_tickets',
@@ -133,7 +144,7 @@ export default function SupportTicketsScreen() {
         p_payload: payload,
       });
       if (error) throw new Error(error.message);
-      setRows((prev) => prev?.map((t) => (t.id === ticket.id ? { ...t, status, updatedAt } : t)) ?? []);
+      setRows((prev) => prev?.map((t) => (t.id === ticket.id ? { ...t, status, updatedAt, updatedAtIso } : t)) ?? []);
       Alert.alert('Support ticket status updated', `${ticket.ticketNo ?? ''} → ${label(status)}`);
     } catch (e) {
       Alert.alert('Update failed', e instanceof Error ? e.message : 'Please try again.');
