@@ -468,6 +468,9 @@ ok('plans: payment history is behind a toggle', /\{historyOpen \? \(/.test(plans
 ok('plans: FAQ is behind a toggle', /\{faqOpen \? \(/.test(plansSrc));
 ok('plans: fine print survived the section removal', /Each payment id can be used only once/.test(plansSrc) && /extends from your current expiry/.test(plansSrc));
 ok('plans: comparison no longer advertises UPI', !/UPI \/ Link \/ Bank/.test(plansSrc));
+// the new banner format must be named honestly on the plan a free user reads
+ok('plans: Free card discloses banner ads', /• Banner ads while browsing vacancies/.test(plansSrc));
+ok('plans: paid plans still promise no browse/reveal ads', /no browse\/reveal ads/.test(plansSrc));
 
 // ── Admin: Google Play wiring is locked behind a confirmed ✏️ edit ──────────
 const commerceUiSrc = readFileSync(resolve(here, '../../src/components/CommerceEditor.tsx'), 'utf8');

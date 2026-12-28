@@ -304,6 +304,7 @@ export default function PlansScreen() {
           <View style={styles.planFeatList}>
             <Text style={styles.planFeat}>• 3 full-contact unlocks daily</Text>
             <Text style={styles.planFeat}>• 7 extra sponsored-reveal jobs daily</Text>
+            <Text style={styles.planFeat}>• Banner ads while browsing vacancies</Text>
             <Text style={styles.planFeat}>• Apply Now shows one sponsored ad</Text>
             <Text style={styles.planFeat}>• Save vacancies, Applied Jobs tracking</Text>
           </View>
