@@ -11,6 +11,9 @@ import {
 } from 'react-native';
 import type { ReactNode } from 'react';
 import { router } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { sheetBottomRoom } from '../../lib/layout';
 import Svg, { Path, Polygon, Rect } from 'react-native-svg';
 
 import {
@@ -188,7 +191,10 @@ function PayButton({ method, role, amount, renew, busy, disabled, note, onPress 
   const isRazor = method === 'razorpay';
   const brand = isRazor ? UI.razor : UI.play;
   const filled = role === 'primary';
-  const title = `${isRazor ? 'Razorpay' : 'Google Play'} • ${formatINR(amount)}`;
+  // No separator dot: on a 320dp phone "Google Play · ₹nn" needs ~110px inside a
+  // ~100px half-width row and would ellipsize. "Google Play ₹nn" fits with margin,
+  // and adjustsFontSizeToFit shrinks instead of truncating on very long amounts.
+  const title = `${isRazor ? 'Razorpay' : 'Google Play'} ${formatINR(amount)}`;
   return (
     <TouchableOpacity
       activeOpacity={0.85}
@@ -205,19 +211,26 @@ function PayButton({ method, role, amount, renew, busy, disabled, note, onPress 
       {busy ? (
         <ActivityIndicator size="small" color={filled ? '#FFFFFF' : brand} />
       ) : isRazor ? (
-        <BoltMark color={filled ? '#FFFFFF' : UI.razor} />
+        <BoltMark size={12} color={filled ? '#FFFFFF' : UI.razor} />
       ) : (
-        <PlayMark mono={filled ? '#FFFFFF' : undefined} />
+        <PlayMark size={12} mono={filled ? '#FFFFFF' : undefined} />
       )}
       <View style={{ flex: 1 }}>
-        <Text style={[S.payTitle, !filled && { color: brand }]} numberOfLines={1}>
+        <Text
+          style={[S.payTitle, !filled && { color: brand }]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.85}
+        >
           {busy ? 'Opening…' : title}
         </Text>
         <Text
           style={[S.payNote, !filled && { color: brand, opacity: 0.85 }]}
           numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.85}
         >
-          {disabled ? note : renew ? `Renew · ${note}` : `Pay Now · ${note}`}
+          {disabled ? note : shortSub(method, note, renew)}
         </Text>
       </View>
     </TouchableOpacity>
@@ -252,10 +265,22 @@ function Accordion({ glyph, tint, title, sub, open, onToggle, children }: Accord
   );
 }
 
+/**
+ * Sub-line copy, kept short enough never to ellipsize inside a half-width button:
+ * 'Pay Now · In-app purchase' needs ~118px where only ~100px exists.
+ */
+function shortSub(method: Method, note: string, renew: boolean): string {
+  if (renew) return method === 'play' ? 'Renew in-app' : `Renew · ${note}`;
+  return method === 'play' ? note : `Pay · ${note}`;
+}
+
 /* ── screen ───────────────────────────────────────────────────────────────── */
 
 export default function PlansScreen() {
   const selectedPlanRef = useRef<PaidPlanId>('starter');
+  // Only the bottom inset belongs to this screen: the tab layout's SafeAreaView
+  // already applies edges={['top']}, so using insets.top here would double the gap.
+  const insets = useSafeAreaInsets();
   const [settings, setSettings] = useState<CommerceSettings | null>(null);
   const [tier, setTier] = useState<Awaited<ReturnType<typeof loadTierInfo>> | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -456,7 +481,7 @@ export default function PlansScreen() {
   return (
     <ScrollView
       style={S.screen}
-      contentContainerStyle={S.body}
+      contentContainerStyle={[S.body, { paddingBottom: sheetBottomRoom(insets.bottom, 20) }]}
       stickyHeaderIndices={[0]}
       keyboardShouldPersistTaps="handled"
       refreshControl={
@@ -985,9 +1010,11 @@ const S = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
+    gap: 5,
     borderRadius: 12,
-    paddingHorizontal: 10,
+    // Tight by design: two buttons share one row even on a 320dp phone, and
+    // tools/smoke asserts the label still fits at that width.
+    paddingHorizontal: 6,
     paddingVertical: 9,
   },
   payBtnFilled: {
@@ -998,9 +1025,9 @@ const S = StyleSheet.create({
     elevation: 4,
   },
   payBtnNavyShadow: { shadowColor: UI.razorShadow, shadowOpacity: 0.28 },
-  payBtnOutline: { backgroundColor: UI.card, borderWidth: 1.5 },
+  payBtnOutline: { backgroundColor: UI.card, borderWidth: 1 },
   payBtnDim: { opacity: 0.55 },
-  payTitle: { color: '#FFFFFF', fontSize: 12.5, fontWeight: '900' },
+  payTitle: { color: '#FFFFFF', fontSize: 11.5, fontWeight: '900', letterSpacing: -0.2 },
   payNote: { color: 'rgba(255,255,255,0.9)', fontSize: 9.5, fontWeight: '700', marginTop: 1 },
   playNote: { fontSize: 10, color: UI.ink3, fontWeight: '700', lineHeight: 14 },
   freeCard: { borderColor: '#E2E8F0' },

@@ -430,7 +430,7 @@ const walkSheets = (dir) => {
   }
 };
 walkSheets(resolve(here, '../../src'));
-ok('build is identifiable in-app', readFileSync(resolve(here, '../../app.json'), 'utf8').includes('"version": "1.2.3"') && readFileSync(resolve(libDir, 'theme.ts'), 'utf8').includes("APP_VERSION = '1.2.3'"));
+ok('build is identifiable in-app', readFileSync(resolve(here, '../../app.json'), 'utf8').includes('"version": "1.2.4"') && readFileSync(resolve(libDir, 'theme.ts'), 'utf8').includes("APP_VERSION = '1.2.4'"));
 // ── the REAL cause of the covered footer: the list could not shrink ───────
 ok('filter list can shrink inside the capped sheet', /modalList: \{ flexGrow: 0, flexShrink: 1 \}/.test(feedSrc));
 ok('ticket list can shrink inside the capped sheet', /sheetScroll: \{ flexGrow: 0, flexShrink: 1 \}/.test(ticketsSrc));
@@ -464,7 +464,7 @@ ok('plans: header sticks while the page scrolls', /stickyHeaderIndices=\{\[0\]\}
 ok('plans: header carries title + brand subtitle + help', /Plans &amp; Subscription/.test(plansSrc) && /<CaseMark \/>/.test(plansSrc) && /Pharma Jobs Sales/.test(plansSrc));
 ok('plans: back arrow only appears when there is somewhere to go back to', /router\.canGoBack\(\)/.test(plansSrc) && /router\.back\(\)/.test(plansSrc));
 ok('plans: help button opens the real support surface', /router\.push\('\/legal\?tab=support'\)/.test(plansSrc));
-ok('plans: the screen adds no extra top inset (tab layout owns the status bar)', !/useSafeAreaInsets|edges=/.test(plansSrc));
+ok('plans: no TOP inset of its own (tab layout owns the status bar) — bottom clearance only', !/insets\.top|edges=\{/.test(plansSrc.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')) && /useSafeAreaInsets/.test(plansSrc));
 ok('plans: active plan card shows a real days-remaining progress bar', /activePct/.test(plansSrc) && /barTrack/.test(plansSrc) && /barFill/.test(plansSrc));
 ok('plans: no absolute ribbons can cover a price', !/position: 'absolute'/.test(plansSrc));
 ok('plans: badges live in an in-card strip on every card', (plansSrc.match(/style=\{S\.strip\}/g) || []).length === 2);
@@ -482,9 +482,9 @@ ok('plans: Google Play is the PRIMARY button, Razorpay the outline secondary', /
 ok('plans: emphasis comes from the button role, colour from the brand', /role=\{index === 0 \? 'primary' : 'secondary'\}/.test(plansSrc) && /filled\s*\?\s*\[S\.payBtnFilled, \{ backgroundColor: brand \}/.test(plansSrc) && /: \[S\.payBtnOutline, \{ borderColor: brand \}\]/.test(plansSrc));
 ok('plans: the section subtitle follows the switch instead of contradicting it', /PRIMARY_METHOD === 'play' \? 'Google Play or Razorpay' : 'Razorpay or Google Play'/.test(plansSrc));
 ok('plans: help copy leads with Google Play, not Razorpay', /The green Google Play button pays inside Google Play/.test(plansSrc) && /'Use the payment button inside the plan card you want — Google Play or Razorpay\.'/.test(plansSrc));
-ok('plans: the play mark goes white on the filled button', /<PlayMark mono=\{filled \? '#FFFFFF' : undefined\} \/>/.test(plansSrc));
+ok('plans: the play mark goes white on the filled button', /<PlayMark[^>]*mono=\{filled \? '#FFFFFF' : undefined\}/.test(plansSrc));
 ok('plans: Razorpay button uses brand colours', /razor: '#3395FF'/.test(plansSrc) && /razorShadow: '#0C2451'/.test(plansSrc));
-ok('plans: Google Play button uses brand green', /play: '#01875F'/.test(plansSrc) && /<PlayMark mono=/.test(plansSrc));
+ok('plans: Google Play button uses brand green', /play: '#01875F'/.test(plansSrc) && /<PlayMark[^>]*mono=/.test(plansSrc));
 ok('plans: a spinner shows per card AND per method', /isBusy\(method, id\)/.test(plansSrc) && /paying\?\.method === method && paying\?\.plan === planId/.test(plansSrc));
 ok('plans: an unavailable method is disabled with an honest reason', /'Razorpay OFF'/.test(plansSrc) && /'Play Billing OFF'/.test(plansSrc));
 ok('plans: disabled while any payment is in flight', /disabled=\{!available \|\| busy\}/.test(plansSrc));
@@ -503,6 +503,12 @@ for (const [accState, accTitle] of [['compareOpen', 'Quick Comparison'], ['histo
 ok('plans: accordion bodies only mount when open', /\{open \? <View style=\{S\.uBody\}>/.test(plansSrc));
 ok('plans: comparison still lives behind Quick Comparison', /\{\s*label: 'Payment', values: \['Not needed', 'Razorpay · Google Play'/.test(plansSrc));
 
+ok('plans: bottom clearance goes through the shared sheetBottomRoom helper (edge-to-edge safe)', /sheetBottomRoom\(insets\.bottom, 20\)/.test(plansSrc) && /from '\.\.\/\.\.\/lib\/layout'/.test(plansSrc));
+ok('plans: half-width button labels are measured to fit a 320dp phone', /paddingHorizontal: 6,/.test(plansSrc) && /gap: 5,/.test(plansSrc) && /payTitle: \{ color: '#FFFFFF', fontSize: 11\.5, fontWeight: '900', letterSpacing: -0\.2 \}/.test(plansSrc) && /\} \$\{formatINR\(amount\)\}`;/.test(plansSrc) && !/} • \$\{formatINR/.test(plansSrc));
+ok('plans: a huge admin price shrinks instead of truncating or colliding', /adjustsFontSizeToFit/.test(plansSrc) && /minimumFontScale=\{0\.85\}/.test(plansSrc) && (plansSrc.match(/numberOfLines=\{1\}/g) || []).length === 2);
+ok('plans: sub-lines stay short enough for a half-width button', /function shortSub/.test(plansSrc) && !/Pay Now · /.test(plansSrc.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')));
+ok('plans: utility bodies unmount when collapsed (page stays short)', /\{open \? <View style=\{S\.uBody\}>\{children\}<\/View> : null\}/.test(plansSrc) && (plansSrc.match(/const \[\w+Open, set\w+Open\] = useState\(false\)/g) || []).length === 5);
+ok('plans: progress bar math is clamped to 0..100', /Math\.max\(0, Math\.min\(100, Math\.round\(\(daysLeft \/ activeTotal\) \* 100\)\)\)/.test(plansSrc) && /const activeTotal = Math\.max\(1,/.test(plansSrc));
 ok('plans: fine print survived the section removal', /Each payment id can be used only once/.test(plansSrc) && /extends from your current expiry/.test(plansSrc));
 ok('plans: comparison no longer advertises UPI', !/UPI \/ Link \/ Bank/.test(plansSrc));
 // the new banner format must be named honestly on the plan a free user reads
