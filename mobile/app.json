@@ -2,7 +2,7 @@
   "expo": {
     "name": "Pharma Jobs Sales",
     "slug": "pharmajobssales",
-    "version": "1.2.2",
+    "version": "1.2.3",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "pharmajobssales",
@@ -10,12 +10,13 @@
     "android": {
       "package": "in.pharmajobssales.app",
       // Same package as the live Play app (WebView shell). Play currently has
-      // versionCode 1015, so every upload must be ≥ 1016. CI stamps
+      // 1016 is now ROLLED OUT on Play (Closed testing – Alpha, v1.2.2),
+      // so every later upload must be ≥ 1017. CI stamps
       // 1007 + THIS workflow's run number unless the `version_code` dispatch
       // input overrides it. Local builds fall back to the value below. The
       // shell build workflow is retired — never run it again (its counter
       // would collide with this one).
-      "versionCode": 1016,
+      "versionCode": 1017,
       "adaptiveIcon": {
         "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/images/android-icon-foreground.png"

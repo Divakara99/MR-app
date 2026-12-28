@@ -39,6 +39,11 @@ export function CommerceEditor({ mode }: { mode: Mode }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
+  // Google Play wiring is LIVE payment plumbing: one mistyped character in the
+  // Package Name or a Product ID makes every Job Seeker purchase fail with
+  // "item not available". The block therefore starts read-only and re-locks
+  // itself after every save — editing needs a deliberate, confirmed unlock.
+  const [gpUnlocked, setGpUnlocked] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -84,6 +89,23 @@ export function CommerceEditor({ mode }: { mode: Mode }) {
     );
   };
 
+  const toggleGooglePlayLock = () => {
+    if (gpUnlocked) {
+      setGpUnlocked(false);
+      return;
+    }
+    Alert.alert(
+      'Unlock Google Play Billing setup?',
+      'These fields point the app at the products you created in Play Console. '
+        + 'A wrong Package Name or Product ID breaks checkout for every Job Seeker.\n\n'
+        + 'Values stay locked by default and lock again after you save.',
+      [
+        { text: 'Keep locked', style: 'cancel' },
+        { text: 'Unlock to edit', style: 'destructive', onPress: () => setGpUnlocked(true) },
+      ],
+    );
+  };
+
   const save = async () => {
     if (!draft) return;
     setBusy(true);
@@ -97,6 +119,7 @@ export function CommerceEditor({ mode }: { mode: Mode }) {
       const latest = await fetchCommerceSettings();
       setDraft(latest);
       setSavedAt(latest.updatedAt ?? '');
+      setGpUnlocked(false); // live payment wiring goes back behind the lock
       Alert.alert(
         'Saved live ✅',
         mode === 'plan'
@@ -319,11 +342,34 @@ export function CommerceEditor({ mode }: { mode: Mode }) {
               />
             </View>
 
-            <View style={styles.gpCard}>
+            <View style={[styles.gpCard, !gpUnlocked && styles.gpCardLocked]}>
+              <View style={styles.gpLockRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.gpLockTitle}>
+                    {gpUnlocked ? '🔓 Google Play Billing — editing unlocked' : '🔒 Google Play Billing — locked'}
+                  </Text>
+                  <Text style={styles.gpLockSub}>
+                    {gpUnlocked
+                      ? 'Careful: these IDs must match Play Console exactly, or users see "item not available".'
+                      : 'Tap ✏️ Edit to change the package name or product IDs. Locks again after saving.'}
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={toggleGooglePlayLock}
+                  style={[styles.gpEditBtn, gpUnlocked && styles.gpEditBtnOpen]}
+                >
+                  <Text style={[styles.gpEditBtnText, gpUnlocked && { color: '#0f172a' }]}>
+                    {gpUnlocked ? '🔒 Lock now' : '✏️ Edit'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
               <ToggleRow
-                label="Google Play Billing ON (show both subscription and 30-day pass in checkout)"
+                label="Google Play Billing ON (Job Seekers pay inside the plan card)"
                 value={payment.googlePlay.enabled}
                 onChange={(v) => updateGooglePlay({ enabled: v })}
+                disabled={!gpUnlocked}
                 dark
               />
               <Field
@@ -331,6 +377,7 @@ export function CommerceEditor({ mode }: { mode: Mode }) {
                 value={payment.googlePlay.packageName}
                 autoCapitalize="none"
                 mono
+                editable={gpUnlocked}
                 onChangeText={(t) => updateGooglePlay({ packageName: t.trim().toLowerCase() })}
                 placeholder="in.pharmajobssales.app"
                 dark
@@ -339,14 +386,20 @@ export function CommerceEditor({ mode }: { mode: Mode }) {
                 Use the final package from the signed Android release. Never enter a Google service-account
                 JSON or private key here.
               </Text>
-              <Field label="Starter Monthly Subscription Product ID" value={payment.googlePlay.starterSubscriptionId} autoCapitalize="none" mono dark onChangeText={(t) => updateGooglePlay({ starterSubscriptionId: t.trim().toLowerCase() })} placeholder="starter_monthly" />
-              <Field label="Starter 30-Day One-Time Product ID" value={payment.googlePlay.starterOneTimeId} autoCapitalize="none" mono dark onChangeText={(t) => updateGooglePlay({ starterOneTimeId: t.trim().toLowerCase() })} placeholder="starter_30_days" />
-              <Field label="Pro Monthly Subscription Product ID" value={payment.googlePlay.proSubscriptionId} autoCapitalize="none" mono dark onChangeText={(t) => updateGooglePlay({ proSubscriptionId: t.trim().toLowerCase() })} placeholder="pro_monthly" />
-              <Field label="Pro 30-Day One-Time Product ID" value={payment.googlePlay.proOneTimeId} autoCapitalize="none" mono dark onChangeText={(t) => updateGooglePlay({ proOneTimeId: t.trim().toLowerCase() })} placeholder="pro_30_days" />
+              <Field label="Starter Monthly Subscription Product ID" value={payment.googlePlay.starterSubscriptionId} autoCapitalize="none" mono dark editable={gpUnlocked} onChangeText={(t) => updateGooglePlay({ starterSubscriptionId: t.trim().toLowerCase() })} placeholder="starter_monthly" />
+              <Field label="Starter 30-Day Pass Product ID (optional)" value={payment.googlePlay.starterOneTimeId} autoCapitalize="none" mono dark editable={gpUnlocked} onChangeText={(t) => updateGooglePlay({ starterOneTimeId: t.trim().toLowerCase() })} placeholder="starter_30_days" />
+              <Field label="Pro Monthly Subscription Product ID" value={payment.googlePlay.proSubscriptionId} autoCapitalize="none" mono dark editable={gpUnlocked} onChangeText={(t) => updateGooglePlay({ proSubscriptionId: t.trim().toLowerCase() })} placeholder="pro_monthly" />
+              <Field label="Pro 30-Day Pass Product ID (optional)" value={payment.googlePlay.proOneTimeId} autoCapitalize="none" mono dark editable={gpUnlocked} onChangeText={(t) => updateGooglePlay({ proOneTimeId: t.trim().toLowerCase() })} placeholder="pro_30_days" />
               <Text style={styles.gpHint}>
-                Server secret + a test purchase are still required before real buyers are verified. Product
-                catalog checks run inside the Android app (Digital Goods API).
+                The two subscription IDs are what Job Seekers actually buy. The 30-day pass IDs are kept for
+                a future one-time purchase option and must stay filled and unique.
               </Text>
+              {!gpUnlocked ? (
+                <Text style={styles.gpLockedNote}>
+                  Read-only view. Purchases use these values right now, so they cannot be typed into by
+                  accident.
+                </Text>
+              ) : null}
             </View>
           </>
         )}
@@ -425,18 +478,33 @@ function ToggleRow({
   value,
   onChange,
   dark,
+  disabled,
 }: {
   label: string;
   value: boolean;
   onChange: (v: boolean) => void;
   dark?: boolean;
+  disabled?: boolean;
 }) {
   return (
-    <View style={[styles.toggleRow, dark && { backgroundColor: 'rgba(255,255,255,0.06)', borderColor: 'rgba(255,255,255,0.14)' }]}>
+    <View
+      style={[
+        styles.toggleRow,
+        dark && { backgroundColor: 'rgba(255,255,255,0.06)', borderColor: 'rgba(255,255,255,0.14)' },
+        disabled && { opacity: 0.55 },
+      ]}
+    >
       <Text style={[styles.toggleLabel, dark && { color: '#e2e8f0' }]} numberOfLines={2}>
         {label}
       </Text>
-      <Switch value={value} onValueChange={onChange} trackColor={{ true: '#10b981', false: '#cbd5e1' }} />
+      {/* A locked switch is the point: the live Play Billing toggle cannot be
+          flipped by an accidental tap next to it. */}
+      <Switch
+        value={value}
+        onValueChange={onChange}
+        disabled={disabled}
+        trackColor={{ true: '#10b981', false: '#cbd5e1' }}
+      />
     </View>
   );
 }
@@ -536,7 +604,22 @@ const styles = StyleSheet.create({
   qrImage: { width: 160, height: 160, borderRadius: 10, backgroundColor: '#f1f5f9' },
   removeBtn: { borderWidth: 1.5, borderColor: '#dc2626', borderRadius: 999, paddingHorizontal: 13, paddingVertical: 7 },
   removeText: { color: '#dc2626', fontWeight: '900', fontSize: 12 },
-  gpCard: { backgroundColor: '#0f172a', borderRadius: 14, padding: 12, gap: 10 },
+  gpCard: { backgroundColor: '#0f172a', borderRadius: 14, padding: 12, gap: 10, borderWidth: 1, borderColor: '#1e293b' },
+  gpCardLocked: { borderColor: '#334155', backgroundColor: '#0b1220' },
+  gpLockRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  gpLockTitle: { color: '#f8fafc', fontSize: 13, fontWeight: '900' },
+  gpLockSub: { color: '#94a3b8', fontSize: 10.5, lineHeight: 15, marginTop: 2 },
+  gpEditBtn: {
+    borderWidth: 1,
+    borderColor: '#38bdf8',
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    backgroundColor: 'rgba(56,189,248,0.12)',
+  },
+  gpEditBtnOpen: { backgroundColor: '#e2e8f0', borderColor: '#94a3b8' },
+  gpEditBtnText: { color: '#38bdf8', fontSize: 12, fontWeight: '900' },
+  gpLockedNote: { color: '#64748b', fontSize: 10.5, fontStyle: 'italic' },
   gpHint: { fontSize: 10.5, color: '#94a3b8', lineHeight: 15 },
   toggleRow: {
     flexDirection: 'row',
