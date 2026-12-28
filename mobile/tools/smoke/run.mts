@@ -166,6 +166,8 @@ ok('empty filters count 0', countActiveFilters(EMPTY_FILTERS) === 0);
 ok('salary buckets offered', SALARY_BUCKETS.length === 4, String(SALARY_BUCKETS.length));
 ok('query search still works', filterJobs(jobs, { ...EMPTY_FILTERS, query: 'cipla' }).length === 1);
 
+const s_has_floor = (src: string): boolean => src.includes('const SHEET_FLOOR = 24');
+
 const { formatStamp, formatDateOnly, formatDayMonth } = await import(pathToFileURL(resolve(libDir, 'format.ts')).href);
 const { ticketStamp } = await import(pathToFileURL(supportPath).href);
 const {
@@ -295,7 +297,38 @@ const stampOf = { createdAt: '27 Dec 2026, 06:30 PM', createdAtIso: '2026-12-27T
 ok('ticketStamp formats the ISO field', ticketStamp(stampOf, 'created') === '27 Dec 2026, 06:30 PM', ticketStamp(stampOf, 'created'));
 ok('legacy display-only row still shows a date', ticketStamp({ createdAt: '27 Dec 2026, 06:30 PM' }, 'created') === '27 Dec 2026, 06:30 PM', ticketStamp({ createdAt: '27 Dec 2026, 06:30 PM' }, 'created'));
 ok('a missing stamp is empty, never "undefined"', ticketStamp({}, 'updated') === '');
-ok('ticket sheet clears the system navigation bar', ticketsSrc.includes('useSafeAreaInsets') && /paddingBottom: 12 \+ Math\.max\(insets\.bottom, 8\)/.test(ticketsSrc));
+ok('ticket sheet clears the system navigation bar', ticketsSrc.includes('useSafeAreaInsets') && /paddingBottom: 10 \+ Math\.max\(insets\.bottom, SHEET_FLOOR\)/.test(ticketsSrc) && s_has_floor(ticketsSrc));
+// ── this round: headings, cancel-request, admin profile panel ─────────────
+console.log('\u2014 recruiter headings + cancel request + admin profile panel');
+const approvalsSrc = readFileSync(resolve(here, '../../src/app/admin/approvals.tsx'), 'utf8');
+const candSrc = readFileSync(resolve(here, '../../src/app/candidates.tsx'), 'utf8');
+const reqSrc = readFileSync(resolve(here, '../../src/app/recruiter-contact-requests.tsx'), 'utf8');
+ok('recruiter candidate heading is not truncated', /<Text style=\{styles\.code\}>Candidate \{c\.code\}<\/Text>/.test(candSrc));
+ok('recruiter candidate sub-line is not truncated', /<Text style=\{styles\.codeSub\}>/.test(candSrc));
+ok('experience tag shrinks instead of cutting the ID', candSrc.includes('paddingVertical: 4, flexShrink: 0'));
+ok('contact-request heading keeps the full ID', /<Text style=\{styles\.code\}>Candidate \{row\.candidate_code\}<\/Text>/.test(reqSrc));
+// cancel
+const reqLibSrc = readFileSync(resolve(libDir, 'contactRequests.ts'), 'utf8');
+ok('cancel clears the local requested mirror too', reqSrc.includes('clearCandidateRequested(row.candidate_id)'));
+ok('local mirror handles both id shapes', reqLibSrc.includes('supabase-') && reqLibSrc.includes('aliases'));
+ok('Candidates tab reads/writes the same helper', candSrc.includes('readRequestedIds()') && candSrc.includes('markCandidateRequested(candidate.id)') && !candSrc.includes('AsyncStorage'));
+ok('one local key for requested candidates', (reqLibSrc.match(/pjs_requested_candidates/g) ?? []).length === 1 && !candSrc.includes('pjs_requested_candidates'));
+ok('recruiter can cancel a pending request', reqSrc.includes('confirmCancel') && reqSrc.includes('✕ Cancel this request'));
+ok('cancel uses the owner-scoped delete RPC', reqSrc.includes("p_collection_key: 'contact_requests'") && reqSrc.includes('delete_app_sync_record'));
+ok('cancel is limited to pending requests', reqSrc.includes("row.request_status === 'pending'"));
+ok('cancel asks before deleting', reqSrc.includes('Cancel this contact request?') && reqSrc.includes('destructive'));
+ok('cancel shows progress + refuses silent failure', reqSrc.includes('Withdrawing…') && reqSrc.includes('did not accept the cancellation'));
+// admin collapsible profile
+ok('admin card has a collapsible candidate profile', approvalsSrc.includes('Candidate full details') && approvalsSrc.includes('setOpenProfiles'));
+ok('collapsed line summarizes the profile', approvalsSrc.includes('profileSummary(req.profile ?? {})'));
+for (const group of ['CANDIDATE', 'WHAT THEY WANT', 'CURRENT PROFILE', 'EDUCATION', 'THEIR OWN WORDS']) {
+  ok(`profile panel renders ${group}`, approvalsSrc.includes(`title="${group}"`) || (group === 'EDUCATION' && approvalsSrc.includes('EDUCATION')));
+}
+ok('panel states what approval actually shares', /Approving sends this candidate&apos;s name, mobile and email/.test(approvalsSrc));
+ok('admin card heading is not truncated', /<Text style=\{styles\.cardTitle\}>Candidate \{req\.candidate_code/.test(approvalsSrc));
+ok('admin row keeps education for the panel', /education\?: \{ level\?: string/.test(approvalsSrc));
+ok('detail rows skip empty values', /value\?: string \| null \}\) =>\s*\n\s*value && String\(value\)\.trim\(\)/.test(approvalsSrc));
+
 // ── admin approval: the four prefilled reach messages ─────────────────────
 console.log('\u2014 admin approval reach messages');
 const cand = {
@@ -331,7 +364,6 @@ ok('messages keep blank lines between paragraphs', /^[^\n]+\n\n[^\n]/.test(recAp
 ok('greeting respects gender (Male → Sir)', greetRespectful('BHARATHI DIVAKAR', 'Male') === 'Dear BHARATHI Sir,', greetRespectful('BHARATHI DIVAKAR', 'Male'));
 ok('greeting respects gender (Female → Ma\'am)', greetRespectful('Priya Sharma', 'Female') === "Dear Priya Ma'am,", greetRespectful('Priya Sharma', 'Female'));
 ok('unknown gender guesses nothing', greetRespectful('Priya Sharma', '') === 'Dear Priya,' && greetRespectful('', '') === 'Dear Sir/Madam,');
-const approvalsSrc = readFileSync(resolve(here, '../../src/app/admin/approvals.tsx'), 'utf8');
 ok('approval cards use the recruiter template', approvalsSrc.includes('adminToRecruiterMessage(') && approvalsSrc.includes('chat(req.recruiter_mobile, recruiterBody)'));
 ok('approval cards use the candidate template', approvalsSrc.includes('adminToCandidateMessage(') && approvalsSrc.includes('chat(candidateMobile, candidateBody)'));
 ok('approval row keeps the profile the templates need', approvalsSrc.includes("profile: (r.profile ?? null)"));
@@ -353,7 +385,7 @@ ok('those fields still live in My Profile', readFileSync(resolve(here, '../../sr
 ok('recruiter candidate view still shows vehicle + languages', readFileSync(resolve(here, '../../src/app/candidates.tsx'), 'utf8').includes('Two-Wheeler'));
 
 const feedSrc = readFileSync(resolve(here, '../../src/app/(tabs)/index.tsx'), 'utf8');
-ok('filter sheet clears the system navigation bar', feedSrc.includes('useSafeAreaInsets') && /paddingBottom: 20 \+ Math\.max\(insets\.bottom, 8\)/.test(feedSrc));
+ok('filter sheet clears the system navigation bar', feedSrc.includes('useSafeAreaInsets') && /paddingBottom: 16 \+ Math\.max\(insets\.bottom, SHEET_FLOOR\)/.test(feedSrc) && s_has_floor(feedSrc));
 
 console.log(`\n${pass} passed, ${fail} failed\n`);
 process.exit(fail === 0 ? 0 : 1);

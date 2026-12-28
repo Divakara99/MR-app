@@ -9,6 +9,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import type { ReactNode } from 'react';
 import { AdminHeader } from '@/components/AdminHeader';
 import { useJobs } from '@/context/jobs';
 import {
@@ -53,7 +54,15 @@ type ContactReqRow = {
   recruiter_email?: string;
   /** Candidate identity — the RPC only unlocks it for Admin / approved rows.
    *  mobile / whatsapp arrive server-normalised to 10 digits. */
-  contact?: { name?: string; mobile?: string; whatsapp?: string; email?: string } | null;
+  contact?: {
+    name?: string;
+    mobile?: string;
+    whatsapp?: string;
+    email?: string;
+    currentRole?: string;
+    company?: string;
+    resume?: string;
+  } | null;
   /** Candidate profile snapshot from the same RPC — used to make the prefilled
    *  WhatsApp / email actually useful (role, qualification, location, gender). */
   profile?: {
@@ -64,7 +73,62 @@ type ContactReqRow = {
     currentCompany?: string;
     city?: string;
     state?: string;
+    desiredRole?: string;
+    experienceType?: string;
+    passingYear?: string;
+    currentPackage?: string;
+    expectedPackage?: string;
+    noticePeriod?: string;
+    currentHq?: string;
+    preferredHq?: string;
+    willingToRelocate?: string;
+    relocate?: string;
+    twoWheeler?: string;
+    license?: string;
+    languages?: string;
+    skills?: string;
+    marital_status?: string;
+    bio?: string;
+    bioExp?: string;
+    mobile?: string;
+    phone?: string;
+    whatsapp?: string;
+    email?: string;
+    education?: { level?: string; detail?: string; college?: string; year?: string; percentage?: string }[];
   } | null;
+};
+
+/** One labelled line of the collapsible candidate profile; blank values skip. */
+const DetailRow = ({ label, value }: { label: string; value?: string | null }) =>
+  value && String(value).trim() ? (
+    <View style={dStyles.row}>
+      <Text style={dStyles.label}>{label}</Text>
+      <Text style={dStyles.value}>{String(value).trim()}</Text>
+    </View>
+  ) : null;
+
+const DetailGroup = ({ title, rows }: { title: string; rows: ReactNode[] }) => {
+  const filled = rows.filter(Boolean);
+  if (filled.length === 0) return null;
+  return (
+    <View style={dStyles.group}>
+      <Text style={dStyles.groupTitle}>{title}</Text>
+      {filled}
+    </View>
+  );
+};
+
+/** Collapsed one-liner: the few facts that matter before opening the profile. */
+const profileSummary = (p: NonNullable<ContactReqRow['profile']>): string => {
+  const keys = [
+    'desiredRole', 'qualification', 'totalExperience', 'currentCompany', 'currentRole', 'city',
+    'state', 'expectedPackage', 'noticePeriod', 'preferredHq', 'skills', 'languages', 'gender',
+    'marital_status', 'bio', 'bioExp',
+  ] as const;
+  const filled = keys.filter((k) => String(p[k] ?? '').trim()).length + (p.education && p.education.length > 0 ? 1 : 0);
+  return [p.qualification, p.totalExperience, p.city, filled > 0 ? filled + ' details filled' : 'profile mostly empty']
+    .filter(Boolean)
+    .join(' • ');
 };
 
 export default function ApprovalsScreen() {
@@ -73,6 +137,10 @@ export default function ApprovalsScreen() {
   const [contactReqs, setContactReqs] = useState<ContactReqRow[] | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [busyReqId, setBusyReqId] = useState<string | null>(null);
+  // Which candidate profiles the admin has opened. Every saved field is
+  // available here, so the decision to share is taken on real information
+  // instead of a candidate code and one line of text.
+  const [openProfiles, setOpenProfiles] = useState<Record<string, boolean>>({});
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.rpc('list_app_sync_records', {
@@ -343,10 +411,16 @@ export default function ApprovalsScreen() {
               return (
                 <View key={req.id} style={styles.card}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                    <Text style={styles.cardTitle} numberOfLines={1}>
-                      Candidate {req.candidate_code ?? ''}
-                    </Text>
-                    <View style={{ backgroundColor: tone.bg, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 }}>
+                    <Text style={styles.cardTitle}>Candidate {req.candidate_code ?? ''}</Text>
+                    <View
+                      style={{
+                        backgroundColor: tone.bg,
+                        borderRadius: 999,
+                        paddingHorizontal: 8,
+                        paddingVertical: 3,
+                        flexShrink: 0,
+                      }}
+                    >
                       <Text style={{ color: tone.fg, fontSize: 9.5, fontWeight: '900' }}>{tone.label}</Text>
                     </View>
                   </View>
@@ -368,6 +442,91 @@ export default function ApprovalsScreen() {
                       {candidateMobile ? ` • +91 ${candidateMobile}` : ''}
                       {candidateEmail ? ` • ${candidateEmail}` : ''}
                     </Text>
+                  ) : null}
+
+                  {/* ── read the whole candidate profile before deciding ── */}
+                  <TouchableOpacity
+                    style={dStyles.head}
+                    activeOpacity={0.75}
+                    onPress={() => setOpenProfiles((prev) => ({ ...prev, [req.id]: !prev[req.id] }))}
+                  >
+                    <Text style={dStyles.chevron}>{openProfiles[req.id] ? '▾' : '▸'}</Text>
+                    <View style={{ flex: 1 }}>
+                      <Text style={dStyles.title}>👤 Candidate full details</Text>
+                      <Text style={dStyles.summary} numberOfLines={1}>{profileSummary(req.profile ?? {})}</Text>
+                    </View>
+                    <Text style={dStyles.tap}>{openProfiles[req.id] ? 'Hide' : 'Read before deciding'}</Text>
+                  </TouchableOpacity>
+
+                  {openProfiles[req.id] ? (
+                    <View style={dStyles.body}>
+                      <DetailGroup
+                        title="CANDIDATE"
+                        rows={[
+                          <DetailRow key="name" label="Name" value={req.contact?.name} />,
+                          <DetailRow key="code" label="Candidate ID" value={req.candidate_code} />,
+                          <DetailRow key="gender" label="Gender" value={req.profile?.gender} />,
+                          <DetailRow key="marital" label="Marital status" value={req.profile?.marital_status} />,
+                          <DetailRow key="mobile" label="Mobile" value={candidateMobile ?? req.profile?.mobile ?? req.profile?.phone} />,
+                          <DetailRow key="email" label="Email" value={candidateEmail ?? req.profile?.email} />,
+                          <DetailRow key="loc" label="Location" value={[req.profile?.city, req.profile?.state].filter(Boolean).join(', ')} />,
+                        ]}
+                      />
+                      <DetailGroup
+                        title="WHAT THEY WANT"
+                        rows={[
+                          <DetailRow key="desired" label="Desired role" value={req.profile?.desiredRole} />,
+                          <DetailRow key="exp" label="Total experience" value={req.profile?.totalExperience} />,
+                          <DetailRow key="exptype" label="Type" value={req.profile?.experienceType} />,
+                          <DetailRow key="prefhq" label="Preferred HQ" value={req.profile?.preferredHq} />,
+                          <DetailRow key="currhq" label="Current HQ" value={req.profile?.currentHq} />,
+                          <DetailRow key="relocate" label="Willing to relocate" value={req.profile?.willingToRelocate ?? req.profile?.relocate} />,
+                          <DetailRow key="expect" label="Expected package" value={req.profile?.expectedPackage} />,
+                          <DetailRow key="notice" label="Notice period" value={req.profile?.noticePeriod} />,
+                        ]}
+                      />
+                      <DetailGroup
+                        title="CURRENT PROFILE"
+                        rows={[
+                          <DetailRow key="role" label="Current role" value={req.profile?.currentRole ?? req.contact?.currentRole} />,
+                          <DetailRow key="company" label="Current company" value={req.profile?.currentCompany ?? req.contact?.company} />,
+                          <DetailRow key="cpkg" label="Current package" value={req.profile?.currentPackage} />,
+                          <DetailRow key="qual" label="Qualification" value={req.profile?.qualification} />,
+                          <DetailRow key="year" label="Passing year" value={req.profile?.passingYear} />,
+                          <DetailRow key="skills" label="Skills" value={req.profile?.skills} />,
+                          <DetailRow key="langs" label="Languages" value={req.profile?.languages} />,
+                          <DetailRow
+                            key="vehicle"
+                            label="Two-wheeler"
+                            value={[req.profile?.twoWheeler, req.profile?.license ? `Licence: ${req.profile.license}` : ''].filter(Boolean).join(' • ')}
+                          />,
+                        ]}
+                      />
+                      {(req.profile?.education ?? []).length > 0 ? (
+                        <View style={dStyles.group}>
+                          <Text style={dStyles.groupTitle}>EDUCATION</Text>
+                          {(req.profile?.education ?? []).map((e, i) => (
+                            <View key={`edu-${i}`} style={dStyles.row}>
+                              <Text style={dStyles.label}>{e.detail || e.level || 'Course'}</Text>
+                              <Text style={dStyles.value}>
+                                {[e.college, e.year, e.percentage ? `${e.percentage}%` : ''].filter(Boolean).join(' • ')}
+                              </Text>
+                            </View>
+                          ))}
+                        </View>
+                      ) : null}
+                      <DetailGroup
+                        title="THEIR OWN WORDS"
+                        rows={[
+                          <DetailRow key="bio" label="About" value={req.profile?.bio} />,
+                          <DetailRow key="bioexp" label="Experience note" value={req.profile?.bioExp} />,
+                        ]}
+                      />
+                      <Text style={dStyles.privacy}>
+                        Approving sends this candidate&apos;s name, mobile and email to{' '}
+                        {req.recruiter_name || 'the recruiter'} only. Rejecting keeps everything private.
+                      </Text>
+                    </View>
                   ) : null}
 
                   {/* Admin reaches BOTH sides. Each button names the person it
@@ -472,6 +631,40 @@ export default function ApprovalsScreen() {
     </SafeAreaView>
   );
 }
+
+const dStyles = StyleSheet.create({
+  head: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 10,
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    borderRadius: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+  },
+  chevron: { fontSize: 13, fontWeight: '900', color: Colors.primaryDark, width: 12 },
+  title: { fontSize: 12.5, fontWeight: '900', color: '#0f172a' },
+  summary: { fontSize: 11, fontWeight: '700', color: '#64748b', marginTop: 2 },
+  tap: { fontSize: 10.5, fontWeight: '900', color: Colors.primaryDark },
+  body: {
+    marginTop: 6,
+    backgroundColor: '#fff',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    borderRadius: 12,
+    padding: 12,
+    gap: 10,
+  },
+  group: { gap: 4 },
+  groupTitle: { fontSize: 10, fontWeight: '900', color: Colors.primaryDark, letterSpacing: 0.5, marginBottom: 2 },
+  row: { flexDirection: 'row', gap: 8, alignItems: 'flex-start' },
+  label: { width: 118, fontSize: 11, fontWeight: '800', color: '#64748b' },
+  value: { flex: 1, fontSize: 12, fontWeight: '700', color: '#0f172a', lineHeight: 17 },
+  privacy: { fontSize: 11, fontWeight: '700', color: '#92400e', backgroundColor: '#fef3c7', padding: 8, borderRadius: 8 },
+});
 
 const styles = StyleSheet.create({
   miniBtn: {

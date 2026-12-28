@@ -26,6 +26,7 @@ import {
   whatsapp,
 } from '@/lib/contact';
 import { supabase } from '@/lib/supabase';
+import { clearCandidateRequested } from '@/lib/contactRequests';
 import { colors } from '@/lib/theme';
 
 /**
@@ -110,6 +111,7 @@ export default function RecruiterContactRequestsScreen() {
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState<Filter>('all');
+  const [cancelingId, setCancelingId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -189,6 +191,41 @@ export default function RecruiterContactRequestsScreen() {
     [myJobs, jobId],
   );
 
+  const confirmCancel = (row: RequestRow) =>
+    Alert.alert(
+      'Cancel this contact request?',
+      `Your request for Candidate ${row.candidate_code} will be withdrawn and Admin will no longer see it. You can send a new request any time — nothing is sent to the candidate either way.`,
+      [
+        { text: 'Keep request', style: 'cancel' },
+        { text: 'Yes, cancel', style: 'destructive', onPress: () => void doCancel(row) },
+      ],
+    );
+
+  const doCancel = async (row: RequestRow) => {
+    setCancelingId(row.record_id);
+    try {
+      const { data, error: rpcError } = await supabase.rpc('delete_app_sync_record', {
+        p_collection_key: 'contact_requests',
+        p_record_id: row.record_id,
+      });
+      if (rpcError) throw new Error(rpcError.message);
+      if (data !== true) throw new Error('The server did not accept the cancellation — please try again.');
+      setRows((prev) => prev?.filter((r) => r.record_id !== row.record_id) ?? []);
+      // The Candidates tab keeps its own "already requested" mirror; without
+      // this it would still show Requested (and block a fresh request) for a
+      // request Admin can no longer see.
+      if (row.candidate_id) await clearCandidateRequested(row.candidate_id);
+      Alert.alert(
+        'Request cancelled',
+        `Your contact request for Candidate ${row.candidate_code} was withdrawn.`,
+      );
+    } catch (e) {
+      Alert.alert('Could not cancel', e instanceof Error ? e.message : 'Please try again.');
+    } finally {
+      setCancelingId(null);
+    }
+  };
+
   const messageFor = (row: RequestRow) =>
     recruiterToCandidateMessage({
       candidateName: row.contact?.name,
@@ -253,6 +290,7 @@ export default function RecruiterContactRequestsScreen() {
           </ScrollView>
           <Text style={styles.jobPickHint}>
             Your message includes this job&apos;s details, the candidate&apos;s name, {APP_NAME} and the app link.
+              A pending request can be withdrawn any time with Cancel below.
           </Text>
         </View>
       ) : null}
@@ -323,7 +361,7 @@ export default function RecruiterContactRequestsScreen() {
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.code}>Candidate {row.candidate_code}</Text>
-                  <Text style={styles.codeSub} numberOfLines={1}>
+                  <Text style={styles.codeSub}>
                     {p.desiredRole || 'Role not filled'}
                     {p.city ? ` • ${p.city}` : ''}
                     {p.state ? `, ${p.state}` : ''}
@@ -399,6 +437,18 @@ export default function RecruiterContactRequestsScreen() {
                   </View>
                 </View>
               )}
+
+              {row.request_status === 'pending' ? (
+                <TouchableOpacity
+                  style={[styles.cancelBtn, cancelingId === row.record_id && { opacity: 0.55 }]}
+                  disabled={cancelingId === row.record_id}
+                  onPress={() => confirmCancel(row)}
+                >
+                  <Text style={styles.cancelText}>
+                    {cancelingId === row.record_id ? '⏳ Withdrawing…' : '✕ Cancel this request'}
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
             </View>
           );
         })}
@@ -461,6 +511,17 @@ const styles = StyleSheet.create({
   contactValue: { flex: 1, fontSize: 12.5, fontWeight: '700', color: '#0f172a' },
   actionRow: { flexDirection: 'row', gap: 8, marginTop: 6, flexWrap: 'wrap' },
   action: { borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9 },
+  cancelBtn: {
+    alignSelf: 'flex-start',
+    marginTop: 10,
+    borderWidth: 1,
+    borderColor: '#fecaca',
+    backgroundColor: '#fff5f5',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  cancelText: { color: '#b91c1c', fontSize: 12, fontWeight: '900' },
   actionText: { color: '#fff', fontSize: 12, fontWeight: '900' },
   lockedBox: { flexDirection: 'row', gap: 10, alignItems: 'flex-start', backgroundColor: '#f8fafc', borderRadius: 12, borderWidth: 1, borderColor: '#e2e8f0', borderStyle: 'dashed', padding: 12 },
   lockedGlyph: { fontSize: 20 },
