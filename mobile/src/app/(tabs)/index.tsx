@@ -397,8 +397,16 @@ export default function JobFeedScreen() {
           activeOpacity={1}
           onPress={() => setFiltersOpen(false)}
         >
-          <View style={[styles.modalSheet, { paddingBottom: sheetBottomRoom(insets.bottom, 16) }]}>
-            <TouchableOpacity activeOpacity={1} onPress={() => undefined}>
+          /* The sheet IS the tap-sink: an extra wrapper here would be a
+             non-shrinkable flex child (React Native defaults flexShrink to 0),
+             so the list could not give up height and the footer overflowed the
+             box. Collapsing the two keeps header + list + footer as direct
+             children of the padded sheet. */
+          <TouchableOpacity
+            activeOpacity={1}
+            onPress={() => undefined}
+            style={[styles.modalSheet, { paddingBottom: sheetBottomRoom(insets.bottom, 16) }]}
+          >
               <View style={styles.modalHandle} />
               <View style={styles.modalHeader}>
                 <View style={{ flex: 1 }}>
@@ -472,8 +480,7 @@ export default function JobFeedScreen() {
                   </Text>
                 </TouchableOpacity>
               </View>
-            </TouchableOpacity>
-          </View>
+          </TouchableOpacity>
         </TouchableOpacity>
       </Modal>
     </View>
@@ -655,7 +662,12 @@ const styles = StyleSheet.create({
   },
   modalTitle: { fontSize: 16.5, fontWeight: '900', color: colors.text },
   modalClose: { fontSize: 17, fontWeight: '900', color: colors.textMuted, padding: 4 },
-  modalList: { flexGrow: 0 },
+  // The sheet box is capped by maxHeight, so the list MUST be allowed to
+  // shrink. With only flexGrow: 0 the options kept their natural height,
+  // the sheet overflowed and its footer row was pushed below the padded
+  // box — under the navigation bar. This is what the earlier paddingBottom
+  // fixes could not solve.
+  modalList: { flexGrow: 0, flexShrink: 1 },
   optionRow: {
     flexDirection: 'row',
     alignItems: 'center',
