@@ -81,7 +81,9 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
       'On extra Free jobs, company name, manager/contact-person name, contact number and Apply Now may each require a separate sponsored ad.',
       'Apply Now plays a sponsored ad for Free, Starter and Pro users before the application is submitted. Starter and Pro users otherwise receive direct contact reveals without browsing or reveal ads, as described in the app.',
       'We store daily reveal and unlock status so completed reveals remain available for that day and reset correctly on the next day.',
-      'Advertising or analytics partners, when enabled in a production version, may process limited device or ad-interaction information under their own policies. We do not sell your name, mobile number or email ID to advertisers.',
+      'Ads in this app are served by Google AdMob: banner strips on browsing screens for Free-plan Job Seekers and Recruiters, plus rewarded (opt-in) video ads that unlock a contact or an extra job. Admins never see ads, and Starter and Pro remove browsing and reveal ads.',
+      'Google and its advertising partners may process the Android advertising ID, device model, OS and app version, network and IP address (coarse location may be derived from it), and which ads were shown or interacted with, to deliver, personalise and measure advertising. We do not sell your name, mobile number or email ID to advertisers.',
+      'To stop personalised ads, open Settings › Google › Ads on your device and tap "Opt out of Ads Personalisation" (you can also reset your advertising ID there). That stops personalisation, not ads — a paid plan removes the browsing and reveal ads. Full disclosure: https://pharmajobssales.in/privacy-policy.html',
     ],
   },
   {

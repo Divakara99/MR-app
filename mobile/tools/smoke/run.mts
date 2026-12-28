@@ -542,6 +542,15 @@ const appJsonSrc = readFileSync(resolve(here, '../../app.json'), 'utf8');
 const admobAppId = (appJsonSrc.match(/"androidAppId"\s*:\s*"([^"]+)"/) ?? [])[1] ?? '';
 const pubFromApp = (admobAppId.match(/ca-app-pub-(\d{16})~/) ?? [])[1] ?? '';
 const pubFromFile = aaptLines[0].match(/pub-(\d{16})/)?.[1] ?? '';
+const policySrc = readFileSync(resolve(repoRoot, 'public/privacy-policy.html'), 'utf8');
+const legalSrcForAds = readFileSync(resolve(libDir, 'legal.ts'), 'utf8');
+ok('policy: the deployed privacy policy discloses Google AdMob by name and format', /Advertising — Google AdMob/.test(policySrc) && /<strong>Google AdMob<\/strong>/.test(policySrc) && /<strong>Banner ads<\/strong>/.test(policySrc) && /<strong>Rewarded video ads<\/strong>/.test(policySrc) && /Android advertising ID/.test(policySrc));
+ok('policy: it tells users how to opt out and where the rules live', /Opt out of Ads Personalisation/.test(policySrc) && /Settings › Google › Ads/.test(policySrc) && /policies\.google\.com\/privacy/.test(policySrc) && /admob\/answer\/3382183/.test(policySrc));
+ok('policy: it states who sees no ads, matching adRules.ts', /Admins never see ads/.test(policySrc) && /paid Starter or Pro plan see no browsing or contact-reveal ads/.test(policySrc));
+ok('policy: the in-app Privacy tab names AdMob and drops the "when enabled" hedge', /Ads in this app are served by Google AdMob/.test(legalSrcForAds) && !/when enabled in a production version/.test(legalSrcForAds));
+ok('policy: both copies give the same opt-out path and non-sale promise', (legalSrcForAds.match(/Opt out of Ads Personalisation/g) || []).length === 1 && /Opt out of Ads Personalisation/.test(legalSrcForAds) && /We do not sell your name, mobile number/.test(legalSrcForAds) && /We do not sell your name, mobile number, email address/.test(policySrc));
+ok('policy: the updated page carries an update date', /Updated 28 December 2026 \(advertising disclosure added\)/.test(policySrc));
+
 ok('app-ads.txt: publisher id == AdMob app id in app.json', !!pubFromApp && pubFromFile === pubFromApp, `${pubFromFile} vs ${pubFromApp}`);
 const adsLibSrc = readFileSync(resolve(libDir, 'ads.ts'), 'utf8');
 const pubFromUnits = new Set([...adsLibSrc.matchAll(/ca-app-pub-(\d{16})\//g)].map((m) => m[1]));
