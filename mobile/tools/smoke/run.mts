@@ -451,26 +451,59 @@ ok('no sheet adds a raw inset without the shared helper', sheetStrays.length ===
 const plansSrc = readFileSync(resolve(here, '../../src/app/(tabs)/plans.tsx'), 'utf8');
 ok('plans: no "pay below" bounce', !/Pay below/.test(plansSrc));
 ok('plans: standalone payment section removed', !/3 · PAY/.test(plansSrc));
-ok('plans: Google Play is the primary in-card button', /· Google Play`}/.test(plansSrc));
-ok('plans: Razorpay is an optional secondary line', /with Razorpay instead/.test(plansSrc));
-ok('plans: Razorpay falls back to primary only when Play is off', /razorReady \? \(\n\s+<TouchableOpacity/.test(plansSrc));
 ok('plans: pay helpers take an explicit plan id', /payViaGooglePlay\(id\)/.test(plansSrc) && /payViaRazorpay\(id\)/.test(plansSrc));
 ok('plans: no helper still reads stale selectedPlan', !/payViaGooglePlay\(\)/.test(plansSrc) && !/payViaRazorpay\(\)/.test(plansSrc));
 ok('plans: amount recorded is the tapped plan price', /plan: planId,\n\s+amountInr: cfg\.price,/.test(plansSrc));
 ok('plans: card is a View so its buttons get the tap', /<View\s+key=\{id\}\s+style=\{\[/.test(plansSrc));
-ok('plans: selection moved to the badge row', /onPress=\{\(\) => setSelectedPlan\(id\)\}\n\s+style=\{styles\.planBadgeRow\}/.test(plansSrc));
 for (const st of ['compareOpen', 'historyOpen', 'faqOpen', 'notesOpen']) {
   const setter = `set${st.charAt(0).toUpperCase()}${st.slice(1)}`;
   ok(`plans: ${st} starts collapsed`, new RegExp(`const \\[${st}, ${setter}\\] = useState\\(false\\)`).test(plansSrc));
 }
-ok('plans: comparison table is behind a toggle', /\{compareOpen \? \(\[/.test(plansSrc));
-ok('plans: payment history is behind a toggle', /\{historyOpen \? \(/.test(plansSrc));
-ok('plans: FAQ is behind a toggle', /\{faqOpen \? \(/.test(plansSrc));
+// ── Plans screen redesign: sticky header, in-card dual pay, accordion utility ─
+ok('plans: header sticks while the page scrolls', /stickyHeaderIndices=\{\[0\]\}/.test(plansSrc));
+ok('plans: header carries title + brand subtitle + help', /Plans &amp; Subscription/.test(plansSrc) && /<CaseMark \/>/.test(plansSrc) && /Pharma Jobs Sales/.test(plansSrc));
+ok('plans: back arrow only appears when there is somewhere to go back to', /router\.canGoBack\(\)/.test(plansSrc) && /router\.back\(\)/.test(plansSrc));
+ok('plans: help button opens the real support surface', /router\.push\('\/legal\?tab=support'\)/.test(plansSrc));
+ok('plans: the screen adds no extra top inset (tab layout owns the status bar)', !/useSafeAreaInsets|edges=/.test(plansSrc));
+ok('plans: active plan card shows a real days-remaining progress bar', /activePct/.test(plansSrc) && /barTrack/.test(plansSrc) && /barFill/.test(plansSrc));
+ok('plans: no absolute ribbons can cover a price', !/position: 'absolute'/.test(plansSrc));
+ok('plans: badges live in an in-card strip on every card', (plansSrc.match(/style=\{S\.strip\}/g) || []).length === 2);
+ok('plans: split header keeps price and validity on the right', (plansSrc.match(/style=\{S\.priceBox\}/g) || []).length === 2);
+ok('plans: feature checklists are two columns', /featItem: \{\n\s+width: '50%'/.test(plansSrc));
+ok('plans: green checkmark on every feature row', /featTick: \{ color: UI\.green/.test(plansSrc));
+ok('plans: per-day price is floored so it never overstates', /Math\.floor\(v \* 100\) \/ 100/.test(plansSrc));
+ok('plans: Free card button is a disabled state, not a dead tap', /Default after expiry/.test(plansSrc) && /freeBtn/.test(plansSrc));
+
+// both payment methods render on every paid card, Razorpay first per the brief
+ok('plans: both methods render side by side per card', /methodOrder\.map/.test(plansSrc) && /payRow/.test(plansSrc));
+ok('plans: Razorpay stays wired to the real checkout', /void payViaRazorpay\(id\)/.test(plansSrc));
+ok('plans: Google Play stays wired to real in-app billing', /void payViaGooglePlay\(id\)/.test(plansSrc));
+ok('plans: Razorpay is primary, Google Play secondary — one flip-able constant', /const PRIMARY_METHOD: 'razorpay' \| 'play' = 'razorpay'/.test(plansSrc) && /PRIMARY_METHOD === 'razorpay' \? \['razorpay', 'play'\]/.test(plansSrc));
+ok('plans: Razorpay button uses brand colours', /razor: '#3395FF'/.test(plansSrc) && /razorShadow: '#0C2451'/.test(plansSrc));
+ok('plans: Google Play button uses brand green', /play: '#01875F'/.test(plansSrc) && /<PlayMark \/>/.test(plansSrc));
+ok('plans: a spinner shows per card AND per method', /isBusy\(method, id\)/.test(plansSrc) && /paying\?\.method === method && paying\?\.plan === planId/.test(plansSrc));
+ok('plans: an unavailable method is disabled with an honest reason', /'Razorpay OFF'/.test(plansSrc) && /'Play Billing OFF'/.test(plansSrc));
+ok('plans: disabled while any payment is in flight', /disabled=\{!available \|\| busy\}/.test(plansSrc));
+ok('plans: renew vs pay-now wording follows the active plan', /renew=\{isCurrent\}/.test(plansSrc) && /Renew · |Pay Now · /.test(plansSrc));
+
+// money values stay data-driven — nothing from the brief is hardcoded as a price
+ok('plans: price comes from live commerce settings, not literals', /\{formatINR\(plan\.price\)\}/.test(plansSrc) && !/₹77/.test(plansSrc) && !/₹30/.test(plansSrc));
+ok('plans: validity comes from the settings row too', /for \{plan\.validityDays\} days/.test(plansSrc));
+ok('plans: limits come from the settings row', /plan\.unlimited \? '9,999'/.test(plansSrc));
+
+// the utility list is five accordions, all collapsed by default
+ok('plans: utility list renders five accordions', (plansSrc.match(/<Accordion/g) || []).length === 5);
+for (const [accState, accTitle] of [['compareOpen', 'Quick Comparison'], ['historyOpen', 'Payment History'], ['stepsOpen', 'How Payment Works'], ['faqOpen', 'Common Questions'], ['notesOpen', 'Good to Know']]) {
+  ok(`plans: ${accTitle} is an accordion driven by ${accState}`, new RegExp(`open=\\{${accState}\\}`).test(plansSrc) && plansSrc.includes(`title="${accTitle}"`));
+}
+ok('plans: accordion bodies only mount when open', /\{open \? <View style=\{S\.uBody\}>/.test(plansSrc));
+ok('plans: comparison still lives behind Quick Comparison', /\{\s*label: 'Payment', values: \['Not needed', 'Razorpay · Google Play'/.test(plansSrc));
+
 ok('plans: fine print survived the section removal', /Each payment id can be used only once/.test(plansSrc) && /extends from your current expiry/.test(plansSrc));
 ok('plans: comparison no longer advertises UPI', !/UPI \/ Link \/ Bank/.test(plansSrc));
 // the new banner format must be named honestly on the plan a free user reads
-ok('plans: Free card discloses banner ads', /• Banner ads while browsing vacancies/.test(plansSrc));
-ok('plans: paid plans still promise no browse/reveal ads', /no browse\/reveal ads/.test(plansSrc));
+ok('plans: Free card discloses banner ads', /text="Banner ads while browsing vacancies"/.test(plansSrc));
+ok('plans: paid plans still promise no browse/reveal ads', /no browse\/reveal ads/i.test(plansSrc));
 
 // ── AdMob publisher identity must match across app, ad units and the site ───
 // A mismatched or undeployed app-ads.txt is a documented cause of AdMob's
