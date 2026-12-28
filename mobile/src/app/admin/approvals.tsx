@@ -14,6 +14,10 @@ import { useJobs } from '@/context/jobs';
 import {
   adminFollowupMessage,
   adminFollowupSubject,
+  adminToCandidateMessage,
+  adminToCandidateSubject,
+  adminToRecruiterMessage,
+  adminToRecruiterSubject,
   bestEmail,
   bestMobile,
   call as dialNumber,
@@ -50,6 +54,17 @@ type ContactReqRow = {
   /** Candidate identity — the RPC only unlocks it for Admin / approved rows.
    *  mobile / whatsapp arrive server-normalised to 10 digits. */
   contact?: { name?: string; mobile?: string; whatsapp?: string; email?: string } | null;
+  /** Candidate profile snapshot from the same RPC — used to make the prefilled
+   *  WhatsApp / email actually useful (role, qualification, location, gender). */
+  profile?: {
+    gender?: string;
+    qualification?: string;
+    totalExperience?: string;
+    currentRole?: string;
+    currentCompany?: string;
+    city?: string;
+    state?: string;
+  } | null;
 };
 
 export default function ApprovalsScreen() {
@@ -90,6 +105,7 @@ export default function ApprovalsScreen() {
           recruiter_mobile: String(r.recruiter_mobile ?? ''),
           recruiter_email: String(r.recruiter_email ?? ''),
           contact: (r.contact ?? null) as ContactReqRow['contact'],
+          profile: (r.profile ?? null) as ContactReqRow['profile'],
         })) as ContactReqRow[],
       );
     } else {
@@ -214,20 +230,11 @@ export default function ApprovalsScreen() {
   // normalised (and validated) the same way in Admin, Recruiter and Seeker screens.
   const dial = (mobile?: string | null) => dialNumber(mobile, 'No valid mobile number is saved for this person.');
 
-  const chat = (mobile?: string | null, name?: string, topic?: string) =>
-    sendWhatsApp(
-      mobile,
-      adminFollowupMessage({ name, topic }),
-      'No valid mobile number is saved for this person.',
-    );
+  const chat = (mobile: string | undefined | null, body: string) =>
+    sendWhatsApp(mobile, body, 'No valid mobile number is saved for this person.');
 
-  const write = (email?: string | null, topic?: string, name?: string) =>
-    sendEmail(
-      email,
-      adminFollowupSubject({ topic }),
-      adminFollowupMessage({ name, topic }),
-      'No valid email address is saved for this person.',
-    );
+  const write = (email: string | undefined | null, subject: string, body: string) =>
+    sendEmail(email, subject, body, 'No valid email address is saved for this person.');
 
   const reject = (pend: PendingRow) => {
     Alert.alert(
@@ -286,6 +293,47 @@ export default function ApprovalsScreen() {
               // The candidate's OWN saved number / email — never the recruiter's.
               const candidateMobile = bestMobile(req.contact?.mobile, req.contact?.whatsapp);
               const candidateEmail = bestEmail(req.contact?.email);
+              // One message per side, written for this decision. Pending and
+              // rejected copies deliberately carry no contact details.
+              const recruiterBody = adminToRecruiterMessage({
+                recruiterName: req.recruiter_name,
+                status,
+                candidateCode: req.candidate_code,
+                requestedAt: req.requested_at,
+                candidate: {
+                  name: req.contact?.name,
+                  mobile: req.contact?.mobile,
+                  whatsapp: req.contact?.whatsapp,
+                  email: req.contact?.email,
+                  gender: req.profile?.gender,
+                  currentRole: req.profile?.currentRole,
+                  company: req.profile?.currentCompany,
+                  qualification: req.profile?.qualification,
+                  totalExperience: req.profile?.totalExperience,
+                  city: req.profile?.city,
+                  state: req.profile?.state,
+                },
+              });
+              const recruiterSubject = adminToRecruiterSubject({
+                status,
+                candidateCode: req.candidate_code,
+              });
+              const candidateBody = adminToCandidateMessage({
+                candidateName: req.contact?.name,
+                gender: req.profile?.gender,
+                status,
+                candidateCode: req.candidate_code,
+                requestedAt: req.requested_at,
+                recruiter: {
+                  name: req.recruiter_name,
+                  mobile: req.recruiter_mobile,
+                  email: req.recruiter_email,
+                },
+              });
+              const candidateSubject = adminToCandidateSubject({
+                status,
+                candidateCode: req.candidate_code,
+              });
               const tone =
                 status === 'approved'
                   ? { bg: '#dcfce7', fg: '#14532d', label: '✅ APPROVED' }
@@ -330,13 +378,13 @@ export default function ApprovalsScreen() {
                     </TouchableOpacity>
                     <TouchableOpacity
                       style={[styles.miniBtn, { backgroundColor: '#25D366' }]}
-                      onPress={() => chat(req.recruiter_mobile, req.recruiter_name, `your contact request for candidate ${req.candidate_code ?? ''}`)}
+                      onPress={() => chat(req.recruiter_mobile, recruiterBody)}
                     >
                       <Text style={styles.miniBtnText}>💬 WhatsApp recruiter</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
                       style={[styles.miniBtn, { backgroundColor: '#475569' }]}
-                      onPress={() => write(req.recruiter_email, `Contact request for candidate ${req.candidate_code ?? ''}`, req.recruiter_name)}
+                      onPress={() => write(req.recruiter_email, recruiterSubject, recruiterBody)}
                     >
                       <Text style={styles.miniBtnText}>📧 Email recruiter</Text>
                     </TouchableOpacity>
@@ -345,13 +393,13 @@ export default function ApprovalsScreen() {
                     </TouchableOpacity>
                     <TouchableOpacity
                       style={[styles.miniBtn, { backgroundColor: '#15803d' }]}
-                      onPress={() => chat(candidateMobile, req.contact?.name, `your profile ${req.candidate_code ?? ''} on Pharma Jobs Sales`)}
+                      onPress={() => chat(candidateMobile, candidateBody)}
                     >
                       <Text style={styles.miniBtnText}>💬 WhatsApp candidate</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
                       style={[styles.miniBtn, { backgroundColor: '#334155' }]}
-                      onPress={() => write(candidateEmail, `Your profile ${req.candidate_code ?? ''} on Pharma Jobs Sales`, req.contact?.name)}
+                      onPress={() => write(candidateEmail, candidateSubject, candidateBody)}
                     >
                       <Text style={styles.miniBtnText}>📧 Email candidate</Text>
                     </TouchableOpacity>

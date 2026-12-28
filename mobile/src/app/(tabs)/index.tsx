@@ -30,6 +30,7 @@ import {
   type JobFilters,
 } from '@/lib/jobs';
 import { colors, radius } from '@/lib/theme';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const brandLogo = require('@/assets/images/icon.png');
 
@@ -103,6 +104,9 @@ function FilterGroup({
 
 export default function JobFeedScreen() {
   const router = useRouter();
+  // The filter sheet is a Modal (no inherited SafeAreaView), so its
+  // Apply/Clear row needs the device's own bottom inset.
+  const insets = useSafeAreaInsets();
   const { jobs, loading, refreshing, error, reload, refresh } = useJobs();
   const [filters, setFilters] = useState<JobFilters>(EMPTY_FILTERS);
   // One grouped filter sheet (instead of a sheet per chip). `draft` is only
@@ -392,7 +396,7 @@ export default function JobFeedScreen() {
           activeOpacity={1}
           onPress={() => setFiltersOpen(false)}
         >
-          <View style={styles.modalSheet}>
+          <View style={[styles.modalSheet, { paddingBottom: 20 + Math.max(insets.bottom, 8) }]}>
             <TouchableOpacity activeOpacity={1} onPress={() => undefined}>
               <View style={styles.modalHandle} />
               <View style={styles.modalHeader}>
@@ -632,8 +636,7 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     paddingHorizontal: 18,
-    paddingBottom: 28,
-    maxHeight: '72%',
+    maxHeight: '78%',
   },
   modalHandle: {
     alignSelf: 'center',

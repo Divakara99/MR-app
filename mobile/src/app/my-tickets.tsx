@@ -13,17 +13,28 @@ import {
   View,
 } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { SUPPORT_EMAIL, loadMyTickets, statusColors, statusLabel, type SupportTicket } from '@/lib/support';
-import { APP_NAME, adminFollowupMessage, email as sendEmail } from '@/lib/contact';
+import { loadMyTickets, statusColors, statusLabel, ticketStamp, type SupportTicket } from '@/lib/support';
+import {
+  APP_NAME,
+  SUPPORT_EMAIL,
+  email as sendEmail,
+  seekerToAdminMessage,
+  seekerToAdminSubject,
+} from '@/lib/contact';
 import { colors } from '@/lib/theme';
-import { formatStamp as fmtStamp } from '@/lib/format';
 
 /**
  * "My Tickets" — support ticket tracking for Job Seekers & Recruiters.
  * Reached from the Account tab card and from the recruiter dashboard.
  */
+
+/** 'updated …' only when the ticket actually moved and the date is readable. */
+const updatedOf = (ticket: SupportTicket): string => {
+  const updated = ticketStamp(ticket, 'updated');
+  return updated && updated !== ticketStamp(ticket, 'created') ? updated : '';
+};
 
 type FilterKey = 'all' | 'open' | 'in-progress' | 'resolved' | 'closed';
 
@@ -42,6 +53,10 @@ export default function MyTicketsScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState<FilterKey>('all');
   const [openTicket, setOpenTicket] = useState<SupportTicket | null>(null);
+  // The ticket sheet is a Modal, so it does not inherit the screen's
+  // SafeAreaView — without this the Android navigation bar sat on top of the
+  // Reply / Raise buttons.
+  const insets = useSafeAreaInsets();
 
   const load = useCallback(async () => {
     try {
@@ -82,18 +97,17 @@ export default function MyTicketsScreen() {
   const mailToAdmin = (ticket: SupportTicket) =>
     sendEmail(
       SUPPORT_EMAIL,
-      `${APP_NAME} — ticket ${ticket.ticketNo ?? ticket.id}`,
-      [
-        'Dear Support Team,',
-        '',
-        `Kindly update me on my ticket ${ticket.ticketNo ?? ''}.`,
-        ticket.subject ? `Subject: ${ticket.subject}` : undefined,
-        ticket.details ? `What I reported: ${ticket.details}` : undefined,
-        '',
-        'Thank you.',
-      ]
-        .filter((line): line is string => line !== undefined)
-        .join('\n'),
+      seekerToAdminSubject(ticket.ticketNo),
+      seekerToAdminMessage({
+        name: ticket.name,
+        mobile: ticket.mobile,
+        email: ticket.email,
+        ticketNo: ticket.ticketNo,
+        subject: ticket.subject,
+        status: statusLabel(ticket.status),
+        details: ticket.details,
+        role: ticket.role,
+      }),
       `Write to ${SUPPORT_EMAIL} quoting ${ticket.ticketNo ?? ''}.`,
     );
 
@@ -216,8 +230,8 @@ export default function MyTicketsScreen() {
 
               <View style={styles.footRow}>
                 <Text style={styles.stamp}>
-                  {fmtStamp(ticket.createdAt)}
-                  {ticket.updatedAt && ticket.updatedAt !== ticket.createdAt ? ` • updated ${fmtStamp(ticket.updatedAt)}` : ''}
+                  {ticketStamp(ticket, 'created')}
+                  {updatedOf(ticket) ? ` • updated ${updatedOf(ticket)}` : ''}
                 </Text>
                 <TouchableOpacity onPress={() => mailToAdmin(ticket)} hitSlop={8}>
                   <Text style={styles.mailLink}>✉️ Follow up</Text>
@@ -234,7 +248,7 @@ export default function MyTicketsScreen() {
         <KeyboardAvoidingView style={styles.sheetWrap} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={() => setOpenTicket(null)} />
           {openTicket ? (
-            <View style={styles.sheet}>
+            <View style={[styles.sheet, { paddingBottom: 12 + Math.max(insets.bottom, 8) }]}>
               <View style={styles.sheetHead}>
                 <Text style={styles.sheetTitle}>{openTicket.ticketNo ?? openTicket.id}</Text>
                 <TouchableOpacity onPress={() => setOpenTicket(null)} hitSlop={12}>
@@ -252,17 +266,17 @@ export default function MyTicketsScreen() {
                 <View style={styles.timeline}>
                   <TimelineRow
                     title="Ticket raised"
-                    when={fmtStamp(openTicket.createdAt)}
+                    when={ticketStamp(openTicket, 'created')}
                     done
                   />
                   <TimelineRow
                     title={openTicket.adminReply || openTicket.reply ? 'Admin replied' : 'Waiting for Admin'}
-                    when={openTicket.adminReply || openTicket.reply ? fmtStamp(openTicket.updatedAt) : 'Usually within 24 hours'}
+                    when={openTicket.adminReply || openTicket.reply ? ticketStamp(openTicket, 'updated') : 'Usually within 24 hours'}
                     done={Boolean(openTicket.adminReply || openTicket.reply)}
                   />
                   <TimelineRow
                     title={openTicket.status === 'closed' || openTicket.status === 'resolved' ? 'Resolved' : 'In progress'}
-                    when={openTicket.status === 'closed' || openTicket.status === 'resolved' ? fmtStamp(openTicket.updatedAt) : 'Pending'}
+                    when={openTicket.status === 'closed' || openTicket.status === 'resolved' ? ticketStamp(openTicket, 'updated') : 'Pending'}
                     done={openTicket.status === 'closed' || openTicket.status === 'resolved'}
                   />
                 </View>
@@ -283,8 +297,8 @@ export default function MyTicketsScreen() {
                   </View>
                 ) : (
                   <Text style={styles.pendingNote}>
-                    ⏳ An Admin has been notified. You will see the reply here, and it is also emailed to{' '}
-                    {openTicket.email || SUPPORT_EMAIL}.
+                    ⏳ An Admin has been notified. Your reply goes to the support inbox (
+                    {SUPPORT_EMAIL}) and the Admin's answer appears here on this ticket.
                   </Text>
                 )}
               </ScrollView>
@@ -293,14 +307,22 @@ export default function MyTicketsScreen() {
                   style={[styles.sheetBtn, { backgroundColor: colors.primary }]}
                   onPress={() =>
                     sendEmail(
-                      openTicket.email || '',
-                      `${'Pharma Jobs Sales'} — ${openTicket.ticketNo ?? 'ticket'} follow-up`,
-                      adminFollowupMessage({
+                      // Must go to the Admin inbox — openTicket.email is the
+                      // member's OWN address, which is why the reply landed in
+                      // their own mailbox instead of reaching Admin.
+                      SUPPORT_EMAIL,
+                      seekerToAdminSubject(openTicket.ticketNo),
+                      seekerToAdminMessage({
                         name: openTicket.name,
-                        topic: openTicket.subject,
+                        mobile: openTicket.mobile,
+                        email: openTicket.email,
                         ticketNo: openTicket.ticketNo,
+                        subject: openTicket.subject,
+                        status: statusLabel(openTicket.status),
+                        details: openTicket.details,
+                        role: openTicket.role,
                       }),
-                      'No mail app is available on this device.',
+                      `No mail app available. Write to ${SUPPORT_EMAIL} quoting ${openTicket.ticketNo ?? ''}.`,
                     )
                   }
                 >

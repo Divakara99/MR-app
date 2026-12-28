@@ -38,6 +38,11 @@ const jobsPath = mirror('jobs.ts', [
   // lib/format is pure TypeScript with no native imports — resolve it directly.
   [/'@\/lib\/format'/g, () => `'${resolve(libDir, 'format.ts')}'`],
 ]);
+const supportPath = mirror('support.ts', [
+  [/^import\s*\{[^}]*\}\s*from\s*'@\/lib\/supabase';?$/m, 'const supabase = null as unknown;'],
+  [/^import\s*\{[^}]*\}\s*from\s*'@\/lib\/legal';?$/m, "const SUPPORT_EMAIL = 'admin@example.test';"],
+  [/'@\/lib\/format'/g, () => `'${resolve(libDir, 'format.ts')}'`],
+]);
 const contactPath = mirror('contact.ts', [
   [
     /^import \{[^}]*\} from 'react-native';?$/m,
@@ -162,14 +167,24 @@ ok('salary buckets offered', SALARY_BUCKETS.length === 4, String(SALARY_BUCKETS.
 ok('query search still works', filterJobs(jobs, { ...EMPTY_FILTERS, query: 'cipla' }).length === 1);
 
 const { formatStamp, formatDateOnly, formatDayMonth } = await import(pathToFileURL(resolve(libDir, 'format.ts')).href);
+const { ticketStamp } = await import(pathToFileURL(supportPath).href);
 const {
   APP_URL,
   bestEmail,
   bestMobile,
+  adminToCandidateMessage,
+  adminToCandidateSubject,
+  adminToRecruiterMessage,
+  adminToRecruiterSubject,
+  greetRespectful,
+  greetSir,
   isValidMobile,
   mailtoUrl,
   mobileDigits,
+  SUPPORT_EMAIL,
   recruiterToCandidateMessage,
+  seekerToAdminMessage,
+  seekerToAdminSubject,
   seekerToHrMessage,
   telUrl,
   waUrl,
@@ -185,7 +200,7 @@ ok('noon prints 12 PM', formatStamp('2026-12-27T12:00:00.000Z') === '27 Dec 2026
 ok('bad input yields empty string', formatStamp('nope') === '' && formatStamp(undefined) === '');
 ok('date-only variant has no clock', /^\d{2} \w{3} \d{4}$/.test(formatDateOnly('2026-12-27T08:30:00.000Z')), formatDateOnly('2026-12-27T08:30:00.000Z'));
 ok('applied-jobs imports the shared stamp', readFileSync(resolve(here, '../../src/app/applied-jobs.tsx'), 'utf8').includes("formatStamp as fmtDate"));
-ok('my-tickets imports the shared stamp', readFileSync(resolve(here, '../../src/app/my-tickets.tsx'), 'utf8').includes("formatStamp as fmtStamp"));
+ok('my-tickets renders dates through ticketStamp', readFileSync(resolve(here, '../../src/app/my-tickets.tsx'), 'utf8').includes('ticketStamp'));
 // No screen may hand-roll a date again: locale-dependent output is what made the
 // same ticket print two different ways. Allowed: the formatter itself, the
 // rupee grouping in commerce, and the local YYYY-MM-DD key in reveal.
@@ -215,11 +230,13 @@ ok('mailto encodes subject + body', mailtoUrl('a@b.co', 'Hi there', 'Line 1\nLin
 ok('bestMobile prefers the first valid value', bestMobile('', 'bad', '+91 9876543210') === '9876543210');
 ok('bestEmail needs a real address', bestEmail('nope', ' a@b.co ') === 'a@b.co', bestEmail('nope', ' a@b.co '));
 const hr = seekerToHrMessage({ contactPerson: 'Ramesh', jobTitle: 'MR', company: 'Cipla', candidateName: 'Ravi' });
-ok('seeker→HR opens with a respectful greeting', hr.startsWith('Dear Ramesh,'), hr.slice(0, 20));
+ok('seeker→HR greets the contact respectfully (Name + Sir)', hr.startsWith('Dear Ramesh Sir,'), hr.slice(0, 24));
 ok('seeker→HR has no "Hi" opener', !hr.startsWith('Hi'));
 ok('seeker→HR names the job + app + link', hr.includes('MR') && hr.includes('Cipla') && hr.includes(APP_URL), hr.slice(0, 80));
 const hrGeneric = seekerToHrMessage({ jobTitle: 'MR' });
 ok('unknown contact falls back to Dear Sir/Madam,', hrGeneric.startsWith('Dear Sir/Madam,'), hrGeneric.slice(0, 24));
+ok('name already ending in Sir is not doubled', greetSir('Santhosh Sir') === 'Dear Santhosh Sir,', greetSir('Santhosh Sir'));
+ok('blank / whitespace name → Dear Sir/Madam,', greetSir('   ') === 'Dear Sir/Madam,' && greetSir(null) === 'Dear Sir/Madam,');
 const rc = recruiterToCandidateMessage({
   candidateName: 'BHARATHI', recruiterName: 'Divakar', company: 'Nutrova',
   jobTitle: 'ASM', location: 'Bengaluru', salary: '₹6-8 LPA', jobUrl: APP_URL + '/job/x',
@@ -229,9 +246,114 @@ ok('recruiter→candidate includes job title', rc.includes('ASM'));
 ok('recruiter→candidate includes salary + location', rc.includes('₹6-8 LPA') && rc.includes('Bengaluru'));
 ok('recruiter→candidate includes app name', rc.includes('Pharma Jobs Sales'));
 ok('recruiter→candidate includes app link', rc.includes(APP_URL), rc.slice(-60));
+// Recruiter→candidate and Admin→member must not assume gender, so only
+// seeker→employer appends "Sir".
+ok('recruiter→candidate keeps the neutral greeting', rc.startsWith('Dear BHARATHI,') && !rc.includes('Sir,'), rc.slice(0, 20));
 ok('recruiter→candidate omits empty fields', !recruiterToCandidateMessage({ candidateName: 'X' }).includes('• Salary:'));
 const mail = mailtoUrl('x@y.z', 's', recruiterToCandidateMessage({ candidateName: 'BHARATHI' }));
 ok('email body survives url encoding', decodeURIComponent(mail.split('body=')[1]).includes('Dear BHARATHI,'));
+
+// ── follow-up · ticket reply must reach Admin, in the member's own voice ──
+console.log('\u2014 ticket follow-up (reply to Admin)');
+ok('support inbox is the live admin address', SUPPORT_EMAIL === 'akhildivakara@gmail.com', SUPPORT_EMAIL);
+// exactly one definition of the address: legal.ts re-exports it, admin screens import it
+const emailDefs = [];
+const scanDefs = (dir) => {
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const full = resolve(dir, e.name);
+    if (e.isDirectory()) { scanDefs(full); continue; }
+    if (!/\.(ts|tsx)$/.test(e.name)) continue;
+    if (/SUPPORT_EMAIL\s*=\s*'/.test(readFileSync(full, 'utf8'))) emailDefs.push(full.replace(resolve(here, '../..') + '/', ''));
+  }
+};
+scanDefs(resolve(here, '../../src'));
+ok('SUPPORT_EMAIL is defined in exactly one file', emailDefs.length === 1, emailDefs.join(', '));
+const sa = seekerToAdminMessage({
+  name: 'BHARATHI DIVAKAR', mobile: '9573070385', email: 'mglover961994@gmail.com',
+  ticketNo: 'MR-SUP-2026-069722', subject: 'Login issue', status: 'In Progress',
+  details: 'Cannot open the dashboard.', role: 'seeker',
+});
+ok('member→Admin opens with Dear Admin Team,', sa.startsWith('Dear Admin Team,'), sa.slice(0, 22));
+ok('member→Admin quotes the ticket number', sa.includes('MR-SUP-2026-069722'));
+ok('member→Admin is written as a request, not an admin memo', !/An Admin has been notified|regarding your support ticket/i.test(sa), sa.slice(0, 60));
+ok('member→Admin subject says follow-up from member', /follow-up from member/i.test(seekerToAdminSubject('MR-SUP-2026-069722')), seekerToAdminSubject('MR-SUP-2026-069722'));
+ok('member→Admin includes name + mobile for identification', sa.includes('BHARATHI DIVAKAR') && sa.includes('9573070385'));
+// the reported bug: the sheet used the member's OWN email as the recipient
+const ticketsSrc = readFileSync(resolve(here, '../../src/app/my-tickets.tsx'), 'utf8');
+// strip comments so the assertion reads the arguments, not the prose
+const noComments = ticketsSrc.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '');
+const toAdmin = (noComments.match(/sendEmail\(\s*SUPPORT_EMAIL\s*,/g) ?? []).length;
+const anyEmailCall = (noComments.match(/sendEmail\(/g) ?? []).length;
+ok('every mailto in the screen goes to the Admin inbox', anyEmailCall > 0 && toAdmin === anyEmailCall, `${toAdmin}/${anyEmailCall}`);
+ok('no ticket action posts to the member\'s own address', !/sendEmail\(\s*openTicket\.email/.test(ticketsSrc) && !/openTicket\.email \|\| ''/.test(ticketsSrc));
+ok('ticket sheet does not reuse the Admin template', !ticketsSrc.includes('adminFollowupMessage'));
+// ticket dates: ISO first, with a fallback for rows saved as display text
+const supportSrc = readFileSync(resolve(libDir, 'support.ts'), 'utf8');
+ok('tickets store a machine timestamp', supportSrc.includes('createdAtIso: new Date().toISOString()'));
+ok('tickets sort by the stored instant, not by text', /sort\(\(a, b\) => \(b\.createdAtIso/.test(supportSrc));
+const stampOf = { createdAt: '27 Dec 2026, 06:30 PM', createdAtIso: '2026-12-27T18:30:00.000Z' };
+ok('ticketStamp formats the ISO field', ticketStamp(stampOf, 'created') === '27 Dec 2026, 06:30 PM', ticketStamp(stampOf, 'created'));
+ok('legacy display-only row still shows a date', ticketStamp({ createdAt: '27 Dec 2026, 06:30 PM' }, 'created') === '27 Dec 2026, 06:30 PM', ticketStamp({ createdAt: '27 Dec 2026, 06:30 PM' }, 'created'));
+ok('a missing stamp is empty, never "undefined"', ticketStamp({}, 'updated') === '');
+ok('ticket sheet clears the system navigation bar', ticketsSrc.includes('useSafeAreaInsets') && /paddingBottom: 12 \+ Math\.max\(insets\.bottom, 8\)/.test(ticketsSrc));
+// ── admin approval: the four prefilled reach messages ─────────────────────
+console.log('\u2014 admin approval reach messages');
+const cand = {
+  name: 'BHARATHI DIVAKAR', mobile: '9573070385', whatsapp: '9573070385',
+  email: 'mglover961994@gmail.com', gender: 'Male', currentRole: 'Fresher',
+  qualification: 'B.Sc', totalExperience: 'Fresher (0 years)', city: 'Bangalore', state: 'Karnataka',
+};
+const reqMeta = { recruiterName: 'divakar', candidateCode: 'MR-2026-2170', requestedAt: '27 Dec 2026, 8:03 am' };
+const recApproved = adminToRecruiterMessage({ ...reqMeta, status: 'approved', candidate: cand });
+ok('approved → recruiter gets the candidate NAME', recApproved.includes('BHARATHI DIVAKAR'));
+ok('approved → recruiter gets the candidate MOBILE', recApproved.includes('9573070385'));
+ok('approved → recruiter gets the candidate EMAIL', recApproved.includes('mglover961994@gmail.com'));
+ok('approved → recruiter told it is APPROVED', /APPROVED/.test(recApproved));
+ok('approved → recruiter gets conduct + no-bulk-message note', recApproved.includes('bulk groups') && recApproved.includes('this candidate request only'));
+ok('approved → recruiter subject names the app + code', adminToRecruiterSubject({ status: 'approved', candidateCode: 'MR-2026-2170' }).includes('MR-2026-2170'));
+for (const st of ['pending', 'rejected']) {
+  const body = adminToRecruiterMessage({ ...reqMeta, status: st, candidate: cand });
+  ok(`${st} → recruiter message leaks NO contact`, !body.includes('9573070385') && !body.includes('mglover961994') && !body.includes('BHARATHI'), body.slice(0, 60));
+  ok(`${st} → recruiter message still identifies the request`, body.includes('MR-2026-2170'));
+}
+const rej = adminToRecruiterMessage({ ...reqMeta, status: 'rejected', candidate: cand });
+ok('rejected → asks for a review instead of promising an update', /reply with the role/i.test(rej), rej.slice(-160));
+const canApproved = adminToCandidateMessage({ candidateName: 'BHARATHI DIVAKAR', gender: 'Male', status: 'approved', candidateCode: 'MR-2026-2170', requestedAt: '27 Dec 2026, 8:03 am', recruiter: { name: 'divakar', mobile: '8073002207', email: 'divakar.reddy@nutrova.com' } });
+ok('approved → candidate told it was approved', /approved/i.test(canApproved));
+ok('approved → candidate sees WHO may call them', canApproved.includes('divakar') && canApproved.includes('8073002207'));
+ok('approved → candidate gets the never-pay warning', canApproved.includes('never asks candidates to pay'));
+ok('approved → candidate told to confirm role/salary first', /job title, company, location, salary/i.test(canApproved));
+const canPending = adminToCandidateMessage({ candidateName: 'BHARATHI DIVAKAR', gender: 'Male', status: 'pending', candidateCode: 'MR-2026-2170', recruiter: { name: 'divakar', mobile: '8073002207', email: 'a@b.co' } });
+ok('pending → candidate is NOT given the recruiter contact', !canPending.includes('8073002207') && !canPending.includes('a@b.co') && !canPending.includes('divakar'), canPending.slice(0, 70));
+ok('pending → candidate told no action needed', canPending.includes('No action is needed'));
+ok('candidate subject reads as English, not "was pending"', adminToCandidateSubject({ status: 'pending' }).includes('has requested your contact details'), adminToCandidateSubject({ status: 'pending' }));
+ok('messages keep blank lines between paragraphs', /^[^\n]+\n\n[^\n]/.test(recApproved) && /^[^\n]+\n\n[^\n]/.test(canApproved), JSON.stringify(recApproved.slice(0, 24)));
+ok('greeting respects gender (Male → Sir)', greetRespectful('BHARATHI DIVAKAR', 'Male') === 'Dear BHARATHI Sir,', greetRespectful('BHARATHI DIVAKAR', 'Male'));
+ok('greeting respects gender (Female → Ma\'am)', greetRespectful('Priya Sharma', 'Female') === "Dear Priya Ma'am,", greetRespectful('Priya Sharma', 'Female'));
+ok('unknown gender guesses nothing', greetRespectful('Priya Sharma', '') === 'Dear Priya,' && greetRespectful('', '') === 'Dear Sir/Madam,');
+const approvalsSrc = readFileSync(resolve(here, '../../src/app/admin/approvals.tsx'), 'utf8');
+ok('approval cards use the recruiter template', approvalsSrc.includes('adminToRecruiterMessage(') && approvalsSrc.includes('chat(req.recruiter_mobile, recruiterBody)'));
+ok('approval cards use the candidate template', approvalsSrc.includes('adminToCandidateMessage(') && approvalsSrc.includes('chat(candidateMobile, candidateBody)'));
+ok('approval row keeps the profile the templates need', approvalsSrc.includes("profile: (r.profile ?? null)"));
+
+// ── application message: only the details the employer wants ──────────────
+console.log('\u2014 application message content');
+const jobSrc = readFileSync(resolve(here, '../../src/app/job/[id].tsx'), 'utf8');
+const bStart = jobSrc.indexOf('const buildApplicationMessage');
+const builder = jobSrc.slice(bStart, jobSrc.indexOf('const markApplied'));
+ok('application builder found', bStart > 0 && builder.includes('lines.push'));
+ok('application opens with the respectful greeting', builder.includes('greetSir(job.contactPerson)'));
+for (const dropped of ['Current:', 'Preferred HQ:', 'Two-wheeler:', 'Languages:']) {
+  ok(`application omits "${dropped.replace(':', '')}"`, !builder.includes(dropped));
+}
+for (const kept of ['Name:', 'Mobile:', 'Email:', 'Applied role:', 'Experience:', 'Location:', 'Qualification']) {
+  ok(`application still includes "${kept.replace(':', '')}"`, builder.includes(kept));
+}
+ok('those fields still live in My Profile', readFileSync(resolve(here, '../../src/app/my-profile.tsx'), 'utf8').includes('Preferred HQ / work location'));
+ok('recruiter candidate view still shows vehicle + languages', readFileSync(resolve(here, '../../src/app/candidates.tsx'), 'utf8').includes('Two-Wheeler'));
+
+const feedSrc = readFileSync(resolve(here, '../../src/app/(tabs)/index.tsx'), 'utf8');
+ok('filter sheet clears the system navigation bar', feedSrc.includes('useSafeAreaInsets') && /paddingBottom: 20 \+ Math\.max\(insets\.bottom, 8\)/.test(feedSrc));
 
 console.log(`\n${pass} passed, ${fail} failed\n`);
 process.exit(fail === 0 ? 0 : 1);

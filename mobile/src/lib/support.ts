@@ -27,6 +27,13 @@ export type SupportTicket = {
   adminReply?: string;
   createdAt?: string;
   updatedAt?: string;
+  /**
+   * Machine timestamps. `createdAt` / `updatedAt` are human-readable text for
+   * the Admin ticket list, so they cannot be parsed or sorted — these ISO
+   * fields are what the screens format and order by.
+   */
+  createdAtIso?: string;
+  updatedAtIso?: string;
 };
 
 type Profile = { role: string; name: string; mobile: string; email: string };
@@ -81,8 +88,20 @@ export async function loadMyTickets(): Promise<SupportTicket[]> {
       const e = String(t.email ?? '').toLowerCase();
       return (m && myMobiles.has(m)) || (e && myEmails.has(e));
     })
-    .sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''));
+    .sort((a, b) => (b.createdAtIso ?? b.createdAt ?? '').localeCompare(a.createdAtIso ?? a.createdAt ?? ''));
 }
+
+/**
+ * Render a ticket timestamp. Prefers the ISO field; falls back to the stored
+ * human text (rows raised before ISO fields existed) instead of showing blank.
+ */
+export const ticketStamp = (
+  ticket: Pick<SupportTicket, 'createdAt' | 'updatedAt' | 'createdAtIso' | 'updatedAtIso'>,
+  which: 'created' | 'updated',
+): string => {
+  const iso = which === 'created' ? ticket.createdAtIso : ticket.updatedAtIso;
+  return formatStamp(iso) || String((which === 'created' ? ticket.createdAt : ticket.updatedAt) ?? '');
+};
 
 /** Submits a new ticket (Subject, Category, Description). */
 export async function submitTicket(input: {
@@ -116,6 +135,8 @@ export async function submitTicket(input: {
     source: 'app',
     createdAt: now,
     updatedAt: now,
+    createdAtIso: new Date().toISOString(),
+    updatedAtIso: new Date().toISOString(),
   };
   const { data: saved, error } = await supabase.rpc('upsert_app_sync_record', {
     p_collection_key: 'support_tickets',
