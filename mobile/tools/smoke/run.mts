@@ -172,6 +172,11 @@ const {
   APP_URL,
   bestEmail,
   bestMobile,
+  adminToCandidateMessage,
+  adminToCandidateSubject,
+  adminToRecruiterMessage,
+  adminToRecruiterSubject,
+  greetRespectful,
   greetSir,
   isValidMobile,
   mailtoUrl,
@@ -291,6 +296,46 @@ ok('ticketStamp formats the ISO field', ticketStamp(stampOf, 'created') === '27 
 ok('legacy display-only row still shows a date', ticketStamp({ createdAt: '27 Dec 2026, 06:30 PM' }, 'created') === '27 Dec 2026, 06:30 PM', ticketStamp({ createdAt: '27 Dec 2026, 06:30 PM' }, 'created'));
 ok('a missing stamp is empty, never "undefined"', ticketStamp({}, 'updated') === '');
 ok('ticket sheet clears the system navigation bar', ticketsSrc.includes('useSafeAreaInsets') && /paddingBottom: 12 \+ Math\.max\(insets\.bottom, 8\)/.test(ticketsSrc));
+// ── admin approval: the four prefilled reach messages ─────────────────────
+console.log('\u2014 admin approval reach messages');
+const cand = {
+  name: 'BHARATHI DIVAKAR', mobile: '9573070385', whatsapp: '9573070385',
+  email: 'mglover961994@gmail.com', gender: 'Male', currentRole: 'Fresher',
+  qualification: 'B.Sc', totalExperience: 'Fresher (0 years)', city: 'Bangalore', state: 'Karnataka',
+};
+const reqMeta = { recruiterName: 'divakar', candidateCode: 'MR-2026-2170', requestedAt: '27 Dec 2026, 8:03 am' };
+const recApproved = adminToRecruiterMessage({ ...reqMeta, status: 'approved', candidate: cand });
+ok('approved → recruiter gets the candidate NAME', recApproved.includes('BHARATHI DIVAKAR'));
+ok('approved → recruiter gets the candidate MOBILE', recApproved.includes('9573070385'));
+ok('approved → recruiter gets the candidate EMAIL', recApproved.includes('mglover961994@gmail.com'));
+ok('approved → recruiter told it is APPROVED', /APPROVED/.test(recApproved));
+ok('approved → recruiter gets conduct + no-bulk-message note', recApproved.includes('bulk groups') && recApproved.includes('this candidate request only'));
+ok('approved → recruiter subject names the app + code', adminToRecruiterSubject({ status: 'approved', candidateCode: 'MR-2026-2170' }).includes('MR-2026-2170'));
+for (const st of ['pending', 'rejected']) {
+  const body = adminToRecruiterMessage({ ...reqMeta, status: st, candidate: cand });
+  ok(`${st} → recruiter message leaks NO contact`, !body.includes('9573070385') && !body.includes('mglover961994') && !body.includes('BHARATHI'), body.slice(0, 60));
+  ok(`${st} → recruiter message still identifies the request`, body.includes('MR-2026-2170'));
+}
+const rej = adminToRecruiterMessage({ ...reqMeta, status: 'rejected', candidate: cand });
+ok('rejected → asks for a review instead of promising an update', /reply with the role/i.test(rej), rej.slice(-160));
+const canApproved = adminToCandidateMessage({ candidateName: 'BHARATHI DIVAKAR', gender: 'Male', status: 'approved', candidateCode: 'MR-2026-2170', requestedAt: '27 Dec 2026, 8:03 am', recruiter: { name: 'divakar', mobile: '8073002207', email: 'divakar.reddy@nutrova.com' } });
+ok('approved → candidate told it was approved', /approved/i.test(canApproved));
+ok('approved → candidate sees WHO may call them', canApproved.includes('divakar') && canApproved.includes('8073002207'));
+ok('approved → candidate gets the never-pay warning', canApproved.includes('never asks candidates to pay'));
+ok('approved → candidate told to confirm role/salary first', /job title, company, location, salary/i.test(canApproved));
+const canPending = adminToCandidateMessage({ candidateName: 'BHARATHI DIVAKAR', gender: 'Male', status: 'pending', candidateCode: 'MR-2026-2170', recruiter: { name: 'divakar', mobile: '8073002207', email: 'a@b.co' } });
+ok('pending → candidate is NOT given the recruiter contact', !canPending.includes('8073002207') && !canPending.includes('a@b.co') && !canPending.includes('divakar'), canPending.slice(0, 70));
+ok('pending → candidate told no action needed', canPending.includes('No action is needed'));
+ok('candidate subject reads as English, not "was pending"', adminToCandidateSubject({ status: 'pending' }).includes('has requested your contact details'), adminToCandidateSubject({ status: 'pending' }));
+ok('messages keep blank lines between paragraphs', /^[^\n]+\n\n[^\n]/.test(recApproved) && /^[^\n]+\n\n[^\n]/.test(canApproved), JSON.stringify(recApproved.slice(0, 24)));
+ok('greeting respects gender (Male → Sir)', greetRespectful('BHARATHI DIVAKAR', 'Male') === 'Dear BHARATHI Sir,', greetRespectful('BHARATHI DIVAKAR', 'Male'));
+ok('greeting respects gender (Female → Ma\'am)', greetRespectful('Priya Sharma', 'Female') === "Dear Priya Ma'am,", greetRespectful('Priya Sharma', 'Female'));
+ok('unknown gender guesses nothing', greetRespectful('Priya Sharma', '') === 'Dear Priya,' && greetRespectful('', '') === 'Dear Sir/Madam,');
+const approvalsSrc = readFileSync(resolve(here, '../../src/app/admin/approvals.tsx'), 'utf8');
+ok('approval cards use the recruiter template', approvalsSrc.includes('adminToRecruiterMessage(') && approvalsSrc.includes('chat(req.recruiter_mobile, recruiterBody)'));
+ok('approval cards use the candidate template', approvalsSrc.includes('adminToCandidateMessage(') && approvalsSrc.includes('chat(candidateMobile, candidateBody)'));
+ok('approval row keeps the profile the templates need', approvalsSrc.includes("profile: (r.profile ?? null)"));
+
 // ── application message: only the details the employer wants ──────────────
 console.log('\u2014 application message content');
 const jobSrc = readFileSync(resolve(here, '../../src/app/job/[id].tsx'), 'utf8');

@@ -278,5 +278,165 @@ export const seekerToAdminMessage = (input: {
 export const seekerToAdminSubject = (ticketNo?: string): string =>
   `${ticketNo ? `Ticket ${ticketNo}` : 'Support ticket'} — follow-up from member • ${APP_NAME}`;
 
+/* ── Admin → recruiter / candidate after a contact-request decision ─────────*/
+
+/**
+ * "Dear BHARATHI Sir," / "Dear Priya Ma'am," — respectful, and gender-aware
+ * where the profile actually says so. Falls back to "Dear Sir/Madam," instead
+ * of guessing.
+ */
+export const greetRespectful = (name?: string | null, gender?: string | null): string => {
+  const first = String(name ?? '')
+    .trim()
+    .split(/\s+/)[0]
+    ?.replace(/[\s,]+(sir|madam|ma'am|mr\.?|mrs\.?|ms\.?)$/i, '')
+    .trim();
+  if (!first) return 'Dear Sir/Madam,';
+  const g = String(gender ?? '').trim().toLowerCase();
+  if (g.startsWith('male') || g === 'm') return `Dear ${first} Sir,`;
+  if (g.startsWith('female') || g === 'f') return `Dear ${first} Ma'am,`;
+  return `Dear ${first},`;
+};
+
+type ReachStatus = 'pending' | 'approved' | 'rejected';
+
+const statusLineForRecruiter: Record<ReachStatus, string> = {
+  approved: `Good news — your contact request has been APPROVED by ${APP_NAME} Admin. The candidate's details are below.`,
+  pending: `Your contact request is with ${APP_NAME} Admin for review. We verify every request before any candidate contact is released.`,
+  rejected: `Your contact request was not approved by ${APP_NAME} Admin. The candidate's contact details stay private.`,
+};
+
+/**
+ * Admin → Recruiter. The whole value of the approval is the candidate's card,
+ * so an approved message must actually contain it — plus the conduct note that
+ * keeps candidates safe. A pending / rejected message carries no contact at all.
+ */
+export const adminToRecruiterMessage = (input: {
+  recruiterName?: string | null;
+  status: ReachStatus;
+  candidateCode?: string | null;
+  requestedAt?: string | null;
+  candidate?: {
+    name?: string | null;
+    mobile?: string | null;
+    whatsapp?: string | null;
+    email?: string | null;
+    gender?: string | null;
+    currentRole?: string | null;
+    company?: string | null;
+    qualification?: string | null;
+    totalExperience?: string | null;
+    city?: string | null;
+    state?: string | null;
+  } | null;
+}): string => {
+  const c = input.candidate ?? {};
+  const approved = input.status === 'approved';
+  const bullets = [
+    approved && `• Name: ${c.name || '—'}`,
+    approved && `• Mobile / WhatsApp: ${bestMobile(c.mobile, c.whatsapp) || '—'}`,
+    approved && `• Email: ${c.email || '—'}`,
+    approved && c.currentRole && `• Current role: ${c.currentRole}`,
+    approved && c.qualification && `• Qualification: ${c.qualification}`,
+    approved && c.totalExperience && `• Experience: ${c.totalExperience}`,
+    approved && (c.city || c.state) && `• Location: ${[c.city, c.state].filter(Boolean).join(', ')}`,
+    `• Candidate code: ${input.candidateCode || '—'}`,
+    input.requestedAt ? `• Requested on: ${input.requestedAt}` : undefined,
+  ].filter((line): line is string => line !== undefined && line !== false);
+
+  return [
+    greet(input.recruiterName),
+    '',
+    statusLineForRecruiter[input.status],
+    '',
+    ...bullets,
+    '',
+    input.status === 'approved'
+      ? [
+          'When you call or message them, please introduce yourself as a recruiter who found them on',
+          `${APP_NAME}, and share the job title, company, location, salary and interview mode before`,
+          'asking them to attend. Kindly do not add them to bulk groups or share their number with',
+          'others — this contact was released for this candidate request only.',
+        ].join('\n')
+      : input.status === 'rejected'
+        ? [
+            'If you believe this was a mistake, reply with the role and why you need this candidate —',
+            'our team will review the request again.',
+          ].join('\n')
+        : 'We will notify you here and by email as soon as there is an update on this request.',
+    '',
+    'Thank you,',
+    signOff('Admin Team'),
+  ].join('\n');
+};
+
+export const adminToRecruiterSubject = (input: {
+  status: ReachStatus;
+  candidateCode?: string | null;
+}): string =>
+  `${APP_NAME}: contact request ${input.status}${input.candidateCode ? ` — candidate ${input.candidateCode}` : ''}`;
+
+const statusLineForCandidate: Record<ReachStatus, string> = {
+  approved: `A recruiter requested your contact details on ${APP_NAME}, and Admin has approved it. Your profile has been shared with them.`,
+  pending: `A recruiter has requested your contact details on ${APP_NAME}. Your profile is not shared until Admin verifies the request — you will see the outcome here.`,
+  rejected: `A recruiter requested your contact details on ${APP_NAME}. Admin did not approve it, so your contact details were NOT shared.`,
+};
+
+/**
+ * Admin → Candidate. Tells the candidate who may now contact them and why, and
+ * carries the anti-fraud line — candidates must never pay for a job. Recruiter
+ * contact details are only passed on after approval.
+ */
+export const adminToCandidateMessage = (input: {
+  candidateName?: string | null;
+  gender?: string | null;
+  status: ReachStatus;
+  candidateCode?: string | null;
+  requestedAt?: string | null;
+  recruiter?: { name?: string | null; mobile?: string | null; email?: string | null } | null;
+}): string => {
+  const r = input.recruiter ?? {};
+  const approved = input.status === 'approved';
+  return [
+    greetRespectful(input.candidateName, input.gender),
+    '',
+    statusLineForCandidate[input.status],
+    '',
+    `• Reference: ${input.candidateCode || 'your profile'}`,
+    approved && r.name ? `• Recruiter: ${r.name}` : undefined,
+    approved && r.mobile ? `• They may call / WhatsApp you from: ${r.mobile}` : undefined,
+    approved && r.email ? `• Their email: ${r.email}` : undefined,
+    input.requestedAt ? `• Request date: ${input.requestedAt}` : undefined,
+    '',
+    approved
+      ? [
+          'Please confirm the job title, company, location, salary and interview mode before you attend',
+          'any interview, and reply to us from the app if anything looks wrong.',
+        ].join('\n')
+      : 'No action is needed from you right now.',
+    '',
+    `⚠️ Important: ${APP_NAME} never asks candidates to pay for a job, registration, training or uniform.`,
+    'If anyone asks you for money, do not pay — raise a support ticket from the app (AI Assistant →',
+    'Support) and our team will act on it.',
+    '',
+    'All the best,',
+    signOff('Admin Team'),
+  ]
+    .filter((line): line is string => line !== undefined)
+    .join('\n');
+};
+
+const subjectLineForCandidate: Record<ReachStatus, string> = {
+  approved: 'a recruiter request for your profile was approved',
+  pending: 'a recruiter has requested your contact details',
+  rejected: 'a recruiter request for your profile was not approved',
+};
+
+export const adminToCandidateSubject = (input: {
+  status: ReachStatus;
+  candidateCode?: string | null;
+}): string =>
+  `${APP_NAME}: ${subjectLineForCandidate[input.status]}${input.candidateCode ? ` (${input.candidateCode})` : ''}`;
+
 export const adminFollowupSubject = (input: { topic?: string | null; ticketNo?: string | null }): string =>
   `${APP_NAME}: ${input.topic || 'your request'}${input.ticketNo ? ` (${input.ticketNo})` : ''}`;
