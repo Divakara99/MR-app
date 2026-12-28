@@ -478,9 +478,13 @@ ok('plans: Free card button is a disabled state, not a dead tap', /Default after
 ok('plans: both methods render side by side per card', /methodOrder\.map/.test(plansSrc) && /payRow/.test(plansSrc));
 ok('plans: Razorpay stays wired to the real checkout', /void payViaRazorpay\(id\)/.test(plansSrc));
 ok('plans: Google Play stays wired to real in-app billing', /void payViaGooglePlay\(id\)/.test(plansSrc));
-ok('plans: Razorpay is primary, Google Play secondary — one flip-able constant', /const PRIMARY_METHOD: 'razorpay' \| 'play' = 'razorpay'/.test(plansSrc) && /PRIMARY_METHOD === 'razorpay' \? \['razorpay', 'play'\]/.test(plansSrc));
+ok('plans: Google Play is the PRIMARY button, Razorpay the outline secondary', /const PRIMARY_METHOD: 'razorpay' \| 'play' = 'play'/.test(plansSrc) && /PRIMARY_METHOD === 'razorpay' \? \['razorpay', 'play'\] : \['play', 'razorpay'\]/.test(plansSrc));
+ok('plans: emphasis comes from the button role, colour from the brand', /role=\{index === 0 \? 'primary' : 'secondary'\}/.test(plansSrc) && /filled\s*\?\s*\[S\.payBtnFilled, \{ backgroundColor: brand \}/.test(plansSrc) && /: \[S\.payBtnOutline, \{ borderColor: brand \}\]/.test(plansSrc));
+ok('plans: the section subtitle follows the switch instead of contradicting it', /PRIMARY_METHOD === 'play' \? 'Google Play or Razorpay' : 'Razorpay or Google Play'/.test(plansSrc));
+ok('plans: help copy leads with Google Play, not Razorpay', /The green Google Play button pays inside Google Play/.test(plansSrc) && /'Use the payment button inside the plan card you want — Google Play or Razorpay\.'/.test(plansSrc));
+ok('plans: the play mark goes white on the filled button', /<PlayMark mono=\{filled \? '#FFFFFF' : undefined\} \/>/.test(plansSrc));
 ok('plans: Razorpay button uses brand colours', /razor: '#3395FF'/.test(plansSrc) && /razorShadow: '#0C2451'/.test(plansSrc));
-ok('plans: Google Play button uses brand green', /play: '#01875F'/.test(plansSrc) && /<PlayMark \/>/.test(plansSrc));
+ok('plans: Google Play button uses brand green', /play: '#01875F'/.test(plansSrc) && /<PlayMark mono=/.test(plansSrc));
 ok('plans: a spinner shows per card AND per method', /isBusy\(method, id\)/.test(plansSrc) && /paying\?\.method === method && paying\?\.plan === planId/.test(plansSrc));
 ok('plans: an unavailable method is disabled with an honest reason', /'Razorpay OFF'/.test(plansSrc) && /'Play Billing OFF'/.test(plansSrc));
 ok('plans: disabled while any payment is in flight', /disabled=\{!available \|\| busy\}/.test(plansSrc));

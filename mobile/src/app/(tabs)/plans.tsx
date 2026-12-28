@@ -47,13 +47,16 @@ import { formatDateOnly } from '@/lib/format';
 /**
  * Which method renders as the PRIMARY (left, filled) button.
  *
- * The redesign asked for Razorpay first, Google Play second. Play's payments
- * policy for digital goods still requires Google Play Billing to be offered —
- * it IS offered, on every paid card — so this is a visual-order decision only.
- * Flip this single constant to 'play' to restore Play-first without touching
- * any layout code.
+ * Google Play is the PRIMARY (solid, left) button because these plans are
+ * digital goods sold inside the app — Play's payments policy wants Play Billing
+ * leading the flow. Razorpay stays on every paid card as the outlined
+ * secondary, so UPI / card / netbanking users keep a one-tap path.
+ *
+ * Everything about emphasis derives from this one constant: button order, which
+ * button is filled, and the wording of the section subtitle. 'razorpay' puts
+ * the old order back with no layout change.
  */
-const PRIMARY_METHOD: 'razorpay' | 'play' = 'razorpay';
+const PRIMARY_METHOD: 'razorpay' | 'play' = 'play';
 
 /** Local tokens: this screen is lighter than the app's default blue header. */
 const UI = {
@@ -81,7 +84,7 @@ const UI = {
 const FAQ = [
   {
     q: 'Which payment method should I use?',
-    a: 'Razorpay is the fastest for UPI, cards, wallets and netbanking. Google Play Billing keeps the invoice, refund and cancellation history inside your own Play account — pick that if you want to manage everything from Play. Either method activates the plan automatically.',
+    a: 'The green Google Play button pays inside Google Play: the invoice, refund and cancellation history stay in your own Play account, and the plan activates automatically. The Razorpay button is there if you prefer UPI, cards, wallets or netbanking. Both activate the same plan at the same price.',
   },
   {
     q: 'When does my plan start?',
@@ -123,21 +126,21 @@ const perDay = (price: number, days: number): string => {
 /* ── brand marks (react-native-svg, the same approach as BookmarkIcon) ────── */
 
 /** Four-colour play mark. A stylised vector, not the binary brand asset. */
-function PlayMark({ size = 15 }: { size?: number }) {
+function PlayMark({ size = 15, mono }: { size?: number; mono?: string }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
-      <Polygon points="3,1.6 12,6.8 3,12" fill="#00A0FF" />
-      <Polygon points="12,6.8 22,12 3,12" fill="#FF3A44" />
-      <Polygon points="22,12 12,17.2 3,12" fill="#FFBC00" />
-      <Polygon points="3,12 12,17.2 3,22.4" fill="#00D95F" />
+      <Polygon points="3,1.6 12,6.8 3,12" fill={mono ?? '#00A0FF'} />
+      <Polygon points="12,6.8 22,12 3,12" fill={mono ?? '#FF3A44'} />
+      <Polygon points="22,12 12,17.2 3,12" fill={mono ?? '#FFBC00'} />
+      <Polygon points="3,12 12,17.2 3,22.4" fill={mono ?? '#00D95F'} />
     </Svg>
   );
 }
 
-function BoltMark({ size = 14 }: { size?: number }) {
+function BoltMark({ size = 14, color = '#FFFFFF' }: { size?: number; color?: string }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
-      <Path d="M13.2 2 L4.6 13.4 h5.6 L9 22 l8.6-11.6 h-5.6 z" fill="#FFFFFF" />
+      <Path d="M13.2 2 L4.6 13.4 h5.6 L9 22 l8.6-11.6 h-5.6 z" fill={color} />
     </Svg>
   );
 }
@@ -171,6 +174,8 @@ function Feat({ text }: { text: string }) {
 
 type PayBtnProps = {
   method: Method;
+  /** 'primary' = solid brand fill, 'secondary' = white with a brand outline. */
+  role: 'primary' | 'secondary';
   amount: number;
   renew: boolean;
   busy: boolean;
@@ -179,8 +184,10 @@ type PayBtnProps = {
   onPress: () => void;
 };
 
-function PayButton({ method, amount, renew, busy, disabled, note, onPress }: PayBtnProps) {
+function PayButton({ method, role, amount, renew, busy, disabled, note, onPress }: PayBtnProps) {
   const isRazor = method === 'razorpay';
+  const brand = isRazor ? UI.razor : UI.play;
+  const filled = role === 'primary';
   const title = `${isRazor ? 'Razorpay' : 'Google Play'} • ${formatINR(amount)}`;
   return (
     <TouchableOpacity
@@ -189,22 +196,27 @@ function PayButton({ method, amount, renew, busy, disabled, note, onPress }: Pay
       onPress={onPress}
       style={[
         S.payBtn,
-        isRazor ? S.payBtnRazor : S.payBtnPlay,
+        filled
+          ? [S.payBtnFilled, { backgroundColor: brand }, isRazor && S.payBtnNavyShadow]
+          : [S.payBtnOutline, { borderColor: brand }],
         (disabled || busy) && S.payBtnDim,
       ]}
     >
       {busy ? (
-        <ActivityIndicator size="small" color={isRazor ? '#FFFFFF' : UI.play} />
+        <ActivityIndicator size="small" color={filled ? '#FFFFFF' : brand} />
       ) : isRazor ? (
-        <BoltMark />
+        <BoltMark color={filled ? '#FFFFFF' : UI.razor} />
       ) : (
-        <PlayMark />
+        <PlayMark mono={filled ? '#FFFFFF' : undefined} />
       )}
       <View style={{ flex: 1 }}>
-        <Text style={[S.payTitle, !isRazor && S.payTitlePlay]} numberOfLines={1}>
-          {busy ? (isRazor ? 'Opening…' : 'Opening…') : title}
+        <Text style={[S.payTitle, !filled && { color: brand }]} numberOfLines={1}>
+          {busy ? 'Opening…' : title}
         </Text>
-        <Text style={[S.payNote, !isRazor && S.payNotePlay]} numberOfLines={1}>
+        <Text
+          style={[S.payNote, !filled && { color: brand, opacity: 0.85 }]}
+          numberOfLines={1}
+        >
           {disabled ? note : renew ? `Renew · ${note}` : `Pay Now · ${note}`}
         </Text>
       </View>
@@ -530,7 +542,10 @@ export default function PlansScreen() {
       <View style={S.sectionHead}>
         <View style={{ flex: 1 }}>
           <Text style={S.sectionTitle}>Choose a Plan</Text>
-          <Text style={S.sectionSub}>Pay securely via Razorpay or Google Play</Text>
+          <Text style={S.sectionSub}>
+            Pay securely via{' '}
+            {PRIMARY_METHOD === 'play' ? 'Google Play or Razorpay' : 'Razorpay or Google Play'}
+          </Text>
         </View>
         <Text style={S.sectionCount}>{Object.keys(settings.plans).length + 1} options</Text>
       </View>
@@ -625,7 +640,7 @@ export default function PlansScreen() {
 
             {plan.enabled ? (
               <View style={S.payRow}>
-                {methodOrder.map((method) => {
+                {methodOrder.map((method, index) => {
                   const available = method === 'razorpay' ? razorReady : playOn;
                   const note =
                     method === 'razorpay'
@@ -639,6 +654,7 @@ export default function PlansScreen() {
                     <PayButton
                       key={method}
                       method={method}
+                      role={index === 0 ? 'primary' : 'secondary'}
                       amount={plan.price}
                       renew={isCurrent}
                       busy={isBusy(method, id)}
@@ -772,8 +788,8 @@ export default function PlansScreen() {
         onToggle={() => setStepsOpen((v) => !v)}
       >
         {[
-          'Use the payment button inside the plan card you want — Razorpay or Google Play.',
-          'Razorpay opens UPI / card / netbanking; Google Play opens the Play purchase sheet.',
+          'Use the payment button inside the plan card you want — Google Play or Razorpay.',
+          'Google Play opens the Play purchase sheet; Razorpay opens UPI / card / netbanking.',
           'Complete the payment in that sheet. Nothing is charged twice.',
           'Your plan activates automatically — the payment id is recorded instantly.',
           'The Active Plan card at the top shows the new expiry and the days-remaining bar.',
@@ -974,20 +990,18 @@ const S = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 9,
   },
-  payBtnRazor: {
-    backgroundColor: UI.razor,
-    shadowColor: UI.razorShadow,
-    shadowOpacity: 0.28,
+  payBtnFilled: {
+    shadowColor: '#0B2545',
+    shadowOpacity: 0.24,
     shadowRadius: 9,
     shadowOffset: { width: 0, height: 5 },
     elevation: 4,
   },
-  payBtnPlay: { backgroundColor: UI.card, borderWidth: 1.5, borderColor: UI.play },
+  payBtnNavyShadow: { shadowColor: UI.razorShadow, shadowOpacity: 0.28 },
+  payBtnOutline: { backgroundColor: UI.card, borderWidth: 1.5 },
   payBtnDim: { opacity: 0.55 },
   payTitle: { color: '#FFFFFF', fontSize: 12.5, fontWeight: '900' },
-  payTitlePlay: { color: UI.play },
   payNote: { color: 'rgba(255,255,255,0.9)', fontSize: 9.5, fontWeight: '700', marginTop: 1 },
-  payNotePlay: { color: '#4B8F79' },
   playNote: { fontSize: 10, color: UI.ink3, fontWeight: '700', lineHeight: 14 },
   freeCard: { borderColor: '#E2E8F0' },
   starterCard: { borderColor: '#BFE3F2' },
