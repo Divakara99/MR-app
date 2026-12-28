@@ -493,7 +493,7 @@ ok('plans: renew vs pay-now wording follows the active plan', /renew=\{isCurrent
 // money values stay data-driven — nothing from the brief is hardcoded as a price
 ok('plans: price comes from live commerce settings, not literals', /\{formatINR\(plan\.price\)\}/.test(plansSrc) && !/₹77/.test(plansSrc) && !/₹30/.test(plansSrc));
 ok('plans: validity comes from the settings row too', /for \{plan\.validityDays\} days/.test(plansSrc));
-ok('plans: limits come from the settings row', /plan\.unlimited \? '9,999'/.test(plansSrc));
+ok('plans: limits come from the settings row, and 9999 renders as Unlimited', /function limitLabel/.test(plansSrc) && /plan\.unlimited \|\| plan\.dailyLimit >= 9999 \? 'Unlimited'/.test(plansSrc) && !/'9,999'/.test(plansSrc));
 
 // the utility list is five accordions, all collapsed by default
 ok('plans: utility list renders five accordions', (plansSrc.match(/<Accordion/g) || []).length === 5);
@@ -502,6 +502,13 @@ for (const [accState, accTitle] of [['compareOpen', 'Quick Comparison'], ['histo
 }
 ok('plans: accordion bodies only mount when open', /\{open \? <View style=\{S\.uBody\}>/.test(plansSrc));
 ok('plans: comparison still lives behind Quick Comparison', /\{\s*label: 'Payment', values: \['Not needed', 'Razorpay · Google Play'/.test(plansSrc));
+
+const sqlSrc = readFileSync(resolve(here, '../../../supabase/schema.sql'), 'utf8');
+const commerceSrc = readFileSync(resolve(libDir, 'commerce.ts'), 'utf8');
+ok('price: the TS fallback matches the live row (Starter ₹30, Pro ₹77)', /price: 30,/.test(commerceSrc) && /price: 77,/.test(commerceSrc) && !/price: 99,/.test(commerceSrc) && !/price: 31,/.test(commerceSrc));
+ok('price: the SQL fallbacks match the TS fallback (record_app_purchase rejects a mismatch)', (sqlSrc.match(/when v_plan = 'starter' then 30\b/g) || []).length === 2 && (sqlSrc.match(/\n    else 77\b/g) || []).length === 2 && !/then 99\b/.test(sqlSrc) && !/499/.test(sqlSrc));
+ok('price: an unread settings row still means ₹30 / ₹77, 30 / 90 days', /"starter":\{"price":30,"validityDays":30/.test(sqlSrc) && /"pro":\{"price":77,"validityDays":90/.test(sqlSrc));
+ok('price: the Pro validity fallback is 90 days, not 30', (sqlSrc.match(/when v_plan = 'pro' then 90\b/g) || []).length === 2);
 
 ok('plans: bottom clearance goes through the shared sheetBottomRoom helper (edge-to-edge safe)', /sheetBottomRoom\(insets\.bottom, 20\)/.test(plansSrc) && /from '\.\.\/\.\.\/lib\/layout'/.test(plansSrc));
 ok('plans: half-width button labels are measured to fit a 320dp phone', /paddingHorizontal: 6,/.test(plansSrc) && /gap: 5,/.test(plansSrc) && /payTitle: \{ color: '#FFFFFF', fontSize: 11\.5, fontWeight: '900', letterSpacing: -0\.2 \}/.test(plansSrc) && /\} \$\{formatINR\(amount\)\}`;/.test(plansSrc) && !/} • \$\{formatINR/.test(plansSrc));

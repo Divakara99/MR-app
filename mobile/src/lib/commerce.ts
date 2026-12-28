@@ -53,11 +53,20 @@ export type CommerceSettings = {
   updatedAt?: string;
 };
 
+/*
+ * Fallback only. The live prices, validity and limits always come from the
+ * app_settings 'commerce' row (Admin → Plans), which today reads
+ * Starter ₹30 / 30 days and Pro ₹77 / 90 days. Keep these numbers equal to that
+ * row: tools/smoke asserts the TypeScript default and the SQL fallbacks in
+ * supabase/schema.sql agree, because public.record_app_purchase rejects a payment
+ * whose amount does not match the price it resolves — a stale fallback here or
+ * there turns a real ₹77 purchase into a silent rejection.
+ */
 export const DEFAULT_COMMERCE_SETTINGS: CommerceSettings = {
   plans: {
     starter: {
       name: 'Starter',
-      price: 31,
+      price: 30,
       validityDays: 30,
       dailyLimit: 15,
       unlimited: false,
@@ -73,7 +82,7 @@ export const DEFAULT_COMMERCE_SETTINGS: CommerceSettings = {
     },
     pro: {
       name: 'Pro',
-      price: 99,
+      price: 77,
       validityDays: 90,
       dailyLimit: 9999,
       unlimited: true,

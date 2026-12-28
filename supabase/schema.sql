@@ -550,7 +550,9 @@ begin
   limit 1;
 
   if v_commerce is null then
-    v_commerce := '{"plans":{"starter":{"price":99,"validityDays":30,"enabled":true},"pro":{"price":499,"validityDays":30,"enabled":true}},"payment":{"upiEnabled":false,"paymentLinkEnabled":false,"bankEnabled":false}}'::jsonb;
+    -- Fallback must match the app_settings 'commerce' row (Starter 30 / 30 days,
+    -- Pro 77 / 90 days): record_app_purchase rejects p_amount <> v_price.
+    v_commerce := '{"plans":{"starter":{"price":30,"validityDays":30,"enabled":true},"pro":{"price":77,"validityDays":90,"enabled":true}},"payment":{"upiEnabled":false,"paymentLinkEnabled":false,"bankEnabled":false}}'::jsonb;
   end if;
 
   v_plan_config := coalesce(v_commerce #> array['plans', v_plan], '{}'::jsonb);
@@ -562,13 +564,14 @@ begin
   v_price := case
     when coalesce(v_plan_config->>'price', '') ~ '^[0-9]+(\.[0-9]+)?$'
       then (v_plan_config->>'price')::numeric
-    when v_plan = 'starter' then 99
-    else 499
+    when v_plan = 'starter' then 30
+    else 77
   end;
 
   v_validity_days := case
     when coalesce(v_plan_config->>'validityDays', '') ~ '^[0-9]+$'
       then least(greatest((v_plan_config->>'validityDays')::integer, 1), 3650)
+    when v_plan = 'pro' then 90
     else 30
   end;
 
@@ -875,12 +878,13 @@ begin
   v_price := case
     when coalesce(v_plan_config->>'price', '') ~ '^[0-9]+(\.[0-9]+)?$'
       then (v_plan_config->>'price')::numeric
-    when v_plan = 'starter' then 99
-    else 499
+    when v_plan = 'starter' then 30
+    else 77
   end;
   v_validity_days := case
     when coalesce(v_plan_config->>'validityDays', '') ~ '^[0-9]+$'
       then least(greatest((v_plan_config->>'validityDays')::integer, 1), 3650)
+    when v_plan = 'pro' then 90
     else 30
   end;
   v_method := case

@@ -266,6 +266,14 @@ function Accordion({ glyph, tint, title, sub, open, onToggle, children }: Accord
 }
 
 /**
+ * '9,999/day' read as a fake quota. Admin can set the daily limit to 9999 to mean
+ * unlimited, so the card says Unlimited whenever the plan is effectively uncapped.
+ */
+function limitLabel(plan: { unlimited: boolean; dailyLimit: number }): string {
+  return plan.unlimited || plan.dailyLimit >= 9999 ? 'Unlimited' : `${plan.dailyLimit}/day`;
+}
+
+/**
  * Sub-line copy, kept short enough never to ellipsize inside a half-width button:
  * 'Pay Now · In-app purchase' needs ~118px where only ~100px exists.
  */
@@ -655,9 +663,7 @@ export default function PlansScreen() {
             </View>
 
             <View style={S.featGrid}>
-              <Feat
-                text={`${plan.unlimited ? '9,999' : `${plan.dailyLimit}`}/day direct hiring contacts`}
-              />
+              <Feat text={`${limitLabel(plan)} direct hiring contacts`} />
               {plan.features.slice(0, 5).map((f) => (
                 <Feat key={f} text={f} />
               ))}
