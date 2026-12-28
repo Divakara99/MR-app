@@ -10,7 +10,7 @@
 #   • versionCode defaults to 1007 + THIS workflow's run number, and the
 #     `version_code` dispatch input overrides it for a single run. Whatever
 #     value is used MUST be strictly higher than the highest version code
-#     already present in the Play Console (currently 1015 live).
+#     already present in the Play Console (1016 is live since 28 Dec).
 #     The shell build workflow is RETIRED: never run build-shell-aab.yml
 #     again, its counter would collide with this one.
 #

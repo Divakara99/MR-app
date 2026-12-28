@@ -25,7 +25,11 @@ import { formatDateOnly } from '@/lib/format';
 const FAQ = [
   {
     q: 'When does my plan start?',
-    a: 'For UPI/bank, immediately after you tap Payment Done — Activate Plan. The expiry date appears in the Active Plan card at the top of this page.',
+    a: 'As soon as the payment is confirmed — Google Play Billing or Razorpay. The new expiry appears in the Active Plan card at the top of this page.',
+  },
+  {
+    q: 'Why is Google Play the main button?',
+    a: 'Paying inside Google Play is the safest route: refunds, cancellations and invoices stay in your Play account, and the plan activates automatically. Razorpay is kept as an optional fallback for cards, UPI, wallets and netbanking.',
   },
   {
     q: 'Can I renew before expiry?',
@@ -56,8 +60,12 @@ type Purchase = {
 /**
  * My Plan & Subscription — ONE page for everything plan-related:
  *   1. Active Plan Card (top) — plan, status badge, expiry, remaining days
- *   2. Available Plans & Benefits — cards + comparison
- *   3. Payment & activation (UPI / Link / Bank) + history
+ *   2. Plan cards — each card carries its own ▶ Pay Now button. Google Play is
+ *      the primary CTA, Razorpay is the optional line underneath. There is no
+ *      separate payment section any more: a seeker used to have to select a card
+ *      and then scroll down to a second block to find the button.
+ *   3. Comparison, history, how-it-works, FAQ and notes — all collapsed by
+ *      default so the purchase decision fits on one screen.
  * Replaces the old separate "Plans & Benefits" and "Payment & My Plan" pages.
  */
 export default function PlansScreen() {
@@ -69,6 +77,12 @@ export default function PlansScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [selectedPlan, setSelectedPlan] = useState<PaidPlanId>('starter');
   const [stepsOpen, setStepsOpen] = useState(false);
+  // The page used to be one long scroll. Everything below the plan cards is
+  // collapsed by default so a seeker sees plans + Pay buttons first.
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [faqOpen, setFaqOpen] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(false);
   const [payBusy, setPayBusy] = useState<'none' | 'play' | 'razorpay'>('none');
   const [playProduct, setPlayProduct] = useState<{ title: string; displayPrice: string } | null>(null);
 
@@ -150,17 +164,25 @@ export default function PlansScreen() {
     return false;
   };
 
+  const skuForPlan = (planId: PaidPlanId) =>
+    planId === 'pro' ? gp.proSubscriptionId : gp.starterSubscriptionId;
+
+  // Each plan card owns its own Pay button, so every helper takes the plan id
+  // explicitly instead of reading `selectedPlan` — that state would still be the
+  // previous plan inside the same tap.
   const finalizePurchase = async (
+    planId: PaidPlanId,
     method: 'Google Play' | 'Razorpay',
     reference: string,
   ): Promise<boolean> => {
+    const cfg = settings.plans[planId];
     const result = await recordStorePayment({
       role: 'seeker',
       name: profile?.name ?? '',
       mobile: profile?.mobile ?? '',
       email: profile?.email ?? '',
-      plan: selectedPlan,
-      amountInr: planCfg.price,
+      plan: planId,
+      amountInr: cfg.price,
       method,
       reference,
     });
@@ -169,20 +191,21 @@ export default function PlansScreen() {
       return false;
     }
     await load();
-    Alert.alert('Plan activated ✅', `${planCfg.name} is active. Payment ${method}: ${reference}`);
+    Alert.alert('Plan activated ✅', `${cfg.name} is active. Payment ${method}: ${reference}`);
     return true;
   };
 
-  const payViaGooglePlay = async () => {
+  const payViaGooglePlay = async (planId: PaidPlanId) => {
     if (!ensureProfile()) return;
-    if (!gp.enabled || !playSku) {
+    const sku = skuForPlan(planId);
+    if (!gp.enabled || !sku) {
       Alert.alert('Google Play Billing is OFF', 'Admin has not enabled Play Billing yet — use Razorpay.');
       return;
     }
     setPayBusy('play');
     try {
-      const { status, reference } = await purchaseOnGooglePlay(playSku);
-      if (status === 'completed' && reference) await finalizePurchase('Google Play', reference);
+      const { status, reference } = await purchaseOnGooglePlay(sku);
+      if (status === 'completed' && reference) await finalizePurchase(planId, 'Google Play', reference);
       else if (status === 'cancelled') Alert.alert('Purchase cancelled', 'No payment was made.');
       else if (status === 'unavailable') {
         Alert.alert(
@@ -195,8 +218,9 @@ export default function PlansScreen() {
     }
   };
 
-  const payViaRazorpay = async () => {
+  const payViaRazorpay = async (planId: PaidPlanId) => {
     if (!ensureProfile()) return;
+    const cfg = settings.plans[planId];
     if (!razorReady) {
       Alert.alert('Razorpay is OFF', 'Admin has not enabled Razorpay yet — use Google Play Billing.');
       return;
@@ -205,13 +229,13 @@ export default function PlansScreen() {
     try {
       const { status, reference } = await payWithRazorpay({
         keyId: payment.razorpay.keyId.trim(),
-        amountInr: planCfg.price,
-        planName: planCfg.name,
+        amountInr: cfg.price,
+        planName: cfg.name,
         buyerName: profile?.name,
         buyerEmail: profile?.email,
         buyerMobile: profile?.mobile ? `+91${profile.mobile}` : '',
       });
-      if (status === 'completed' && reference) await finalizePurchase('Razorpay', reference);
+      if (status === 'completed' && reference) await finalizePurchase(planId, 'Razorpay', reference);
       else if (status === 'cancelled') Alert.alert('Payment cancelled', 'No payment was made.');
       else if (status === 'unavailable') {
         Alert.alert('Razorpay unavailable', 'The Razorpay module is not available in this build. Use Google Play Billing.');
@@ -260,7 +284,7 @@ export default function PlansScreen() {
       </View>
 
       {/* ── 2. AVAILABLE PLANS & BENEFITS ───────────────────────────────── */}
-      <Text style={styles.sectionLabel}>2 · AVAILABLE PLANS &amp; BENEFITS</Text>
+      <Text style={styles.sectionLabel}>2 · CHOOSE A PLAN — PAY INSIDE THE CARD</Text>
       <View style={styles.planCards}>
         {/* Free card */}
         <View style={[styles.planCard, tier.tier === 'free' && styles.planCardCurrent]}>
@@ -289,11 +313,11 @@ export default function PlansScreen() {
           const isCurrent = tier.tier === id && activePaid;
           const selected = selectedPlan === id;
           return (
-            <TouchableOpacity
+            /* The card is a plain View: a TouchableOpacity wrapping the Pay buttons
+               would compete with them for the touch responder. Selection moved to
+               the badge row below, which is a deliberate, separate tap target. */
+            <View
               key={id}
-              activeOpacity={0.85}
-              disabled={!plan.enabled}
-              onPress={() => setSelectedPlan(id)}
               style={[
                 styles.planCard,
                 pro && styles.planCardPro,
@@ -306,7 +330,12 @@ export default function PlansScreen() {
                   <Text style={styles.popularRibbonText}>MOST POPULAR</Text>
                 </View>
               )}
-              <View style={styles.planBadgeRow}>
+              <TouchableOpacity
+                activeOpacity={0.8}
+                disabled={!plan.enabled}
+                onPress={() => setSelectedPlan(id)}
+                style={styles.planBadgeRow}
+              >
                 <View style={[styles.planBadge, { backgroundColor: pro ? '#7c3aed' : '#0284c7' }]}>
                   <Text style={styles.planBadgeText}>{pro ? 'PRO' : 'STARTER'}</Text>
                 </View>
@@ -319,7 +348,7 @@ export default function PlansScreen() {
                     <Text style={styles.selectedChipText}>✓ SELECTED</Text>
                   </View>
                 ) : null}
-              </View>
+              </TouchableOpacity>
               <Text style={styles.planName}>{plan.name}</Text>
               <Text style={styles.planPrice}>{formatINR(plan.price)}</Text>
               <Text style={styles.planValidity}>for {plan.validityDays} days</Text>
@@ -331,38 +360,102 @@ export default function PlansScreen() {
                   <Text key={i} style={styles.planFeat}>• {f}</Text>
                 ))}
               </View>
-              <TouchableOpacity
-                disabled={!plan.enabled}
-                onPress={() => {
-                  setSelectedPlan(id);
-                  setStepsOpen(true);
-                }}
-                style={[styles.planCta, selected && styles.planCtaSelected, !plan.enabled && { backgroundColor: '#e2e8f0' }]}
-              >
-                <Text style={[styles.planCtaText, selected && { color: '#fff' }, !plan.enabled && { color: '#94a3b8' }]}>
-                  {!plan.enabled
-                    ? 'Purchase OFF'
-                    : isCurrent
-                      ? `Renew ${plan.name}`
-                      : selected
-                        ? 'Pay below ↓'
-                        : `Select ${plan.name}`}
-                </Text>
-              </TouchableOpacity>
-            </TouchableOpacity>
+              {/* Pay lives INSIDE the card — Google Play is the primary button,
+                  Razorpay is an optional secondary line under it. */}
+              {plan.enabled ? (
+                gp.enabled && skuForPlan(id) ? (
+                  <TouchableOpacity
+                    disabled={payBusy !== 'none'}
+                    onPress={() => {
+                      setSelectedPlan(id);
+                      void payViaGooglePlay(id);
+                    }}
+                    activeOpacity={0.85}
+                    style={[styles.planCta, styles.planCtaPlay]}
+                  >
+                    {payBusy === 'play' && selected ? (
+                      <ActivityIndicator color="#fff" />
+                    ) : (
+                      <Text style={styles.planCtaPlayText}>
+                        {payBusy === 'play' && selected
+                          ? 'Opening Google Play…'
+                          : `▶  ${isCurrent ? 'Renew' : 'Pay Now'} ${formatINR(plan.price)} · Google Play`}
+                      </Text>
+                    )}
+                    <Text style={styles.planCtaPlayNote}>
+                      {selected && playProduct?.displayPrice
+                        ? `${playProduct.displayPrice} charged by Google · ${plan.validityDays} days`
+                        : `Google Play in-app purchase · ${plan.validityDays} days, activates instantly`}
+                    </Text>
+                  </TouchableOpacity>
+                ) : razorReady ? (
+                  <TouchableOpacity
+                    disabled={payBusy !== 'none'}
+                    onPress={() => {
+                      setSelectedPlan(id);
+                      void payViaRazorpay(id);
+                    }}
+                    activeOpacity={0.85}
+                    style={[styles.planCta, styles.planCtaRazor]}
+                  >
+                    {payBusy === 'razorpay' && selected ? (
+                      <ActivityIndicator color="#fff" />
+                    ) : (
+                      <Text style={styles.planCtaPlayText}>
+                        {payBusy === 'razorpay' && selected
+                          ? 'Opening Razorpay…'
+                          : `🪙  ${isCurrent ? 'Renew' : 'Pay Now'} ${formatINR(plan.price)} · Razorpay`}
+                      </Text>
+                    )}
+                    <Text style={styles.planCtaPlayNote}>
+                      Cards, UPI, wallets, netbanking · {plan.validityDays} days
+                    </Text>
+                  </TouchableOpacity>
+                ) : (
+                  <View style={[styles.planCta, { backgroundColor: '#e2e8f0' }]}>
+                    <Text style={[styles.planCtaText, { color: '#94a3b8' }]}>Payments unavailable yet</Text>
+                  </View>
+                )
+              ) : (
+                <View style={[styles.planCta, { backgroundColor: '#e2e8f0' }]}>
+                  <Text style={[styles.planCtaText, { color: '#94a3b8' }]}>Purchase OFF</Text>
+                </View>
+              )}
+              {plan.enabled && gp.enabled && skuForPlan(id) && razorReady ? (
+                <TouchableOpacity
+                  disabled={payBusy !== 'none'}
+                  onPress={() => {
+                    setSelectedPlan(id);
+                    void payViaRazorpay(id);
+                  }}
+                  activeOpacity={0.75}
+                  style={styles.planAltPay}
+                >
+                  <Text style={styles.planAltPayText}>
+                    {payBusy === 'razorpay' && selected
+                      ? 'Opening Razorpay…'
+                      : `🪙  Pay ${formatINR(plan.price)} with Razorpay instead`}
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
           );
         })}
       </View>
 
       {/* Quick comparison */}
       <View style={styles.tableCard}>
-        <View style={styles.tableHead}>
-          <Text style={styles.stepLabel}>QUICK COMPARISON</Text>
-          <Text style={styles.h2Small}>
-            Difference between Free, {settings.plans.starter.name} and {settings.plans.pro.name}
-          </Text>
-        </View>
-        {[
+        <TouchableOpacity activeOpacity={0.85} onPress={() => setCompareOpen((v) => !v)} style={styles.tableHead}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.stepLabel}>QUICK COMPARISON</Text>
+            <Text style={styles.h2Small}>
+              Free vs {settings.plans.starter.name} vs {settings.plans.pro.name} — tap to{' '}
+              {compareOpen ? 'hide' : 'compare'}
+            </Text>
+          </View>
+          <Text style={styles.collapseChevron}>{compareOpen ? '▴' : '▾'}</Text>
+        </TouchableOpacity>
+        {compareOpen ? ([
           { label: 'Price', values: ['₹0', `${formatINR(settings.plans.starter.price)}`, `${formatINR(settings.plans.pro.price)}`] },
           {
             label: 'Validity',
@@ -378,7 +471,10 @@ export default function PlansScreen() {
           },
           { label: 'Phone & email', values: ['Unlock with ads', 'Open directly', 'Open directly'] },
           { label: 'Ads', values: ['Browse + reveal ads', 'No browse/reveal ads', 'No browse/reveal ads'] },
-          { label: 'Payment', values: ['Not needed', 'UPI / Link / Bank / Play', 'UPI / Link / Bank / Play'] },
+          {
+            label: 'Payment',
+            values: ['Not needed', 'Google Play · Razorpay', 'Google Play · Razorpay'],
+          },
           {
             label: 'Best for',
             values: ['Trying the app', 'Regular daily applications', 'Serious daily job hunting'],
@@ -392,76 +488,25 @@ export default function PlansScreen() {
               </Text>
             ))}
           </View>
-        ))}
-      </View>
-
-      {/* ── 3. PAYMENT & ACTIVATION ─────────────────────────────────────── */}
-      <Text style={styles.sectionLabel}>3 · PAY {formatINR(planCfg.price)} &amp; ACTIVATE {planCfg.name.toUpperCase()}</Text>
-      <View style={styles.payCard}>
-        <Text style={styles.payStepTitle}>Choose how to pay — Google Play or Razorpay</Text>
-        <Text style={styles.methodHint}>
-          Plan: {planCfg.name} • Amount: {formatINR(planCfg.price)} • Validity: {planCfg.validityDays} days. The
-          expiry date is added on top of your current plan when you renew.
-        </Text>
-
-        <TouchableOpacity
-          style={[styles.payBtn, styles.payBtnPlay, payBusy !== 'none' && { opacity: 0.55 }]}
-          disabled={payBusy !== 'none'}
-          onPress={() => void payViaGooglePlay()}
-          activeOpacity={0.85}
-        >
-          {payBusy === 'play' ? <ActivityIndicator color="#fff" /> : null}
-          <Text style={styles.payBtnText}>
-            {payBusy === 'play'
-              ? 'Opening Google Play…'
-              : playProduct
-                ? `▶  Google Play — ${playProduct.displayPrice || formatINR(planCfg.price)}`
-                : '▶  Pay with Google Play Billing'}
-          </Text>
-          {playProduct ? <Text style={styles.payBtnSub}>{playProduct.title}</Text> : null}
-          <Text style={styles.payBtnNote}>
-            In-app purchase on this device — safest option. Google handles the payment; your plan activates
-            automatically after the purchase.
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.payBtn, styles.payBtnRazor, payBusy !== 'none' && { opacity: 0.55 }]}
-          disabled={payBusy !== 'none'}
-          onPress={() => void payViaRazorpay()}
-          activeOpacity={0.85}
-        >
-          {payBusy === 'razorpay' ? <ActivityIndicator color="#fff" /> : null}
-          <Text style={styles.payBtnText}>
-            {payBusy === 'razorpay' ? 'Opening Razorpay…' : '🪙  Pay with Razorpay'}
-          </Text>
-          <Text style={styles.payBtnNote}>
-            Cards, UPI, wallets and netbanking inside Razorpay's secure checkout. Your plan activates
-            automatically after payment.
-          </Text>
-        </TouchableOpacity>
-
-        {!gp.enabled && !razorReady ? (
-          <Text style={styles.noMethod}>
-            Online payment is not enabled right now. Admin enables Google Play Billing or Razorpay from the
-            Admin dashboard — please check back soon.
-          </Text>
-        ) : null}
-        <Text style={styles.fineprint}>
-          Activation is automatic and instant for genuine payments. Each payment id can be used only once.
-          Never share payment screens with anyone.
-        </Text>
-        {tier.tier !== 'free' ? (
-          <Text style={styles.renewNote}>
-            Renewing the same plan extends from your current expiry — the server adds the new validity on top.
-          </Text>
+        ))
         ) : null}
       </View>
 
       {/* Payment history */}
       <View style={styles.payCard}>
-        <Text style={styles.payStepTitle}>Payment history</Text>
-        {purchases.length === 0 ? (
+        <TouchableOpacity activeOpacity={0.85} onPress={() => setHistoryOpen((v) => !v)} style={styles.collapseHead}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.payStepTitle}>Payment history</Text>
+            <Text style={styles.collapseSub}>
+              {purchases.length === 0
+                ? 'No payments yet — tap to read how they are recorded'
+                : `${purchases.length} payment${purchases.length === 1 ? '' : 's'} • tap to ${historyOpen ? 'hide' : 'view'}`}
+            </Text>
+          </View>
+          <Text style={styles.collapseChevron}>{historyOpen ? '▴' : '▾'}</Text>
+        </TouchableOpacity>
+        {historyOpen ? (
+        purchases.length === 0 ? (
           <Text style={styles.noMethod}>
             No payments yet. Your Starter and Pro payments will be listed here with transaction IDs and
             expiry dates.
@@ -496,7 +541,8 @@ export default function PlansScreen() {
               </View>
             </View>
           ))
-        )}
+        )
+        ) : null}
       </View>
 
       {/* How payment works */}
@@ -516,11 +562,15 @@ export default function PlansScreen() {
       {stepsOpen ? (
         <View style={styles.stepsCard}>
           {[
-            'Select your plan in section 2 above.',
-            'Pick Google Play Billing (in-app, safest) or Razorpay (cards / UPI / wallet).',
+            'Use the ▶ Pay Now button inside the plan card you want.',
+            'Google Play Billing is the primary option (cards / UPI / wallet stay available through Razorpay).',
             'Complete the payment in the Play or Razorpay sheet.',
             'Your plan activates automatically — the payment id is recorded instantly.',
             'The Active Plan card at the top shows the new expiry and days remaining.',
+            'Activation is automatic and instant for genuine payments. Each payment id can be used only once — never share payment screens with anyone.',
+            tier.tier !== 'free'
+              ? 'Renewing the same plan extends from your current expiry — the server adds the new validity on top.'
+              : 'You are on Free; a paid plan starts as soon as the payment is recorded.',
           ].map((st, i) => (
             <View key={i} style={styles.stepRow}>
               <View style={styles.stepNum}>
@@ -533,8 +583,14 @@ export default function PlansScreen() {
       ) : null}
 
       {/* FAQ */}
-      <Text style={styles.stepLabelViolet}>COMMON QUESTIONS</Text>
-      <Text style={styles.h2}>Plan and payment doubts — clear answers</Text>
+      <TouchableOpacity activeOpacity={0.85} onPress={() => setFaqOpen((v) => !v)} style={styles.collapseHead}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.stepLabelViolet}>COMMON QUESTIONS</Text>
+          <Text style={styles.h2}>Plan and payment doubts — clear answers</Text>
+        </View>
+        <Text style={styles.collapseChevron}>{faqOpen ? '▴' : '▾'}</Text>
+      </TouchableOpacity>
+      {faqOpen ? (
       <View style={styles.faqGrid}>
         {FAQ.map((item) => (
           <View key={item.q} style={styles.faqCard}>
@@ -543,8 +599,18 @@ export default function PlansScreen() {
           </View>
         ))}
       </View>
+      ) : null}
 
       {/* Notes */}
+      <TouchableOpacity activeOpacity={0.85} onPress={() => setNotesOpen((v) => !v)} style={styles.collapseHead}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.stepLabel}>GOOD TO KNOW</Text>
+          <Text style={styles.collapseSub}>Contact protection and vacancy verification — tap to {notesOpen ? 'hide' : 'read'}</Text>
+        </View>
+        <Text style={styles.collapseChevron}>{notesOpen ? '▴' : '▾'}</Text>
+      </TouchableOpacity>
+      {notesOpen ? (
+        <>
       <View style={[styles.noteCard, { borderColor: '#e2e8f0', backgroundColor: '#fff' }]}>
         <Text style={styles.noteTitle}>Why are contacts protected?</Text>
         <Text style={styles.noteBody}>
@@ -559,6 +625,8 @@ export default function PlansScreen() {
           <Text style={styles.bold}>M Divakar Reddy</Text>.
         </Text>
       </View>
+        </>
+      ) : null}
 
       <View style={{ height: 36 }} />
     </ScrollView>
@@ -582,6 +650,24 @@ const styles = StyleSheet.create({
   activeDays: { color: '#16a34a', fontWeight: '900' },
   activeSub: { fontSize: 12.5, color: '#475569', lineHeight: 18.5, fontWeight: '600' },
   planCards: { gap: 12 },
+  planCtaPlay: { backgroundColor: '#0f172a', alignItems: 'flex-start', gap: 3 },
+  planCtaRazor: { backgroundColor: '#075985', alignItems: 'flex-start', gap: 3 },
+  planCtaPlayText: { color: '#fff', fontSize: 14.5, fontWeight: '900' },
+  planCtaPlayNote: { color: '#cbd5e1', fontSize: 10.5, fontWeight: '600', lineHeight: 14 },
+  planAltPay: { paddingVertical: 8, alignItems: 'center' },
+  planAltPayText: { color: '#0369a1', fontSize: 12.5, fontWeight: '800', textDecorationLine: 'underline' },
+  collapseHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#fff',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    padding: 14,
+  },
+  collapseSub: { fontSize: 11.5, color: '#64748b', fontWeight: '700', marginTop: 2 },
+  collapseChevron: { fontSize: 15, fontWeight: '900', color: '#0369a1' },
   planCard: { backgroundColor: '#fff', borderRadius: 18, borderWidth: 1.5, borderColor: '#e2e8f0', padding: 16, gap: 8 },
   planCardCurrent: { borderColor: '#86efac', borderWidth: 2 },
   planCardPro: { borderColor: '#ddd6fe' },

@@ -430,7 +430,7 @@ const walkSheets = (dir) => {
   }
 };
 walkSheets(resolve(here, '../../src'));
-ok('build is identifiable in-app', readFileSync(resolve(here, '../../app.json'), 'utf8').includes('"version": "1.2.2"') && readFileSync(resolve(libDir, 'theme.ts'), 'utf8').includes("APP_VERSION = '1.2.2'"));
+ok('build is identifiable in-app', readFileSync(resolve(here, '../../app.json'), 'utf8').includes('"version": "1.2.3"') && readFileSync(resolve(libDir, 'theme.ts'), 'utf8').includes("APP_VERSION = '1.2.3'"));
 // ── the REAL cause of the covered footer: the list could not shrink ───────
 ok('filter list can shrink inside the capped sheet', /modalList: \{ flexGrow: 0, flexShrink: 1 \}/.test(feedSrc));
 ok('ticket list can shrink inside the capped sheet', /sheetScroll: \{ flexGrow: 0, flexShrink: 1 \}/.test(ticketsSrc));
@@ -446,6 +446,38 @@ for (const [name, src] of [['filters', feedSrc], ['tickets', ticketsSrc], ['prof
 }
 ok('no sheet scroll region is rigid', rigidScrolls.length === 0, rigidScrolls.join(', '));
 ok('no sheet adds a raw inset without the shared helper', sheetStrays.length === 0, sheetStrays.join(' | '));
+
+// ── Job Seeker plans page: pay inside the card, Google Play first ───────────
+const plansSrc = readFileSync(resolve(here, '../../src/app/(tabs)/plans.tsx'), 'utf8');
+ok('plans: no "pay below" bounce', !/Pay below/.test(plansSrc));
+ok('plans: standalone payment section removed', !/3 · PAY/.test(plansSrc));
+ok('plans: Google Play is the primary in-card button', /· Google Play`}/.test(plansSrc));
+ok('plans: Razorpay is an optional secondary line', /with Razorpay instead/.test(plansSrc));
+ok('plans: Razorpay falls back to primary only when Play is off', /razorReady \? \(\n\s+<TouchableOpacity/.test(plansSrc));
+ok('plans: pay helpers take an explicit plan id', /payViaGooglePlay\(id\)/.test(plansSrc) && /payViaRazorpay\(id\)/.test(plansSrc));
+ok('plans: no helper still reads stale selectedPlan', !/payViaGooglePlay\(\)/.test(plansSrc) && !/payViaRazorpay\(\)/.test(plansSrc));
+ok('plans: amount recorded is the tapped plan price', /plan: planId,\n\s+amountInr: cfg\.price,/.test(plansSrc));
+ok('plans: card is a View so its buttons get the tap', /<View\s+key=\{id\}\s+style=\{\[/.test(plansSrc));
+ok('plans: selection moved to the badge row', /onPress=\{\(\) => setSelectedPlan\(id\)\}\n\s+style=\{styles\.planBadgeRow\}/.test(plansSrc));
+for (const st of ['compareOpen', 'historyOpen', 'faqOpen', 'notesOpen']) {
+  const setter = `set${st.charAt(0).toUpperCase()}${st.slice(1)}`;
+  ok(`plans: ${st} starts collapsed`, new RegExp(`const \\[${st}, ${setter}\\] = useState\\(false\\)`).test(plansSrc));
+}
+ok('plans: comparison table is behind a toggle', /\{compareOpen \? \(\[/.test(plansSrc));
+ok('plans: payment history is behind a toggle', /\{historyOpen \? \(/.test(plansSrc));
+ok('plans: FAQ is behind a toggle', /\{faqOpen \? \(/.test(plansSrc));
+ok('plans: fine print survived the section removal', /Each payment id can be used only once/.test(plansSrc) && /extends from your current expiry/.test(plansSrc));
+ok('plans: comparison no longer advertises UPI', !/UPI \/ Link \/ Bank/.test(plansSrc));
+
+// ── Admin: Google Play wiring is locked behind a confirmed ✏️ edit ──────────
+const commerceUiSrc = readFileSync(resolve(here, '../../src/components/CommerceEditor.tsx'), 'utf8');
+ok('admin: play setup locked by default', /const \[gpUnlocked, setGpUnlocked\] = useState\(false\)/.test(commerceUiSrc));
+ok('admin: unlocking asks first', /Alert\.alert\(\s*'Unlock Google Play Billing setup\?'/.test(commerceUiSrc));
+ok('admin: the cancel option keeps it locked', /\{ text: 'Keep locked', style: 'cancel' \}/.test(commerceUiSrc));
+ok('admin: all five id/package fields are read-only while locked', (commerceUiSrc.match(/editable=\{gpUnlocked\}/g) || []).length === 5);
+ok('admin: the ON toggle cannot be flipped by mistake', /disabled=\{!gpUnlocked\}/.test(commerceUiSrc));
+ok('admin: the block re-locks after a successful save', /setGpUnlocked\(false\); \/\/ live payment wiring goes back behind the lock/.test(commerceUiSrc));
+ok('admin: ToggleRow honours disabled', /disabled=\{disabled\}/.test(commerceUiSrc));
 
 console.log(`\n${pass} passed, ${fail} failed\n`);
 process.exit(fail === 0 ? 0 : 1);
