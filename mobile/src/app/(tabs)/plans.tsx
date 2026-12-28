@@ -91,7 +91,7 @@ const FAQ = [
   },
   {
     q: 'Does my plan renew automatically?',
-    a: 'The Google Play button is a recurring purchase: Play charges the same amount at the end of each plan period (Starter every 30 days, Pro every 90 days) and your expiry extends by that period, until you cancel in Google Play › Subscriptions. The Razorpay button is a one-time payment that never renews — when it ends you are back on the Free plan automatically.',
+    a: 'No. Both Play plans are prepaid: Google charges once, your plan runs for its full period, and nothing is ever charged again on its own. When the period ends you drop back to the Free plan automatically, and you can buy the next period yourself from this screen — or extend the current one on the Google Play subscription page. Razorpay works the same way: a single payment, no recurring charge.',
   },
   {
     q: 'When does my plan start?',
@@ -278,17 +278,20 @@ function limitLabel(plan: { unlimited: boolean; dailyLimit: number }): string {
 }
 
 /**
- * Google Play's subscriptions policy wants the renewal terms visible BEFORE the
- * user taps pay. Both Play products here are base plans that renew on the plan
- * period, so each card states amount + period + where to cancel. Everything is
- * derived from the settings row: if Admin edits the amount or the plan period in
- * Admin > Plans, this line changes with it and can never drift from what Google
- * actually charges. No money value is ever written into this file.
+ * Play's policy wants the billing terms visible BEFORE the user taps pay — and
+ * for these products the honest terms are PREPAID, not recurring. The Console
+ * base plans read "1 month, prepaid" (starter-prepaid) and "3 months, prepaid"
+ * (pro-plan-3m): Google charges once, the plan lasts validityDays, and nothing is
+ * charged again automatically. Claiming "auto-renews" here would misstate the
+ * subscription terms, which Google treats as seriously as omitting them.
+ *
+ * Amount and period are derived from the settings row, so an Admin edit updates
+ * this line too. No money value is ever written into this file.
  */
-function renewTerms(plan: { price: number; validityDays: number }): string {
-  return `Auto-renews every ${plan.validityDays} days at ${formatINR(
-    plan.price
-  )} until you cancel — turn it off in Google Play › Subscriptions.`;
+function prepaidTerms(plan: { price: number; validityDays: number }): string {
+  return `Prepaid: ${formatINR(plan.price)} covers ${
+    plan.validityDays
+  } days and is never charged again automatically. Buy the next period yourself, or extend it in Google Play › Subscriptions.`;
 }
 
 /**
@@ -723,7 +726,7 @@ export default function PlansScreen() {
             )}
 
             {plan.enabled && playOn ? (
-              <Text style={S.renewNote}>{renewTerms(plan)}</Text>
+              <Text style={S.termsNote}>{prepaidTerms(plan)}</Text>
             ) : null}
 
             {plan.enabled && playOn && id === selectedPlan && playProduct?.displayPrice ? (
@@ -1058,7 +1061,7 @@ const S = StyleSheet.create({
   payTitle: { color: '#FFFFFF', fontSize: 11.5, fontWeight: '900', letterSpacing: -0.2 },
   payNote: { color: 'rgba(255,255,255,0.9)', fontSize: 9.5, fontWeight: '700', marginTop: 1 },
   playNote: { fontSize: 10, color: UI.ink3, fontWeight: '700', lineHeight: 14 },
-  renewNote: { fontSize: 9.5, color: '#64748B', fontWeight: '700', lineHeight: 13 },
+  termsNote: { fontSize: 9.5, color: '#64748B', fontWeight: '700', lineHeight: 13 },
   freeCard: { borderColor: '#E2E8F0' },
   starterCard: { borderColor: '#BFE3F2' },
   proCard: { borderColor: '#DCDFFB' },
