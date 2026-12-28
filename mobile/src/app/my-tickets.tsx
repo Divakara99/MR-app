@@ -47,6 +47,8 @@ const FILTERS: { key: FilterKey; label: string }[] = [
 ];
 
 
+const SHEET_FLOOR = 24; // dp: smallest bottom room kept under any sheet
+
 export default function MyTicketsScreen() {
   const [tickets, setTickets] = useState<SupportTicket[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -248,7 +250,7 @@ export default function MyTicketsScreen() {
         <KeyboardAvoidingView style={styles.sheetWrap} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={() => setOpenTicket(null)} />
           {openTicket ? (
-            <View style={[styles.sheet, { paddingBottom: 12 + Math.max(insets.bottom, 8) }]}>
+            <View style={[styles.sheet, { paddingBottom: 10 + Math.max(insets.bottom, SHEET_FLOOR) }]}>
               <View style={styles.sheetHead}>
                 <Text style={styles.sheetTitle}>{openTicket.ticketNo ?? openTicket.id}</Text>
                 <TouchableOpacity onPress={() => setOpenTicket(null)} hitSlop={12}>

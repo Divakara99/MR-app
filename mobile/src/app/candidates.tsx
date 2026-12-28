@@ -10,7 +10,7 @@ import {
   View,
 } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { markCandidateRequested, readRequestedIds } from '@/lib/contactRequests';
 import { useAuth } from '@/context/auth';
 import { checkIsAdmin } from '@/lib/admin';
 import { supabase } from '@/lib/supabase';
@@ -29,8 +29,6 @@ type Candidate = { id: string; code: string; profile: CandidateProfile };
 
 type OwnProfile = { name?: string; mobile?: string; email?: string };
 
-const REQUESTED_KEY = 'pjs_requested_candidates';
-
 const getRoleLabel = (role: string) => role || 'Role not filled';
 
 export default function CandidatesScreen() {
@@ -43,12 +41,12 @@ export default function CandidatesScreen() {
   const [refreshing, setRefreshing] = useState(false);
 
   const fetchAll = useCallback(async () => {
-    const [rows, req, profiles] = await Promise.all([
+    const [rows, localRequested, profiles] = await Promise.all([
       supabase.rpc('list_anonymous_candidate_profiles'),
-      AsyncStorage.getItem(REQUESTED_KEY).catch(() => null),
+      readRequestedIds(),
       supabase.rpc('list_auth_profiles_for_current_user'),
     ]);
-    if (Array.isArray(req)) setRequested(req as string[]);
+    setRequested(localRequested);
     if (Array.isArray(profiles.data) && profiles.data.length > 0) {
       const me = profiles.data[0] as { role: string; name?: string; mobile?: string; email?: string };
       setRole(me.role ?? '');
@@ -118,11 +116,9 @@ export default function CandidatesScreen() {
 
   const requestContact = async (candidate: Candidate) => {
     if (requested.includes(candidate.id)) return;
-    const next = [...requested, candidate.id];
-    setRequested(next);
-    try {
-      await AsyncStorage.setItem(REQUESTED_KEY, JSON.stringify(next));
-    } catch { /* ignore */ }
+    // optimistic: the chip flips before the network call returns
+    setRequested([...requested, candidate.id]);
+    await markCandidateRequested(candidate.id);
 
     // Persist to the server so Admin actually sees the request.
     try {
@@ -257,8 +253,10 @@ export default function CandidatesScreen() {
                   <Text style={styles.avatarText}>👤</Text>
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.code} numberOfLines={1}>Candidate {c.code}</Text>
-                  <Text style={styles.codeSub} numberOfLines={1}>
+                  {/* Full candidate ID, never truncated — the tag beside it is
+                      allowed to shrink instead of cutting the heading short. */}
+                  <Text style={styles.code}>Candidate {c.code}</Text>
+                  <Text style={styles.codeSub}>
                     {getRoleLabel(p.desiredRole ?? '')} • {p.city || 'City not filled'}
                     {p.state ? `, ${p.state}` : ''}
                   </Text>
@@ -367,7 +365,7 @@ const styles = StyleSheet.create({
   avatarText: { fontSize: 18 },
   code: { fontSize: 15, fontWeight: '900', color: '#0f172a' },
   codeSub: { fontSize: 12, color: '#64748b', fontWeight: '700', marginTop: 2 },
-  typeTag: { borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4 },
+  typeTag: { borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4, flexShrink: 0 },
   typeText: { fontSize: 9.5, fontWeight: '900', letterSpacing: 0.4 },
   tagRow: { flexDirection: 'row', gap: 7, flexWrap: 'wrap' },
   tag: { backgroundColor: '#e0f2fe', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4 },

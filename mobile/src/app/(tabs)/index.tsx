@@ -102,6 +102,8 @@ function FilterGroup({
   );
 }
 
+const SHEET_FLOOR = 24; // dp: smallest bottom room kept under any sheet
+
 export default function JobFeedScreen() {
   const router = useRouter();
   // The filter sheet is a Modal (no inherited SafeAreaView), so its
@@ -396,7 +398,7 @@ export default function JobFeedScreen() {
           activeOpacity={1}
           onPress={() => setFiltersOpen(false)}
         >
-          <View style={[styles.modalSheet, { paddingBottom: 20 + Math.max(insets.bottom, 8) }]}>
+          <View style={[styles.modalSheet, { paddingBottom: 16 + Math.max(insets.bottom, SHEET_FLOOR) }]}>
             <TouchableOpacity activeOpacity={1} onPress={() => undefined}>
               <View style={styles.modalHandle} />
               <View style={styles.modalHeader}>
