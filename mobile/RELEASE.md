@@ -15,8 +15,11 @@ shell's listing needs changing in Play Console.
 | Who sees ads | Admin never · paid Starter/Pro seeker never · recruiter + free seeker yes | `mobile/src/lib/adRules.ts` |
 | versionCode | 1007 + run number of *Build Expo AAB* (first build 1008, then 1009, …) | CI stamps it; `app.json` fallback 1008 |
 
-Play currently has versionCode **1017** (`1.2.3`), so **1018** is the lowest
-valid next code — every upload must be higher than anything Play has seen
+Build **1018** (`1.2.4`) compiled successfully but was **never uploaded** — it
+predated the ₹77 fallback fix, the Unlimited quota label and the prepaid billing
+disclosure. The current upload target is **1019** (`1.2.5`). Every upload must
+still be higher than anything Play has actually seen: 1017 is the last one that
+was, so anything above 1017 is valid. — every upload must be higher than anything Play has seen
 before. Bump `app.json` (`version` + `versionCode`) and `APP_VERSION` in
 `src/lib/theme.ts` together: the smoke harness asserts the two agree, because
 that string is the only way a tester can tell which build is installed.
