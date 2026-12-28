@@ -46,9 +46,11 @@ FOR JOB SEEKERS
 • Browse verified vacancies with HQ, city, state, experience, CTC and qualification filters
 • Save jobs and apply in one tap
 • Free plan: 3 daily full-contact unlocks through sponsored ads, plus 7 extra jobs per day
-• Starter ₹99/month: 15 direct contacts per day, no reveal ads, unmasked phone and email, WhatsApp contact, AI resume builder
-• Pro ₹499/month: unlimited direct contacts, recruiter chat, interview prep AI, featured profile and salary insights
-• AI Assistant for resume, interview, salary and career guidance
+• Starter ₹30 for 30 days: hiring phone number and email open directly, no ads while browsing vacancies and no ads to reveal contacts, Call and WhatsApp buttons on listings
+• Pro ₹77 for 90 days: the same direct contact access, the value pick for an urgent or heavy daily search
+• Both plans are one-time prepaid purchases — nothing is charged again automatically
+• AI Assistant for resume, interview, salary and career guidance, included for every plan
+• Paid plans remove browsing and contact-reveal ads; Apply Now still shows one sponsored ad
 • Google or mobile/email login — stay logged in until you log out
 
 FOR RECRUITERS
@@ -98,13 +100,15 @@ Screenshot shot-list (capture on a phone or narrow browser window, final build):
 - Tags: Business, Productivity
 - Contact email: your support email (the app's registered support email)
 - Privacy policy: `https://pharmajobssales.in/privacy-policy.html`
-- Ads: **Contains ads** once AdSense/direct ad slots are live (declare honestly; update later if needed)
+- Ads: **Contains ads — YES.** AdMob is live in production: banner strips for Free-plan Job Seekers and all Recruiters, plus opt-in rewarded video unlocks. (Publisher `pub-3694622521401615`, app `ca-app-pub-3694622521401615~3240843484`, `app-ads.txt` served and verified.)
+- **In-app purchases: YES.** Starter ₹30 / 30 days and Pro ₹77 / 90 days through Google Play Billing. Both Console base plans (`starter-prepaid`, `pro-plan-3m`) are type **prepaid** → no automatic renewal, so do NOT describe recurring billing in the listing.
+- Prices live in `app_settings.commerce` (Admin → Plans). If Admin changes them, this file, the listing text and the Console prices must all move together — the app reads the row at runtime and never hardcodes a price.
 
 **Content rating (IARC questionnaire)**
 - Age: 18+ (Terms state 18+; employment service)
 - Violence, horror, fear, sex, gambling, weapons, drugs, language: **None**
 - User interaction: users communicate via support tickets / contact requests (through Admin, not open chat)
-- Monetization: in-app subscriptions (Google Play Billing) + ads
+- Monetization: in-app purchases (Google Play Billing, **prepaid** base plans) + ads
 - Expect rating: **Everyone / Teen** (jobs content) — questionnaire output decides
 
 **Data safety (must match privacy policy)**
@@ -115,13 +119,17 @@ Screenshot shot-list (capture on a phone or narrow browser window, final build):
 | Support ticket content, AI chat prompts | Support & AI features | Optional |
 | Purchases (plan, reference, Google order IDs) | Subscriptions & billing | Optional |
 | App activity (saved jobs, applies, unlocks) | Core features | Optional |
+| Advertising identifiers — Android advertising ID, app-install info, device/OS/app version, IP-derived coarse region | **Advertising or marketing** (Google AdMob) | Not required · **Shared with Google: Yes** |
 | Device/browser technical data | Security & basic analytics | — |
 
-Not collected: precise location, photos, contacts, SMS. Transferred/sold: **No**. Deletion: in-app account-deletion request + Admin approval (as per policy).
+Not collected: precise **location** (AdMob derives a coarse region from the IP address — that is not "precise location", and the advertising row above is where it belongs), photos, contacts, SMS. Transferred/sold: **No**. Deletion: in-app account-deletion request + Admin approval (as per policy), plus `pharmajobssales.in/account-deletion.html`.
+
+Ad personalisation opt-out is **Google's own control** (Settings › Google › Ads › "Opt out of Ads Personalisation"), and it is documented in the policy — there is no in-app ads switch yet, so answer **"No"** to the Data safety question asking whether users can request deletion/opt-out of ad data in-app until one ships.
 
 **Target audience**
-- Age groups: 18–20, 21–24, 25–34, 35–44, 45+ (all adults)
+- Tick **only** the adult brackets (18–20, 21–24, 25–34, 35–44, 45+). Leave **Under 13, 13–15 and 16–17 unticked** — ticking any under-18 bracket drags in the Families policy, a self-certification form and AdMob personalisation restrictions that this app does not meet.
 - Store listing directed to children: **No**
+- Consistency check (all three must agree): policy **Children** section says *"intended for users who are 18 years or older"* ✅ · IARC answers were filled for an adult audience ✅ · this screen must say adults only ✅
 
 ---
 
