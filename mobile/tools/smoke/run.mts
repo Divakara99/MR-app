@@ -472,6 +472,28 @@ ok('plans: comparison no longer advertises UPI', !/UPI \/ Link \/ Bank/.test(pla
 ok('plans: Free card discloses banner ads', /• Banner ads while browsing vacancies/.test(plansSrc));
 ok('plans: paid plans still promise no browse/reveal ads', /no browse\/reveal ads/.test(plansSrc));
 
+// ── AdMob publisher identity must match across app, ad units and the site ───
+// A mismatched or undeployed app-ads.txt is a documented cause of AdMob's
+// "Limited ad serving", and it is invisible in the app itself.
+const repoRoot = resolve(here, '../../..');
+const aaptSrc = readFileSync(resolve(repoRoot, 'public/app-ads.txt'), 'utf8');
+const aaptLines = aaptSrc.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
+ok('app-ads.txt: exactly one directive line', aaptLines.length === 1, aaptLines.join(' | '));
+ok('app-ads.txt: google.com DIRECT with the IAB signature', /^google\.com,\s*pub-\d{16},\s*DIRECT,\s*f08c47fec0942fa0$/.test(aaptLines[0]), aaptLines[0]);
+// app.json carries // comments (Expo tolerates them), so read it as text.
+const appJsonSrc = readFileSync(resolve(here, '../../app.json'), 'utf8');
+const admobAppId = (appJsonSrc.match(/"androidAppId"\s*:\s*"([^"]+)"/) ?? [])[1] ?? '';
+const pubFromApp = (admobAppId.match(/ca-app-pub-(\d{16})~/) ?? [])[1] ?? '';
+const pubFromFile = aaptLines[0].match(/pub-(\d{16})/)?.[1] ?? '';
+ok('app-ads.txt: publisher id == AdMob app id in app.json', !!pubFromApp && pubFromFile === pubFromApp, `${pubFromFile} vs ${pubFromApp}`);
+const adsLibSrc = readFileSync(resolve(libDir, 'ads.ts'), 'utf8');
+const pubFromUnits = new Set([...adsLibSrc.matchAll(/ca-app-pub-(\d{16})\//g)].map((m) => m[1]));
+ok('every ad unit id uses the same publisher', pubFromUnits.size === 1 && pubFromUnits.has(pubFromFile), [...pubFromUnits].join(','));
+const netlifyToml = readFileSync(resolve(repoRoot, 'netlify.toml'), 'utf8');
+ok('netlify.toml: SPA catch-all does not force-shadow real files', !/force\s*=\s*true/.test(netlifyToml));
+ok('netlify.toml: publishes the built dist (where public/ is copied)', /publish\s*=\s*"dist"/.test(netlifyToml));
+
+
 // ── Admin: Google Play wiring is locked behind a confirmed ✏️ edit ──────────
 const commerceUiSrc = readFileSync(resolve(here, '../../src/components/CommerceEditor.tsx'), 'utf8');
 ok('admin: play setup locked by default', /const \[gpUnlocked, setGpUnlocked\] = useState\(false\)/.test(commerceUiSrc));
