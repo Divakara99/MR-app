@@ -9,6 +9,8 @@ export async function showRewardedAd(): Promise<'earned' | 'failed'> {
   return 'failed';
 }
 
+export const BANNER_UNIT = 'ca-app-pub-3694622521401615/4502467616';
+
 export async function showInterstitialAd(): Promise<'shown' | 'unavailable'> {
   return 'unavailable';
 }

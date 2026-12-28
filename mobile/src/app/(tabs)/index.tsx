@@ -12,6 +12,7 @@ import {
   View,
 } from 'react-native';
 
+import { BannerAd } from '@/components/BannerAd';
 import { EmptyState } from '@/components/EmptyState';
 import { JobCard } from '@/components/JobCard';
 import { SkeletonList } from '@/components/Skeleton';
@@ -357,6 +358,7 @@ export default function JobFeedScreen() {
           />
         )}
         contentContainerStyle={styles.listContent}
+        ListFooterComponent={<BannerAd testID="banner-jobs-feed" />}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}

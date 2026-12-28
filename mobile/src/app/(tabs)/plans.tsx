@@ -17,6 +17,7 @@ import {
   formatINR,
 } from '@/lib/commerce';
 import { loadTierInfo } from '@/lib/reveal';
+import { invalidateAdsCache } from '@/lib/adAccess';
 import { fetchPlayProduct, payWithRazorpay, purchaseOnGooglePlay, recordStorePayment } from '@/lib/billing';
 import { supabase } from '@/lib/supabase';
 import { colors } from '@/lib/theme';
@@ -190,8 +191,14 @@ export default function PlansScreen() {
       Alert.alert('Purchase not recorded', result.message ?? 'Please try again.');
       return false;
     }
+    // Ads are part of the Free plan's trade-off: drop the cached tier so the
+    // banner disappears on the next screen instead of after its 5-minute TTL.
+    invalidateAdsCache();
     await load();
-    Alert.alert('Plan activated ✅', `${cfg.name} is active. Payment ${method}: ${reference}`);
+    Alert.alert(
+      'Plan activated ✅',
+      `${cfg.name} is active. Payment ${method}: ${reference}. Banner ads and ad unlocks are now off.`,
+    );
     return true;
   };
 

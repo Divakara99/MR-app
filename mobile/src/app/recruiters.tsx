@@ -16,6 +16,7 @@ import { useAuth } from '@/context/auth';
 import { useJobs } from '@/context/jobs';
 import { readMemberCache, writeMemberCache } from '@/lib/memberCache';
 import { supabase } from '@/lib/supabase';
+import { BannerAd } from '@/components/BannerAd';
 import { colors } from '@/lib/theme';
 
 const brandLogo = require('@/assets/images/icon.png');
@@ -417,6 +418,8 @@ export default function RecruitersScreen() {
             {'1. Post a vacancy free — no plan needed.\n2. Admin (M Divakar Reddy) verifies it.\n3. It goes LIVE for all Job Seekers.\n4. Request a candidate’s contact — Admin approves.\n5. Call, WhatsApp or Email from My Contact Requests.'}
           </Text>
         </View>
+        {/* Real AdMob banner — recruiters have no paid tier, so it always serves. */}
+        <BannerAd testID="banner-recruiter-home" />
         <View style={{ height: 30 }} />
       </ScrollView>
     </SafeAreaView>

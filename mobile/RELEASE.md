@@ -11,7 +11,8 @@ shell's listing needs changing in Play Console.
 | Package | `in.pharmajobssales.app` | `mobile/app.json` |
 | Upload keystore | same `android.keystore` (K3), alias `android` | GitHub artifact `keystore-backup` (pointer `.github/aab-keystore-run-id`) |
 | AdMob app ID | `ca-app-pub-3694622521401615~3240843484` | `mobile/app.json` (plugin) |
-| Ad units | rewarded `…/5019287023`, interstitial `…/6901400241` | `mobile/src/lib/ads.ts` |
+| Ad units | banner `…/4502467616`, rewarded `…/5019287023`, interstitial `…/6901400241` | `mobile/src/lib/ads.ts` (+ `src/components/BannerAd.tsx`) |
+| Who sees ads | Admin never · paid Starter/Pro seeker never · recruiter + free seeker yes | `mobile/src/lib/adRules.ts` |
 | versionCode | 1007 + run number of *Build Expo AAB* (first build 1008, then 1009, …) | CI stamps it; `app.json` fallback 1008 |
 
 Play currently has versionCode **1007**, so 1008 is the lowest valid next

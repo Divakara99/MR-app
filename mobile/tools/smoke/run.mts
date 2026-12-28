@@ -479,5 +479,97 @@ ok('admin: the ON toggle cannot be flipped by mistake', /disabled=\{!gpUnlocked\
 ok('admin: the block re-locks after a successful save', /setGpUnlocked\(false\); \/\/ live payment wiring goes back behind the lock/.test(commerceUiSrc));
 ok('admin: ToggleRow honours disabled', /disabled=\{disabled\}/.test(commerceUiSrc));
 
+// ── Banner ads: live unit, honest gating, overlap-proof placement ──────────
+const adsSrc = readFileSync(resolve(libDir, 'ads.ts'), 'utf8');
+ok(
+  'banner: the live AdMob banner unit is exported',
+  /export const BANNER_UNIT = 'ca-app-pub-3694622521401615\/4502467616';/.test(adsSrc),
+);
+ok(
+  'banner: rewarded + interstitial units are untouched',
+  adsSrc.includes("REWARDED_UNIT = 'ca-app-pub-3694622521401615/5019287023'") &&
+    adsSrc.includes("INTERSTITIAL_UNIT = 'ca-app-pub-3694622521401615/6901400241'"),
+);
+const webAdsLibSrc = readFileSync(resolve(libDir, 'ads.web.ts'), 'utf8');
+ok(
+  'banner: the web stub keeps the same module surface',
+  webAdsLibSrc.includes("BANNER_UNIT = 'ca-app-pub-3694622521401615/4502467616'"),
+);
+
+// the decision table is pure, so it is tested as behaviour, not as text
+const { adsAllowedFor } = await import(pathToFileURL(resolve(libDir, 'adRules.ts')).href);
+const adTable = [
+  ['admin', 'free', false],
+  ['admin', 'pro', false],
+  ['recruiter', null, true],
+  ['recruiter', 'free', true],
+  ['seeker', 'free', true],
+  ['seeker', 'starter', false],
+  ['seeker', 'pro', false],
+  ['seeker', null, false],
+  [null, null, false],
+];
+for (const [adRole, adTier, adWant] of adTable) {
+  ok(
+    `ads gate: ${adRole} / ${adTier} → ${adWant ? 'banner' : 'no banner'}`,
+    adsAllowedFor(adRole, adTier) === adWant,
+    String(adsAllowedFor(adRole, adTier)),
+  );
+}
+
+const bannerSrc = readFileSync(resolve(here, '../../src/components/BannerAd.tsx'), 'utf8');
+ok('banner: serves only on android, and only when allowed', /Platform\.OS !== 'android' \|\| !adsAllowed/.test(bannerSrc));
+ok('banner: asks for the real unit id', /unitId=\{BANNER_UNIT\}/.test(bannerSrc));
+ok(
+  'banner: uses the current adaptive sizes',
+  /LARGE_ANCHORED_ADAPTIVE_BANNER/.test(bannerSrc) && /INLINE_ADAPTIVE_BANNER/.test(bannerSrc),
+);
+ok('banner: never falls back to Google test ids', !/TestIds/.test(bannerSrc));
+ok('banner: reserves no space until an ad actually loads', /height: 0,\s*\n\s*overflow: 'hidden',/.test(bannerSrc));
+ok('banner: no-fill collapses instead of leaving a gap', /if \(status === 'dead'\) return null;/.test(bannerSrc));
+ok('banner: never absolutely positioned (cannot cover the nav bar)', !/position: 'absolute'/.test(bannerSrc));
+ok('banner: sized from a real onLayout width', /onLayout=\{onLayout\}/.test(bannerSrc) && /width=\{width\}/.test(bannerSrc) && /Math.abs\(measured - width\) > 8/.test(bannerSrc));
+ok('banner: the module is lazy-required like the video ads', /require\('react-native-google-mobile-ads'\)/.test(bannerSrc));
+const bannerWebSrc = readFileSync(resolve(here, '../../src/components/BannerAd.web.tsx'), 'utf8');
+ok('banner: web preview renders no ad and no box', /return null;/.test(bannerWebSrc));
+
+const adAccessSrc = readFileSync(resolve(libDir, 'adAccess.ts'), 'utf8');
+ok('banner: tier lookup is cached per account', /cached && cached\.userId === userId/.test(adAccessSrc));
+ok('banner: parallel screens share one query', /inflight = inflight \?\? loadTierInfo\(\)/.test(adAccessSrc));
+ok('banner: a purchase drops the cache', plansSrc.includes('invalidateAdsCache();'));
+
+const bannerSlots = {
+  'job feed': 'src/app/(tabs)/index.tsx',
+  'saved jobs': 'src/app/(tabs)/saved.tsx',
+  'applied jobs': 'src/app/applied-jobs.tsx',
+  'job detail': 'src/app/job/[id].tsx',
+  'recruiter home': 'src/app/recruiters.tsx',
+  'candidates list': 'src/app/candidates.tsx',
+  'my vacancies': 'src/app/recruiter-vacancies.tsx',
+  'contact requests': 'src/app/recruiter-contact-requests.tsx',
+};
+for (const [label, file] of Object.entries(bannerSlots)) {
+  const src = readFileSync(resolve(here, '../..', file), 'utf8');
+  ok(`${label}: mounts a real banner`, /<BannerAd[\s>]/.test(src));
+  ok(`${label}: imports the banner slot`, src.includes("import { BannerAd } from '@/components/BannerAd';"));
+}
+// nothing may open the SDK directly and skip the gate
+const adScreens = Object.values(bannerSlots).map((file) => readFileSync(resolve(here, '../..', file), 'utf8'));
+ok('no screen bypasses the gate with its own ad view', !adScreens.some((src) => /react-native-google-mobile-ads/.test(src)));
+
+// money, forms and staff tools stay ad-free on purpose: no banner may sit next
+// to a Pay button, inside a vacancy form, or on an Admin console screen.
+for (const clean of [
+  'src/app/(tabs)/plans.tsx',
+  'src/app/(tabs)/profile.tsx',
+  'src/app/post-vacancy.tsx',
+  'src/app/my-profile.tsx',
+  'src/app/admin/index.tsx',
+  'src/app/admin/users.tsx',
+  'src/app/legal.tsx',
+]) {
+  ok(`${clean.split('/').pop()}: stays ad-free`, !/<BannerAd/.test(readFileSync(resolve(here, '../..', clean), 'utf8')));
+}
+
 console.log(`\n${pass} passed, ${fail} failed\n`);
 process.exit(fail === 0 ? 0 : 1);

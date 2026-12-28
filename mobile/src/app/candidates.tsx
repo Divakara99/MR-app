@@ -14,6 +14,7 @@ import { markCandidateRequested, readRequestedIds } from '@/lib/contactRequests'
 import { useAuth } from '@/context/auth';
 import { checkIsAdmin } from '@/lib/admin';
 import { supabase } from '@/lib/supabase';
+import { BannerAd } from '@/components/BannerAd';
 import { colors } from '@/lib/theme';
 import { formatStamp } from '@/lib/format';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -311,6 +312,7 @@ export default function CandidatesScreen() {
             </View>
           );
         })}
+        <BannerAd testID="banner-candidates" />
         <View style={{ height: 40 }} />
       </ScrollView>
     </SafeAreaView>
