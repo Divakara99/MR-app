@@ -430,7 +430,21 @@ const walkSheets = (dir) => {
   }
 };
 walkSheets(resolve(here, '../../src'));
-ok('build is identifiable in-app', readFileSync(resolve(here, '../../app.json'), 'utf8').includes('"version": "1.2.1"') && readFileSync(resolve(libDir, 'theme.ts'), 'utf8').includes("APP_VERSION = '1.2.1'"));
+ok('build is identifiable in-app', readFileSync(resolve(here, '../../app.json'), 'utf8').includes('"version": "1.2.2"') && readFileSync(resolve(libDir, 'theme.ts'), 'utf8').includes("APP_VERSION = '1.2.2'"));
+// ── the REAL cause of the covered footer: the list could not shrink ───────
+ok('filter list can shrink inside the capped sheet', /modalList: \{ flexGrow: 0, flexShrink: 1 \}/.test(feedSrc));
+ok('ticket list can shrink inside the capped sheet', /sheetScroll: \{ flexGrow: 0, flexShrink: 1 \}/.test(ticketsSrc));
+ok('filter sheet has no non-shrinkable wrapper', !/<View style=\{\[styles\.modalSheet/.test(feedSrc));
+ok('filter sheet body is a direct child of the padded sheet', /onPress=\{\(\) => undefined\}\n\s+style=\{\[styles\.modalSheet/.test(feedSrc));
+// a scroll region that cannot shrink is what pushed the footer under the bar
+const rigidScrolls = [];
+for (const [name, src] of [['filters', feedSrc], ['tickets', ticketsSrc], ['profile', readFileSync(resolve(here, '../../src/app/my-profile.tsx'), 'utf8')], ['job', readFileSync(resolve(here, '../../src/app/job/[id].tsx'), 'utf8')]]) {
+  for (const m of src.matchAll(/^\s*(\w*[Ss]croll\w*|modalList):\s*\{([^}]*)\},$/gm)) {
+    const body = m[2];
+    if (/flexGrow: 0/.test(body) && !/flexShrink: 1/.test(body)) rigidScrolls.push(`${name}.${m[1]}`);
+  }
+}
+ok('no sheet scroll region is rigid', rigidScrolls.length === 0, rigidScrolls.join(', '));
 ok('no sheet adds a raw inset without the shared helper', sheetStrays.length === 0, sheetStrays.join(' | '));
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

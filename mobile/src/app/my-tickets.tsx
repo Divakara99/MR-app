@@ -414,7 +414,12 @@ const styles = StyleSheet.create({
   },
   sheetTitle: { fontSize: 15, fontWeight: '900', color: '#0f172a' },
   sheetClose: { fontSize: 16, color: '#64748b', fontWeight: '900', paddingHorizontal: 6 },
-  sheetScroll: { flexGrow: 0 },
+  // The sheet box is capped by maxHeight, so the list MUST be allowed to
+  // shrink. With only flexGrow: 0 the options kept their natural height,
+  // the sheet overflowed and its footer row was pushed below the padded
+  // box — under the navigation bar. This is what the earlier paddingBottom
+  // fixes could not solve.
+  sheetScroll: { flexGrow: 0, flexShrink: 1 },
   sheetBody: { paddingHorizontal: 18, gap: 10, paddingBottom: 8 },
   sheetSubject: { fontSize: 15, fontWeight: '900', color: '#0f172a' },
   sheetMeta: { fontSize: 12.5, color: '#64748b', fontWeight: '700' },
