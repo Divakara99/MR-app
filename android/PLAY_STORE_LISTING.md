@@ -163,19 +163,22 @@ Then publish `public/.well-known/assetlinks.json` with the **upload keystore SHA
 ## 5. Publish sequence (ordered)
 
 1. ~~Buy domain / attach to Netlify~~ ✅ done — `pharmajobssales.in` serves the site, the policy and `app-ads.txt`
-2. ~~Build AAB~~ ✅ **run 52345700751 = build 1019 (`1.2.5`)** → download artifact `expo-release-bundle` (a **.zip**), unzip, keep `expo-release-bundle.aab` (~54,504,545 B)
+2. ~~Build AAB~~ 🔄 **run 52358014821 = build 1020 (`1.2.6`)** → download artifact `expo-release-bundle` (a **.zip**), unzip, keep `expo-release-bundle.aab`
+   - **Do not re-upload 1019.** Play already holds it (uploaded Dec 28, 6:10 PM, release status **Inactive** = never rolled out) and rejects a used version code: *"Version code 1019 has already been used."* A version code is permanent, even if its release was discarded. If you ever must reuse an uploaded bundle, use **Add from library**, never **Upload**.
+   - ⚠️ **1017 (1.2.3) is still the Active release on this track** — so every "installed from Play" test done so far ran the *pre-redesign* build. 1020 is the first Play-installable build with the new Plans screen, the in-app AdMob privacy text and the billing pre-flight.
 3. Play Console → **Grow → Release → Testing → Closed testing → Create new release**
    - Upload the **.aab** (not the apk) → wait for *Processing* to finish
-   - **Release name:** `1.2.5 (build 1019)`
+   - **Release name:** `1.2.6 (build 1020)`
+   - The **"Not Included → 1017 (1.2.3)"** row can stay excluded — same API levels (24+), ABIs (2) and screen layouts (4), so 1020 serves every device 1017 did
    - **Release notes:** paste the block from §1 / the notes field
    - **Products included: tick BOTH `starter-prepaid` (Starter) and `pro-plan-3m` (Pro)** — leaving these unticked is what made build 1016 fail at checkout with "item not available"
    - **Save → Review release → Start rollout to Closed testing** at 100 %
-4. **Testers tab → Create new email list** with your own Gmail → copy the **opt-in link** → open it on the phone → **Join** (once per Google account, in the browser that Play Store uses), then install 1.2.5 **from Play**
-5. On the Play-installed build only: tap **Google Play** on each plan card → the Play sheet must show ₹30 / ₹77 and activate the plan (side-loaded APKs cannot see Play SKUs, so the button is correctly disabled there)
+4. **Testers tab → Create new email list** with your own Gmail → copy the **opt-in link** → open it on the phone → **Join** (once per Google account, in the browser that Play Store uses), then **uninstall the side-loaded APK first** and install 1.2.6 **from Play**
+5. On the Play-installed build only: tap **Google Play** on each plan card → the Play sheet must show ₹30 / ₹77 and activate the plan. A **side-loaded** APK can never bill — 1020 says so up front instead of letting Google print its generic *"This version of the application is not configured for billing through Google Play"*, and lists the three real causes: installed outside Play / tester has not accepted the opt-in link / product not ticked on the release
 6. **App content → Data safety** → publish, matching §3 exactly (name/mobile/email, profile, tickets, purchases, app activity, **advertising identifiers for Advertising or marketing, shared with Google: Yes**), deletion available, no sale of data
 7. **App content → Target audience and content** → adults only: leave Under 13 / 13–15 / 16–17 **unticked** (policy Children section already states 18+)
 8. **App content → Ads** declaration: keep it consistent with the live policy that now names Google AdMob; it is currently **In review** — avoid editing the AdMob app while it is in review because edits restart it
-9. Store listing (§1 text + §2 graphics) — **retake the phone screenshots from 1.2.5**: the assets in `public/` are dated 2026-12-25 and predate the redesigned Plans screen
+9. Store listing (§1 text + §2 graphics) — **retake the phone screenshots from 1.2.6**: the assets in `public/` are dated 2026-12-25 and predate the redesigned Plans screen
 10. Production: request access and roll out once payments test clean and policy/ads/app-content pages are all green (this account already ships MedRep Connect Pro, so the 12-tester/14-day gate is very likely not required — confirm on the Production page)
 
 ---
