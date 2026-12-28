@@ -510,6 +510,11 @@ ok('price: the SQL fallbacks match the TS fallback (record_app_purchase rejects 
 ok('price: an unread settings row still means ₹30 / ₹77, 30 / 90 days', /"starter":\{"price":30,"validityDays":30/.test(sqlSrc) && /"pro":\{"price":77,"validityDays":90/.test(sqlSrc));
 ok('price: the Pro validity fallback is 90 days, not 30', (sqlSrc.match(/when v_plan = 'pro' then 90\b/g) || []).length === 2);
 
+ok('plans: renewal terms are disclosed on the card BEFORE the user can pay', /function renewTerms/.test(plansSrc) && /Auto-renews every \$\{plan\.validityDays\} days at \$\{formatINR\(/.test(plansSrc) && /<Text style=\{S\.renewNote\}>\{renewTerms\(plan\)\}<\/Text>/.test(plansSrc));
+ok('plans: the disclosure is period-derived, so it can never drift from the Play base plan', !/Auto-renews every (90|30) days/.test(plansSrc) && /until you cancel in Google Play › Subscriptions|turn it off in Google Play › Subscriptions/.test(plansSrc));
+ok('plans: it is only claimed where a recurring path exists, and an FAQ answers it', /\{plan\.enabled && playOn \? \(\s*<Text style=\{S\.renewNote\}/.test(plansSrc) && /q: 'Does my plan renew automatically\?'/.test(plansSrc) && /The Razorpay button is a one-time payment that never renews/.test(plansSrc));
+ok('plans: the disclosure wraps as in-flow text (never an overlay)', /renewNote: \{ fontSize: 9\.5/.test(plansSrc) && !/renewNote[\s\S]{0,80}numberOfLines/.test(plansSrc));
+
 ok('plans: bottom clearance goes through the shared sheetBottomRoom helper (edge-to-edge safe)', /sheetBottomRoom\(insets\.bottom, 20\)/.test(plansSrc) && /from '\.\.\/\.\.\/lib\/layout'/.test(plansSrc));
 ok('plans: half-width button labels are measured to fit a 320dp phone', /paddingHorizontal: 6,/.test(plansSrc) && /gap: 5,/.test(plansSrc) && /payTitle: \{ color: '#FFFFFF', fontSize: 11\.5, fontWeight: '900', letterSpacing: -0\.2 \}/.test(plansSrc) && /\} \$\{formatINR\(amount\)\}`;/.test(plansSrc) && !/} • \$\{formatINR/.test(plansSrc));
 ok('plans: a huge admin price shrinks instead of truncating or colliding', /adjustsFontSizeToFit/.test(plansSrc) && /minimumFontScale=\{0\.85\}/.test(plansSrc) && (plansSrc.match(/numberOfLines=\{1\}/g) || []).length === 2);
