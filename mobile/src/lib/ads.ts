@@ -8,10 +8,22 @@ import { Platform } from 'react-native';
  * Native Android: real Google ads from the live ad units.
  * Web preview: the module is native-only, so calls resolve 'unavailable'
  * / 'failed' — the UI tells the truth instead of faking a video.
+ *
+ * Every unit id below must exist under AdMob app
+ * ca-app-pub-3694622521401615~3240843484 (Apps → Pharma Jobs Sales → Ad units,
+ * with the "Ad unit serving type" filter set to Standard). These IDs are
+ * compiled into the APK: changing one needs a new build, not a config push.
  */
 
 const REWARDED_UNIT = 'ca-app-pub-3694622521401615/5019287023';
 const INTERSTITIAL_UNIT = 'ca-app-pub-3694622521401615/6901400241';
+
+/**
+ * Anchor / in-content banner, rendered by <BannerAd /> (src/components).
+ * Who may see it is decided by src/lib/adRules.ts — Admins and Job Seekers on a
+ * live Starter/Pro plan never do.
+ */
+export const BANNER_UNIT = 'ca-app-pub-3694622521401615/4502467616';
 
 type AdsModule = typeof import('react-native-google-mobile-ads');
 

@@ -25,6 +25,7 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BookmarkButton } from '@/components/BookmarkIcon';
+import { BannerAd } from '@/components/BannerAd';
 import { EmptyState } from '@/components/EmptyState';
 import { useAuth } from '@/context/auth';
 import { useJobs } from '@/context/jobs';
@@ -835,6 +836,9 @@ export default function JobDetailsScreen() {
           {freeUnlockedCount}/{FREE_DAILY_JOB_LIMIT} Free unlocks today
           {tier !== 'free' ? ` • ${tier === 'pro' ? 'Pro' : 'Starter'} plan active` : ''}
         </Text>
+
+        {/* Real AdMob banner, last in the scroll — never over the Apply CTA. */}
+        <BannerAd variant="inline" testID="banner-job-detail" />
       </ScrollView>
 
       {/* ── Apply handoff chooser: WhatsApp or Gmail ── */}

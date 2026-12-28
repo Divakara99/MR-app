@@ -27,6 +27,7 @@ import {
 } from '@/lib/contact';
 import { supabase } from '@/lib/supabase';
 import { clearCandidateRequested } from '@/lib/contactRequests';
+import { BannerAd } from '@/components/BannerAd';
 import { colors } from '@/lib/theme';
 
 /**
@@ -452,6 +453,7 @@ export default function RecruiterContactRequestsScreen() {
             </View>
           );
         })}
+        <BannerAd testID="banner-contact-requests" />
         <View style={{ height: 40 }} />
       </ScrollView>
     </SafeAreaView>

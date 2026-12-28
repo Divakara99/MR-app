@@ -14,6 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '@/context/auth';
 import { useJobs } from '@/context/jobs';
 import { supabase } from '@/lib/supabase';
+import { BannerAd } from '@/components/BannerAd';
 import { colors } from '@/lib/theme';
 
 /**
@@ -252,6 +253,7 @@ export default function RecruiterVacanciesScreen() {
             </View>
           ))
         )}
+        <BannerAd testID="banner-my-vacancies" />
         <View style={{ height: 40 }} />
       </ScrollView>
     </SafeAreaView>

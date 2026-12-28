@@ -430,7 +430,7 @@ const walkSheets = (dir) => {
   }
 };
 walkSheets(resolve(here, '../../src'));
-ok('build is identifiable in-app', readFileSync(resolve(here, '../../app.json'), 'utf8').includes('"version": "1.2.3"') && readFileSync(resolve(libDir, 'theme.ts'), 'utf8').includes("APP_VERSION = '1.2.3'"));
+ok('build is identifiable in-app', readFileSync(resolve(here, '../../app.json'), 'utf8').includes('"version": "1.2.4"') && readFileSync(resolve(libDir, 'theme.ts'), 'utf8').includes("APP_VERSION = '1.2.4'"));
 // ── the REAL cause of the covered footer: the list could not shrink ───────
 ok('filter list can shrink inside the capped sheet', /modalList: \{ flexGrow: 0, flexShrink: 1 \}/.test(feedSrc));
 ok('ticket list can shrink inside the capped sheet', /sheetScroll: \{ flexGrow: 0, flexShrink: 1 \}/.test(ticketsSrc));
@@ -451,23 +451,91 @@ ok('no sheet adds a raw inset without the shared helper', sheetStrays.length ===
 const plansSrc = readFileSync(resolve(here, '../../src/app/(tabs)/plans.tsx'), 'utf8');
 ok('plans: no "pay below" bounce', !/Pay below/.test(plansSrc));
 ok('plans: standalone payment section removed', !/3 · PAY/.test(plansSrc));
-ok('plans: Google Play is the primary in-card button', /· Google Play`}/.test(plansSrc));
-ok('plans: Razorpay is an optional secondary line', /with Razorpay instead/.test(plansSrc));
-ok('plans: Razorpay falls back to primary only when Play is off', /razorReady \? \(\n\s+<TouchableOpacity/.test(plansSrc));
 ok('plans: pay helpers take an explicit plan id', /payViaGooglePlay\(id\)/.test(plansSrc) && /payViaRazorpay\(id\)/.test(plansSrc));
 ok('plans: no helper still reads stale selectedPlan', !/payViaGooglePlay\(\)/.test(plansSrc) && !/payViaRazorpay\(\)/.test(plansSrc));
 ok('plans: amount recorded is the tapped plan price', /plan: planId,\n\s+amountInr: cfg\.price,/.test(plansSrc));
 ok('plans: card is a View so its buttons get the tap', /<View\s+key=\{id\}\s+style=\{\[/.test(plansSrc));
-ok('plans: selection moved to the badge row', /onPress=\{\(\) => setSelectedPlan\(id\)\}\n\s+style=\{styles\.planBadgeRow\}/.test(plansSrc));
 for (const st of ['compareOpen', 'historyOpen', 'faqOpen', 'notesOpen']) {
   const setter = `set${st.charAt(0).toUpperCase()}${st.slice(1)}`;
   ok(`plans: ${st} starts collapsed`, new RegExp(`const \\[${st}, ${setter}\\] = useState\\(false\\)`).test(plansSrc));
 }
-ok('plans: comparison table is behind a toggle', /\{compareOpen \? \(\[/.test(plansSrc));
-ok('plans: payment history is behind a toggle', /\{historyOpen \? \(/.test(plansSrc));
-ok('plans: FAQ is behind a toggle', /\{faqOpen \? \(/.test(plansSrc));
+// ── Plans screen redesign: sticky header, in-card dual pay, accordion utility ─
+ok('plans: header sticks while the page scrolls', /stickyHeaderIndices=\{\[0\]\}/.test(plansSrc));
+ok('plans: header carries title + brand subtitle + help', /Plans &amp; Subscription/.test(plansSrc) && /<CaseMark \/>/.test(plansSrc) && /Pharma Jobs Sales/.test(plansSrc));
+ok('plans: back arrow only appears when there is somewhere to go back to', /router\.canGoBack\(\)/.test(plansSrc) && /router\.back\(\)/.test(plansSrc));
+ok('plans: help button opens the real support surface', /router\.push\('\/legal\?tab=support'\)/.test(plansSrc));
+ok('plans: no TOP inset of its own (tab layout owns the status bar) — bottom clearance only', !/insets\.top|edges=\{/.test(plansSrc.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')) && /useSafeAreaInsets/.test(plansSrc));
+ok('plans: active plan card shows a real days-remaining progress bar', /activePct/.test(plansSrc) && /barTrack/.test(plansSrc) && /barFill/.test(plansSrc));
+ok('plans: no absolute ribbons can cover a price', !/position: 'absolute'/.test(plansSrc));
+ok('plans: badges live in an in-card strip on every card', (plansSrc.match(/style=\{S\.strip\}/g) || []).length === 2);
+ok('plans: split header keeps price and validity on the right', (plansSrc.match(/style=\{S\.priceBox\}/g) || []).length === 2);
+ok('plans: feature checklists are two columns', /featItem: \{\n\s+width: '50%'/.test(plansSrc));
+ok('plans: green checkmark on every feature row', /featTick: \{ color: UI\.green/.test(plansSrc));
+ok('plans: per-day price is floored so it never overstates', /Math\.floor\(v \* 100\) \/ 100/.test(plansSrc));
+ok('plans: Free card button is a disabled state, not a dead tap', /Default after expiry/.test(plansSrc) && /freeBtn/.test(plansSrc));
+
+// both payment methods render on every paid card, Razorpay first per the brief
+ok('plans: both methods render side by side per card', /methodOrder\.map/.test(plansSrc) && /payRow/.test(plansSrc));
+ok('plans: Razorpay stays wired to the real checkout', /void payViaRazorpay\(id\)/.test(plansSrc));
+ok('plans: Google Play stays wired to real in-app billing', /void payViaGooglePlay\(id\)/.test(plansSrc));
+ok('plans: Google Play is the PRIMARY button, Razorpay the outline secondary', /const PRIMARY_METHOD: 'razorpay' \| 'play' = 'play'/.test(plansSrc) && /PRIMARY_METHOD === 'razorpay' \? \['razorpay', 'play'\] : \['play', 'razorpay'\]/.test(plansSrc));
+ok('plans: emphasis comes from the button role, colour from the brand', /role=\{index === 0 \? 'primary' : 'secondary'\}/.test(plansSrc) && /filled\s*\?\s*\[S\.payBtnFilled, \{ backgroundColor: brand \}/.test(plansSrc) && /: \[S\.payBtnOutline, \{ borderColor: brand \}\]/.test(plansSrc));
+ok('plans: the section subtitle follows the switch instead of contradicting it', /PRIMARY_METHOD === 'play' \? 'Google Play or Razorpay' : 'Razorpay or Google Play'/.test(plansSrc));
+ok('plans: help copy leads with Google Play, not Razorpay', /The green Google Play button pays inside Google Play/.test(plansSrc) && /'Use the payment button inside the plan card you want — Google Play or Razorpay\.'/.test(plansSrc));
+ok('plans: the play mark goes white on the filled button', /<PlayMark[^>]*mono=\{filled \? '#FFFFFF' : undefined\}/.test(plansSrc));
+ok('plans: Razorpay button uses brand colours', /razor: '#3395FF'/.test(plansSrc) && /razorShadow: '#0C2451'/.test(plansSrc));
+ok('plans: Google Play button uses brand green', /play: '#01875F'/.test(plansSrc) && /<PlayMark[^>]*mono=/.test(plansSrc));
+ok('plans: a spinner shows per card AND per method', /isBusy\(method, id\)/.test(plansSrc) && /paying\?\.method === method && paying\?\.plan === planId/.test(plansSrc));
+ok('plans: an unavailable method is disabled with an honest reason', /'Razorpay OFF'/.test(plansSrc) && /'Play Billing OFF'/.test(plansSrc));
+ok('plans: disabled while any payment is in flight', /disabled=\{!available \|\| busy\}/.test(plansSrc));
+ok('plans: renew vs pay-now wording follows the active plan', /renew=\{isCurrent\}/.test(plansSrc) && /Renew · |Pay Now · /.test(plansSrc));
+
+// money values stay data-driven — nothing from the brief is hardcoded as a price
+ok('plans: price comes from live commerce settings, not literals', /\{formatINR\(plan\.price\)\}/.test(plansSrc) && !/₹77/.test(plansSrc) && !/₹30/.test(plansSrc));
+ok('plans: validity comes from the settings row too', /for \{plan\.validityDays\} days/.test(plansSrc));
+ok('plans: limits come from the settings row', /plan\.unlimited \? '9,999'/.test(plansSrc));
+
+// the utility list is five accordions, all collapsed by default
+ok('plans: utility list renders five accordions', (plansSrc.match(/<Accordion/g) || []).length === 5);
+for (const [accState, accTitle] of [['compareOpen', 'Quick Comparison'], ['historyOpen', 'Payment History'], ['stepsOpen', 'How Payment Works'], ['faqOpen', 'Common Questions'], ['notesOpen', 'Good to Know']]) {
+  ok(`plans: ${accTitle} is an accordion driven by ${accState}`, new RegExp(`open=\\{${accState}\\}`).test(plansSrc) && plansSrc.includes(`title="${accTitle}"`));
+}
+ok('plans: accordion bodies only mount when open', /\{open \? <View style=\{S\.uBody\}>/.test(plansSrc));
+ok('plans: comparison still lives behind Quick Comparison', /\{\s*label: 'Payment', values: \['Not needed', 'Razorpay · Google Play'/.test(plansSrc));
+
+ok('plans: bottom clearance goes through the shared sheetBottomRoom helper (edge-to-edge safe)', /sheetBottomRoom\(insets\.bottom, 20\)/.test(plansSrc) && /from '\.\.\/\.\.\/lib\/layout'/.test(plansSrc));
+ok('plans: half-width button labels are measured to fit a 320dp phone', /paddingHorizontal: 6,/.test(plansSrc) && /gap: 5,/.test(plansSrc) && /payTitle: \{ color: '#FFFFFF', fontSize: 11\.5, fontWeight: '900', letterSpacing: -0\.2 \}/.test(plansSrc) && /\} \$\{formatINR\(amount\)\}`;/.test(plansSrc) && !/} • \$\{formatINR/.test(plansSrc));
+ok('plans: a huge admin price shrinks instead of truncating or colliding', /adjustsFontSizeToFit/.test(plansSrc) && /minimumFontScale=\{0\.85\}/.test(plansSrc) && (plansSrc.match(/numberOfLines=\{1\}/g) || []).length === 2);
+ok('plans: sub-lines stay short enough for a half-width button', /function shortSub/.test(plansSrc) && !/Pay Now · /.test(plansSrc.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')));
+ok('plans: utility bodies unmount when collapsed (page stays short)', /\{open \? <View style=\{S\.uBody\}>\{children\}<\/View> : null\}/.test(plansSrc) && (plansSrc.match(/const \[\w+Open, set\w+Open\] = useState\(false\)/g) || []).length === 5);
+ok('plans: progress bar math is clamped to 0..100', /Math\.max\(0, Math\.min\(100, Math\.round\(\(daysLeft \/ activeTotal\) \* 100\)\)\)/.test(plansSrc) && /const activeTotal = Math\.max\(1,/.test(plansSrc));
 ok('plans: fine print survived the section removal', /Each payment id can be used only once/.test(plansSrc) && /extends from your current expiry/.test(plansSrc));
 ok('plans: comparison no longer advertises UPI', !/UPI \/ Link \/ Bank/.test(plansSrc));
+// the new banner format must be named honestly on the plan a free user reads
+ok('plans: Free card discloses banner ads', /text="Banner ads while browsing vacancies"/.test(plansSrc));
+ok('plans: paid plans still promise no browse/reveal ads', /no browse\/reveal ads/i.test(plansSrc));
+
+// ── AdMob publisher identity must match across app, ad units and the site ───
+// A mismatched or undeployed app-ads.txt is a documented cause of AdMob's
+// "Limited ad serving", and it is invisible in the app itself.
+const repoRoot = resolve(here, '../../..');
+const aaptSrc = readFileSync(resolve(repoRoot, 'public/app-ads.txt'), 'utf8');
+const aaptLines = aaptSrc.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
+ok('app-ads.txt: exactly one directive line', aaptLines.length === 1, aaptLines.join(' | '));
+ok('app-ads.txt: google.com DIRECT with the IAB signature', /^google\.com,\s*pub-\d{16},\s*DIRECT,\s*f08c47fec0942fa0$/.test(aaptLines[0]), aaptLines[0]);
+// app.json carries // comments (Expo tolerates them), so read it as text.
+const appJsonSrc = readFileSync(resolve(here, '../../app.json'), 'utf8');
+const admobAppId = (appJsonSrc.match(/"androidAppId"\s*:\s*"([^"]+)"/) ?? [])[1] ?? '';
+const pubFromApp = (admobAppId.match(/ca-app-pub-(\d{16})~/) ?? [])[1] ?? '';
+const pubFromFile = aaptLines[0].match(/pub-(\d{16})/)?.[1] ?? '';
+ok('app-ads.txt: publisher id == AdMob app id in app.json', !!pubFromApp && pubFromFile === pubFromApp, `${pubFromFile} vs ${pubFromApp}`);
+const adsLibSrc = readFileSync(resolve(libDir, 'ads.ts'), 'utf8');
+const pubFromUnits = new Set([...adsLibSrc.matchAll(/ca-app-pub-(\d{16})\//g)].map((m) => m[1]));
+ok('every ad unit id uses the same publisher', pubFromUnits.size === 1 && pubFromUnits.has(pubFromFile), [...pubFromUnits].join(','));
+const netlifyToml = readFileSync(resolve(repoRoot, 'netlify.toml'), 'utf8');
+ok('netlify.toml: SPA catch-all does not force-shadow real files', !/force\s*=\s*true/.test(netlifyToml));
+ok('netlify.toml: publishes the built dist (where public/ is copied)', /publish\s*=\s*"dist"/.test(netlifyToml));
+
 
 // ── Admin: Google Play wiring is locked behind a confirmed ✏️ edit ──────────
 const commerceUiSrc = readFileSync(resolve(here, '../../src/components/CommerceEditor.tsx'), 'utf8');
@@ -478,6 +546,98 @@ ok('admin: all five id/package fields are read-only while locked', (commerceUiSr
 ok('admin: the ON toggle cannot be flipped by mistake', /disabled=\{!gpUnlocked\}/.test(commerceUiSrc));
 ok('admin: the block re-locks after a successful save', /setGpUnlocked\(false\); \/\/ live payment wiring goes back behind the lock/.test(commerceUiSrc));
 ok('admin: ToggleRow honours disabled', /disabled=\{disabled\}/.test(commerceUiSrc));
+
+// ── Banner ads: live unit, honest gating, overlap-proof placement ──────────
+const adsSrc = readFileSync(resolve(libDir, 'ads.ts'), 'utf8');
+ok(
+  'banner: the live AdMob banner unit is exported',
+  /export const BANNER_UNIT = 'ca-app-pub-3694622521401615\/4502467616';/.test(adsSrc),
+);
+ok(
+  'banner: rewarded + interstitial units are untouched',
+  adsSrc.includes("REWARDED_UNIT = 'ca-app-pub-3694622521401615/5019287023'") &&
+    adsSrc.includes("INTERSTITIAL_UNIT = 'ca-app-pub-3694622521401615/6901400241'"),
+);
+const webAdsLibSrc = readFileSync(resolve(libDir, 'ads.web.ts'), 'utf8');
+ok(
+  'banner: the web stub keeps the same module surface',
+  webAdsLibSrc.includes("BANNER_UNIT = 'ca-app-pub-3694622521401615/4502467616'"),
+);
+
+// the decision table is pure, so it is tested as behaviour, not as text
+const { adsAllowedFor } = await import(pathToFileURL(resolve(libDir, 'adRules.ts')).href);
+const adTable = [
+  ['admin', 'free', false],
+  ['admin', 'pro', false],
+  ['recruiter', null, true],
+  ['recruiter', 'free', true],
+  ['seeker', 'free', true],
+  ['seeker', 'starter', false],
+  ['seeker', 'pro', false],
+  ['seeker', null, false],
+  [null, null, false],
+];
+for (const [adRole, adTier, adWant] of adTable) {
+  ok(
+    `ads gate: ${adRole} / ${adTier} → ${adWant ? 'banner' : 'no banner'}`,
+    adsAllowedFor(adRole, adTier) === adWant,
+    String(adsAllowedFor(adRole, adTier)),
+  );
+}
+
+const bannerSrc = readFileSync(resolve(here, '../../src/components/BannerAd.tsx'), 'utf8');
+ok('banner: serves only on android, and only when allowed', /Platform\.OS !== 'android' \|\| !adsAllowed/.test(bannerSrc));
+ok('banner: asks for the real unit id', /unitId=\{BANNER_UNIT\}/.test(bannerSrc));
+ok(
+  'banner: uses the current adaptive sizes',
+  /LARGE_ANCHORED_ADAPTIVE_BANNER/.test(bannerSrc) && /INLINE_ADAPTIVE_BANNER/.test(bannerSrc),
+);
+ok('banner: never falls back to Google test ids', !/TestIds/.test(bannerSrc));
+ok('banner: reserves no space until an ad actually loads', /height: 0,\s*\n\s*overflow: 'hidden',/.test(bannerSrc));
+ok('banner: no-fill collapses instead of leaving a gap', /if \(status === 'dead'\) return null;/.test(bannerSrc));
+ok('banner: never absolutely positioned (cannot cover the nav bar)', !/position: 'absolute'/.test(bannerSrc));
+ok('banner: sized from a real onLayout width', /onLayout=\{onLayout\}/.test(bannerSrc) && /width=\{width\}/.test(bannerSrc) && /Math.abs\(measured - width\) > 8/.test(bannerSrc));
+ok('banner: the module is lazy-required like the video ads', /require\('react-native-google-mobile-ads'\)/.test(bannerSrc));
+const bannerWebSrc = readFileSync(resolve(here, '../../src/components/BannerAd.web.tsx'), 'utf8');
+ok('banner: web preview renders no ad and no box', /return null;/.test(bannerWebSrc));
+
+const adAccessSrc = readFileSync(resolve(libDir, 'adAccess.ts'), 'utf8');
+ok('banner: tier lookup is cached per account', /cached && cached\.userId === userId/.test(adAccessSrc));
+ok('banner: parallel screens share one query', /inflight = inflight \?\? loadTierInfo\(\)/.test(adAccessSrc));
+ok('banner: a purchase drops the cache', plansSrc.includes('invalidateAdsCache();'));
+
+const bannerSlots = {
+  'job feed': 'src/app/(tabs)/index.tsx',
+  'saved jobs': 'src/app/(tabs)/saved.tsx',
+  'applied jobs': 'src/app/applied-jobs.tsx',
+  'job detail': 'src/app/job/[id].tsx',
+  'recruiter home': 'src/app/recruiters.tsx',
+  'candidates list': 'src/app/candidates.tsx',
+  'my vacancies': 'src/app/recruiter-vacancies.tsx',
+  'contact requests': 'src/app/recruiter-contact-requests.tsx',
+};
+for (const [label, file] of Object.entries(bannerSlots)) {
+  const src = readFileSync(resolve(here, '../..', file), 'utf8');
+  ok(`${label}: mounts a real banner`, /<BannerAd[\s>]/.test(src));
+  ok(`${label}: imports the banner slot`, src.includes("import { BannerAd } from '@/components/BannerAd';"));
+}
+// nothing may open the SDK directly and skip the gate
+const adScreens = Object.values(bannerSlots).map((file) => readFileSync(resolve(here, '../..', file), 'utf8'));
+ok('no screen bypasses the gate with its own ad view', !adScreens.some((src) => /react-native-google-mobile-ads/.test(src)));
+
+// money, forms and staff tools stay ad-free on purpose: no banner may sit next
+// to a Pay button, inside a vacancy form, or on an Admin console screen.
+for (const clean of [
+  'src/app/(tabs)/plans.tsx',
+  'src/app/(tabs)/profile.tsx',
+  'src/app/post-vacancy.tsx',
+  'src/app/my-profile.tsx',
+  'src/app/admin/index.tsx',
+  'src/app/admin/users.tsx',
+  'src/app/legal.tsx',
+]) {
+  ok(`${clean.split('/').pop()}: stays ad-free`, !/<BannerAd/.test(readFileSync(resolve(here, '../..', clean), 'utf8')));
+}
 
 console.log(`\n${pass} passed, ${fail} failed\n`);
 process.exit(fail === 0 ? 0 : 1);

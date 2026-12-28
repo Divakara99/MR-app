@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 
+import { BannerAd } from '@/components/BannerAd';
 import { EmptyState } from '@/components/EmptyState';
 import { JobCard } from '@/components/JobCard';
 import { loadBookmarks, saveBookmarks, toggleBookmark } from '@/lib/bookmarks';
@@ -59,6 +60,7 @@ export default function SavedJobsScreen() {
         data={bookmarks}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContent}
+        ListFooterComponent={<BannerAd testID="banner-saved" />}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}

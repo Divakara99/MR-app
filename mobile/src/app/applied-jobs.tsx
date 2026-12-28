@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { FlatList, RefreshControl, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { BannerAd } from '@/components/BannerAd';
 import { EmptyState } from '@/components/EmptyState';
 import {
   fetchServerApplications,
@@ -149,6 +150,7 @@ export default function AppliedJobsScreen() {
         keyExtractor={(item) => item.jobId}
         renderItem={renderItem}
         contentContainerStyle={styles.list}
+        ListFooterComponent={<BannerAd testID="banner-applied" />}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
