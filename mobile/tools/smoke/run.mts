@@ -172,6 +172,7 @@ const {
   APP_URL,
   bestEmail,
   bestMobile,
+  greetSir,
   isValidMobile,
   mailtoUrl,
   mobileDigits,
@@ -224,11 +225,13 @@ ok('mailto encodes subject + body', mailtoUrl('a@b.co', 'Hi there', 'Line 1\nLin
 ok('bestMobile prefers the first valid value', bestMobile('', 'bad', '+91 9876543210') === '9876543210');
 ok('bestEmail needs a real address', bestEmail('nope', ' a@b.co ') === 'a@b.co', bestEmail('nope', ' a@b.co '));
 const hr = seekerToHrMessage({ contactPerson: 'Ramesh', jobTitle: 'MR', company: 'Cipla', candidateName: 'Ravi' });
-ok('seeker→HR opens with a respectful greeting', hr.startsWith('Dear Ramesh,'), hr.slice(0, 20));
+ok('seeker→HR greets the contact respectfully (Name + Sir)', hr.startsWith('Dear Ramesh Sir,'), hr.slice(0, 24));
 ok('seeker→HR has no "Hi" opener', !hr.startsWith('Hi'));
 ok('seeker→HR names the job + app + link', hr.includes('MR') && hr.includes('Cipla') && hr.includes(APP_URL), hr.slice(0, 80));
 const hrGeneric = seekerToHrMessage({ jobTitle: 'MR' });
 ok('unknown contact falls back to Dear Sir/Madam,', hrGeneric.startsWith('Dear Sir/Madam,'), hrGeneric.slice(0, 24));
+ok('name already ending in Sir is not doubled', greetSir('Santhosh Sir') === 'Dear Santhosh Sir,', greetSir('Santhosh Sir'));
+ok('blank / whitespace name → Dear Sir/Madam,', greetSir('   ') === 'Dear Sir/Madam,' && greetSir(null) === 'Dear Sir/Madam,');
 const rc = recruiterToCandidateMessage({
   candidateName: 'BHARATHI', recruiterName: 'Divakar', company: 'Nutrova',
   jobTitle: 'ASM', location: 'Bengaluru', salary: '₹6-8 LPA', jobUrl: APP_URL + '/job/x',
@@ -238,6 +241,9 @@ ok('recruiter→candidate includes job title', rc.includes('ASM'));
 ok('recruiter→candidate includes salary + location', rc.includes('₹6-8 LPA') && rc.includes('Bengaluru'));
 ok('recruiter→candidate includes app name', rc.includes('Pharma Jobs Sales'));
 ok('recruiter→candidate includes app link', rc.includes(APP_URL), rc.slice(-60));
+// Recruiter→candidate and Admin→member must not assume gender, so only
+// seeker→employer appends "Sir".
+ok('recruiter→candidate keeps the neutral greeting', rc.startsWith('Dear BHARATHI,') && !rc.includes('Sir,'), rc.slice(0, 20));
 ok('recruiter→candidate omits empty fields', !recruiterToCandidateMessage({ candidateName: 'X' }).includes('• Salary:'));
 const mail = mailtoUrl('x@y.z', 's', recruiterToCandidateMessage({ candidateName: 'BHARATHI' }));
 ok('email body survives url encoding', decodeURIComponent(mail.split('body=')[1]).includes('Dear BHARATHI,'));
@@ -285,6 +291,22 @@ ok('ticketStamp formats the ISO field', ticketStamp(stampOf, 'created') === '27 
 ok('legacy display-only row still shows a date', ticketStamp({ createdAt: '27 Dec 2026, 06:30 PM' }, 'created') === '27 Dec 2026, 06:30 PM', ticketStamp({ createdAt: '27 Dec 2026, 06:30 PM' }, 'created'));
 ok('a missing stamp is empty, never "undefined"', ticketStamp({}, 'updated') === '');
 ok('ticket sheet clears the system navigation bar', ticketsSrc.includes('useSafeAreaInsets') && /paddingBottom: 12 \+ Math\.max\(insets\.bottom, 8\)/.test(ticketsSrc));
+// ── application message: only the details the employer wants ──────────────
+console.log('\u2014 application message content');
+const jobSrc = readFileSync(resolve(here, '../../src/app/job/[id].tsx'), 'utf8');
+const bStart = jobSrc.indexOf('const buildApplicationMessage');
+const builder = jobSrc.slice(bStart, jobSrc.indexOf('const markApplied'));
+ok('application builder found', bStart > 0 && builder.includes('lines.push'));
+ok('application opens with the respectful greeting', builder.includes('greetSir(job.contactPerson)'));
+for (const dropped of ['Current:', 'Preferred HQ:', 'Two-wheeler:', 'Languages:']) {
+  ok(`application omits "${dropped.replace(':', '')}"`, !builder.includes(dropped));
+}
+for (const kept of ['Name:', 'Mobile:', 'Email:', 'Applied role:', 'Experience:', 'Location:', 'Qualification']) {
+  ok(`application still includes "${kept.replace(':', '')}"`, builder.includes(kept));
+}
+ok('those fields still live in My Profile', readFileSync(resolve(here, '../../src/app/my-profile.tsx'), 'utf8').includes('Preferred HQ / work location'));
+ok('recruiter candidate view still shows vehicle + languages', readFileSync(resolve(here, '../../src/app/candidates.tsx'), 'utf8').includes('Two-Wheeler'));
+
 const feedSrc = readFileSync(resolve(here, '../../src/app/(tabs)/index.tsx'), 'utf8');
 ok('filter sheet clears the system navigation bar', feedSrc.includes('useSafeAreaInsets') && /paddingBottom: 20 \+ Math\.max\(insets\.bottom, 8\)/.test(feedSrc));
 

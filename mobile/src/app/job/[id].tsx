@@ -1,6 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { profileStatus } from '@/lib/profile';
 import {
+  greetSir,
   mailtoUrl,
   mobileDigits,
   seekerEmailSubject,
@@ -402,7 +403,9 @@ export default function JobDetailsScreen() {
       value && value.trim() ? `• ${label}: ${value.trim()}` : undefined;
 
     const lines: (string | undefined)[] = [
-      'Dear Sir/Madam,',
+      // "Dear Santhosh Sir," when the vacancy names a contact person,
+      // "Dear Sir/Madam," when it does not.
+      greetSir(job.contactPerson),
       '',
       `I am writing to apply for the ${job.title} position at ${companyLabel}${job.hq ? ` (${job.hq})` : ''} posted on Pharma Jobs Sales. I would be grateful if you would consider my application; my full details are below.`,
       '',
@@ -413,32 +416,23 @@ export default function JobDetailsScreen() {
       `• Applied role: ${job.type}`,
     ];
 
+    // Only total experience is sent. Current role/company, Preferred HQ,
+    // two-wheeler and languages stay private in the profile — the employer
+    // asked for them to be left out of the WhatsApp / email application.
     if (isExp) {
       lines.push(`• Experience: ${txt(p.totalExperience) || '—'}`);
-      const cur = parseMY(p.currentStartDate);
-      const curDur = cur ? durLabel(monthDiffIncl(cur, { y: new Date().getFullYear(), m: new Date().getMonth() + 1 })) : '';
-      if (txt(p.currentCompany)) {
-        lines.push(
-          `• Current: ${txt(p.currentRole) || '—'} at ${txt(p.currentCompany)}${cur ? ` (${fmtMY(cur)} – Present${curDur ? ` · ${curDur}` : ''})` : ''}`,
-        );
-      }
     } else {
       lines.push('• Experience: Fresher');
     }
 
     lines.push(`• Location: ${locationLine}`);
-    if (txt(p.preferredHq)) lines.push(`• Preferred HQ: ${txt(p.preferredHq)}`);
     const dobIso = txt(p.dob);
     if (dobIso) {
       const age = ageFromIso(dobIso);
       lines.push(`• Age: ${age !== null ? `${age} yrs` : '—'} (DOB: ${dobIso.split('-').reverse().join('/')})`);
     }
     if (txt(p.gender)) lines.push(`• Gender: ${txt(p.gender)}`);
-    lines.push(
-      `• Two-wheeler: ${txt(p.twoWheeler) || '—'}${txt(p.license) ? ` · Licence: ${txt(p.license)}` : ''}`,
-    );
     if (txt(p.willingToRelocate)) lines.push(`• Willing to relocate: ${txt(p.willingToRelocate)}`);
-    if (txt(p.languages)) lines.push(`• Languages: ${txt(p.languages)}`);
     lines.push(
       filled('Qualification', txt(p.qualification) || undefined),
       filled('Expected package', txt(p.expectedPackage) || undefined),

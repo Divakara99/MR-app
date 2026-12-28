@@ -117,6 +117,21 @@ export const canReach = (mobile?: string | null, emailAddress?: string | null): 
 const greet = (name?: string | null): string =>
   name && name.trim() ? `Dear ${name.trim()},` : 'Dear Sir/Madam,';
 
+/**
+ * The respectful Indian form used when a Job Seeker writes to an employer:
+ * the contact person's name followed by "Sir" ("Dear Santhosh Sir,"). Bare
+ * "Dear Santhosh," read as too familiar for a first contact, and when the
+ * posting has no contact name it falls back to "Dear Sir/Madam,". An existing
+ * Sir/Madam suffix on the stored name is never doubled.
+ */
+export const greetSir = (name?: string | null): string => {
+  const clean = String(name ?? '')
+    .trim()
+    .replace(/[\s,]+(sir|madam|ma'am|mr\.?|mrs\.?|ms\.?)$/i, '')
+    .trim();
+  return clean ? `Dear ${clean} Sir,` : 'Dear Sir/Madam,';
+};
+
 const signOff = (from?: string | null): string =>
   `${APP_NAME} • ${APP_URL}${from ? `\n(${from})` : ''}`;
 
@@ -136,7 +151,7 @@ export const seekerToHrMessage = (input: {
   [
     // No contact name on the posting → the respectful default the brief asked
     // for ("Dear Sir/Madam,"), never a casual "Hi".
-    greet(input.contactPerson),
+    greetSir(input.contactPerson),
     '',
     `I came across the ${input.jobTitle || 'open'} position${input.company ? ` at ${input.company}` : ''} published on ${APP_NAME}, and I am very interested in applying for it.`,
     '',
