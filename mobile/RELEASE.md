@@ -66,3 +66,23 @@ androidx.work.impl.WorkDatabase", build 1010). `mobile/gradle.properties`
 and the CI init script both force it off. Don't re-enable minification
 unless you also add working keep rules for `androidx.work.impl.**` and
 `androidx.room` generated classes — and verify on a real device.
+
+## 1.2.6 / versionCode 1020 — because Play rejected a re-upload of 1019
+
+The 1019 bundle **did** reach the Console (uploaded Dec 28, 6:10 PM) but sits in
+"All app bundles" as **Inactive** — it was never rolled out. Play refuses to accept
+the same version code twice ("Version code 1019 has already been used"), so the
+redesigned build goes out as **1020**. Two consequences worth knowing:
+
+- **1017 (1.2.3) is still the Active release on the closed track.** Anyone who
+  "installed from Play" before tonight is on the *pre-redesign* build, and Play
+  cannot bill a side-loaded APK. Re-test only after 1020 is rolled out and the
+  phone is updated from the opt-in link.
+- Uploading 1019 from **Add from library** would have avoided a rebuild, but that
+  binary predates the in-app AdMob privacy text (#80) and the Play billing
+  pre-flight diagnostic (#83), both of which are user-facing. 1020 is built from
+  `main` so the shipped app matches the deployed privacy policy.
+
+A version code is permanent: never reuse one, even if its release was discarded.
+Always pass `version_code` explicitly on dispatch — the workflow's auto value
+(`1007 + run number`) can collide with an explicitly stamped code.
