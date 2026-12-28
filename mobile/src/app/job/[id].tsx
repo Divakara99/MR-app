@@ -52,6 +52,7 @@ import { openExternal } from '@/lib/open';
 import { shareJob } from '@/lib/share';
 import { supabase } from '@/lib/supabase';
 import { colors, radius } from '@/lib/theme';
+import { sheetBottomRoom } from '@/lib/layout';
 
 type Profile = {
   role: string;
@@ -840,7 +841,7 @@ export default function JobDetailsScreen() {
       <Modal visible={sendOpen} transparent animationType="slide" onRequestClose={() => setSendOpen(false)}>
         <View style={styles.sendWrap}>
           <TouchableOpacity style={styles.sendBackdrop} activeOpacity={1} onPress={() => setSendOpen(false)} />
-          <View style={[styles.sendSheet, { paddingBottom: 16 + insets.bottom }]}>
+          <View style={[styles.sendSheet, { paddingBottom: sheetBottomRoom(insets.bottom, 16) }]}>
             <View style={styles.sendHandle} />
             <Text style={styles.sendTitle}>Send your application</Text>
             <Text style={styles.sendSub} numberOfLines={2}>
