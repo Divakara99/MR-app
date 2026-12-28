@@ -24,6 +24,7 @@ import {
   seekerToAdminSubject,
 } from '@/lib/contact';
 import { colors } from '@/lib/theme';
+import { sheetBottomRoom } from '@/lib/layout';
 
 /**
  * "My Tickets" — support ticket tracking for Job Seekers & Recruiters.
@@ -46,8 +47,6 @@ const FILTERS: { key: FilterKey; label: string }[] = [
   { key: 'closed', label: 'Closed' },
 ];
 
-
-const SHEET_FLOOR = 24; // dp: smallest bottom room kept under any sheet
 
 export default function MyTicketsScreen() {
   const [tickets, setTickets] = useState<SupportTicket[] | null>(null);
@@ -250,7 +249,7 @@ export default function MyTicketsScreen() {
         <KeyboardAvoidingView style={styles.sheetWrap} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={() => setOpenTicket(null)} />
           {openTicket ? (
-            <View style={[styles.sheet, { paddingBottom: 10 + Math.max(insets.bottom, SHEET_FLOOR) }]}>
+            <View style={[styles.sheet, { paddingBottom: sheetBottomRoom(insets.bottom, 10) }]}>
               <View style={styles.sheetHead}>
                 <Text style={styles.sheetTitle}>{openTicket.ticketNo ?? openTicket.id}</Text>
                 <TouchableOpacity onPress={() => setOpenTicket(null)} hitSlop={12}>

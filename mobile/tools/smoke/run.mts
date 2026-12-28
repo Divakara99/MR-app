@@ -166,8 +166,6 @@ ok('empty filters count 0', countActiveFilters(EMPTY_FILTERS) === 0);
 ok('salary buckets offered', SALARY_BUCKETS.length === 4, String(SALARY_BUCKETS.length));
 ok('query search still works', filterJobs(jobs, { ...EMPTY_FILTERS, query: 'cipla' }).length === 1);
 
-const s_has_floor = (src: string): boolean => src.includes('const SHEET_FLOOR = 24');
-
 const { formatStamp, formatDateOnly, formatDayMonth } = await import(pathToFileURL(resolve(libDir, 'format.ts')).href);
 const { ticketStamp } = await import(pathToFileURL(supportPath).href);
 const {
@@ -297,7 +295,7 @@ const stampOf = { createdAt: '27 Dec 2026, 06:30 PM', createdAtIso: '2026-12-27T
 ok('ticketStamp formats the ISO field', ticketStamp(stampOf, 'created') === '27 Dec 2026, 06:30 PM', ticketStamp(stampOf, 'created'));
 ok('legacy display-only row still shows a date', ticketStamp({ createdAt: '27 Dec 2026, 06:30 PM' }, 'created') === '27 Dec 2026, 06:30 PM', ticketStamp({ createdAt: '27 Dec 2026, 06:30 PM' }, 'created'));
 ok('a missing stamp is empty, never "undefined"', ticketStamp({}, 'updated') === '');
-ok('ticket sheet clears the system navigation bar', ticketsSrc.includes('useSafeAreaInsets') && /paddingBottom: 10 \+ Math\.max\(insets\.bottom, SHEET_FLOOR\)/.test(ticketsSrc) && s_has_floor(ticketsSrc));
+ok('ticket sheet clears the system navigation bar', /paddingBottom: sheetBottomRoom\(insets\.bottom, 10\)/.test(ticketsSrc));
 // ── this round: headings, cancel-request, admin profile panel ─────────────
 console.log('\u2014 recruiter headings + cancel request + admin profile panel');
 const approvalsSrc = readFileSync(resolve(here, '../../src/app/admin/approvals.tsx'), 'utf8');
@@ -385,7 +383,55 @@ ok('those fields still live in My Profile', readFileSync(resolve(here, '../../sr
 ok('recruiter candidate view still shows vehicle + languages', readFileSync(resolve(here, '../../src/app/candidates.tsx'), 'utf8').includes('Two-Wheeler'));
 
 const feedSrc = readFileSync(resolve(here, '../../src/app/(tabs)/index.tsx'), 'utf8');
-ok('filter sheet clears the system navigation bar', feedSrc.includes('useSafeAreaInsets') && /paddingBottom: 16 \+ Math\.max\(insets\.bottom, SHEET_FLOOR\)/.test(feedSrc) && s_has_floor(feedSrc));
+ok('filter sheet clears the system navigation bar', /paddingBottom: sheetBottomRoom\(insets\.bottom, 16\)/.test(feedSrc));
+// ── the reported bug, tested properly: a Modal whose inset arrives as 0 ────
+const layoutSrc = readFileSync(resolve(libDir, 'layout.ts'), 'utf8');
+const loadLayout = async (os, screen, win, tag) => {
+  const stub =
+    'const Platform = { OS: "' + os + '" }; ' +
+    'const Dimensions = { get: (u) => ({ height: u === "screen" ? ' + screen + ' : ' + win + ' }) };';
+  const src = layoutSrc.replace(/^import \{[^}]*\} from 'react-native';?$/m, () => stub);
+  const file = resolve(tmp, 'layout-' + tag + '.mts');
+  writeFileSync(file, src);
+  const mod = await import(pathToFileURL(file).href);
+  return mod.sheetBottomRoom;
+};
+{
+  // 3-button Android bar, BUT the Modal reports no inset at all (the failure
+  // the user kept hitting): screen 800dp, usable window 752dp → 48dp bar.
+  const f = await loadLayout('android', 800, 752, 'zeroIn');
+  ok('android, zero inset reported → measured bar height used', f(0, 16) === 64, String(f(0, 16)));
+  ok('never returns just the base', f(0, 16) > 16);
+  ok('a real inset still wins', f(60, 16) === 76, String(f(60, 16)));
+}
+{
+  // edge-to-edge: window == screen, so only the hard floor protects the footer
+  const f = await loadLayout('android', 800, 800, 'edge');
+  ok('android, edge-to-edge → floor keeps clearance', f(0, 16) === 46, String(f(0, 16)));
+  ok('android floor clears a 3-button bar', f(0, 16) >= 16 + 30, String(f(0, 16)));
+}
+{
+  const f = await loadLayout('ios', 900, 900, 'ios');
+  ok('ios uses its own smaller floor', f(0, 12) === 22, String(f(0, 12)));
+  ok('ios honours the real inset', f(34, 12) === 46, String(f(34, 12)));
+}
+// every bottom-anchored sheet must go through the shared helper
+const sheetStrays = [];
+const walkSheets = (dir) => {
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const full = resolve(dir, e.name);
+    if (e.isDirectory()) { walkSheets(full); continue; }
+    if (!/\.tsx$/.test(e.name)) continue;
+    for (const line of readFileSync(full, 'utf8').split('\n')) {
+      if (/paddingBottom:/.test(line) && /insets\.bottom/.test(line) && !/sheetBottomRoom/.test(line)) {
+        sheetStrays.push(`${full.replace(resolve(here, '../..') + '/', '')}:${line.trim().slice(0, 48)}`);
+      }
+    }
+  }
+};
+walkSheets(resolve(here, '../../src'));
+ok('build is identifiable in-app', readFileSync(resolve(here, '../../app.json'), 'utf8').includes('"version": "1.2.1"') && readFileSync(resolve(libDir, 'theme.ts'), 'utf8').includes("APP_VERSION = '1.2.1'"));
+ok('no sheet adds a raw inset without the shared helper', sheetStrays.length === 0, sheetStrays.join(' | '));
 
 console.log(`\n${pass} passed, ${fail} failed\n`);
 process.exit(fail === 0 ? 0 : 1);

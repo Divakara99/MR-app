@@ -18,6 +18,7 @@ import { profileStatus } from '@/lib/profile';
 import { readMemberCache, writeMemberCache } from '@/lib/memberCache';
 import { supabase } from '@/lib/supabase';
 import { colors, radius } from '@/lib/theme';
+import { sheetBottomRoom } from '@/lib/layout';
 import { formatDateOnly } from '@/lib/format';
 
 const MOBILE_RE = /^[6-9]\d{9}$/;
@@ -243,7 +244,7 @@ function Sheet({
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView style={styles.sheetWrap} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={onClose} />
-        <View style={[styles.sheet, { paddingBottom: 12 + insets.bottom }]}>
+        <View style={[styles.sheet, { paddingBottom: sheetBottomRoom(insets.bottom, 12) }]}>
           <View style={styles.sheetHandleWrap}>
             <View style={styles.sheetHandle} />
           </View>

@@ -30,6 +30,7 @@ import {
   type JobFilters,
 } from '@/lib/jobs';
 import { colors, radius } from '@/lib/theme';
+import { sheetBottomRoom } from '@/lib/layout';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const brandLogo = require('@/assets/images/icon.png');
@@ -101,8 +102,6 @@ function FilterGroup({
     </View>
   );
 }
-
-const SHEET_FLOOR = 24; // dp: smallest bottom room kept under any sheet
 
 export default function JobFeedScreen() {
   const router = useRouter();
@@ -398,7 +397,7 @@ export default function JobFeedScreen() {
           activeOpacity={1}
           onPress={() => setFiltersOpen(false)}
         >
-          <View style={[styles.modalSheet, { paddingBottom: 16 + Math.max(insets.bottom, SHEET_FLOOR) }]}>
+          <View style={[styles.modalSheet, { paddingBottom: sheetBottomRoom(insets.bottom, 16) }]}>
             <TouchableOpacity activeOpacity={1} onPress={() => undefined}>
               <View style={styles.modalHandle} />
               <View style={styles.modalHeader}>
