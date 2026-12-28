@@ -90,6 +90,10 @@ const FAQ = [
     a: 'The green Google Play button pays inside Google Play: the invoice, refund and cancellation history stay in your own Play account, and the plan activates automatically. The Razorpay button is there if you prefer UPI, cards, wallets or netbanking. Both activate the same plan at the same price.',
   },
   {
+    q: 'Does my plan renew automatically?',
+    a: 'The Google Play button is a recurring purchase: Play charges the same amount at the end of each plan period (Starter every 30 days, Pro every 90 days) and your expiry extends by that period, until you cancel in Google Play › Subscriptions. The Razorpay button is a one-time payment that never renews — when it ends you are back on the Free plan automatically.',
+  },
+  {
     q: 'When does my plan start?',
     a: 'As soon as the payment is confirmed. The new expiry and days-remaining bar in the Active Plan card update immediately after the payment sheet closes.',
   },
@@ -271,6 +275,20 @@ function Accordion({ glyph, tint, title, sub, open, onToggle, children }: Accord
  */
 function limitLabel(plan: { unlimited: boolean; dailyLimit: number }): string {
   return plan.unlimited || plan.dailyLimit >= 9999 ? 'Unlimited' : `${plan.dailyLimit}/day`;
+}
+
+/**
+ * Google Play's subscriptions policy wants the renewal terms visible BEFORE the
+ * user taps pay. Both Play products here are base plans that renew on the plan
+ * period, so each card states amount + period + where to cancel. Everything is
+ * derived from the settings row: if Admin edits the amount or the plan period in
+ * Admin > Plans, this line changes with it and can never drift from what Google
+ * actually charges. No money value is ever written into this file.
+ */
+function renewTerms(plan: { price: number; validityDays: number }): string {
+  return `Auto-renews every ${plan.validityDays} days at ${formatINR(
+    plan.price
+  )} until you cancel — turn it off in Google Play › Subscriptions.`;
 }
 
 /**
@@ -704,6 +722,10 @@ export default function PlansScreen() {
               </View>
             )}
 
+            {plan.enabled && playOn ? (
+              <Text style={S.renewNote}>{renewTerms(plan)}</Text>
+            ) : null}
+
             {plan.enabled && playOn && id === selectedPlan && playProduct?.displayPrice ? (
               <Text style={S.playNote}>
                 {playProduct.displayPrice} shown by Google for {plan.validityDays} days · activates
@@ -1036,6 +1058,7 @@ const S = StyleSheet.create({
   payTitle: { color: '#FFFFFF', fontSize: 11.5, fontWeight: '900', letterSpacing: -0.2 },
   payNote: { color: 'rgba(255,255,255,0.9)', fontSize: 9.5, fontWeight: '700', marginTop: 1 },
   playNote: { fontSize: 10, color: UI.ink3, fontWeight: '700', lineHeight: 14 },
+  renewNote: { fontSize: 9.5, color: '#64748B', fontWeight: '700', lineHeight: 13 },
   freeCard: { borderColor: '#E2E8F0' },
   starterCard: { borderColor: '#BFE3F2' },
   proCard: { borderColor: '#DCDFFB' },
