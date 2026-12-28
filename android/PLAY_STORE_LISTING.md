@@ -15,9 +15,10 @@ Related setup guide: [`android/README.md`](README.md) (TWA build, Play Billing, 
 | Production domain | ✅ **Purchased `pharmajobssales.in`** (GoDaddy) | Do **not** change DNS of `medrepconnect.in` (protects MedRep Connect Pro). Next: attach `pharmajobssales.in` to Netlify + point **its own** DNS there. |
 | Android package name | ✅ **Confirmed `in.pharmajobssales.app`** (permanent after publish) | Already written into `public/twa-manifest.json` + `public/.well-known/assetlinks.json`. |
 | Google Play Console | ✅ **Account ready** — MedRep Connect Pro is **live in Production** | Account already released an app → **exempt from the 12-tester/14-day closed test**. Pharma Jobs Sales can go to Production directly (after listing forms + policy checks). |
-| Netlify site | ✅ mrnew.netlify.app | Attach new custom domain here (same site serves web + PWA + TWA). |
-| Supabase Auth redirects | ⏳ After domain live | I update Site URL + Google OAuth redirect allowlist via connector. |
-| Signing keystore | ⏳ Generate at first build | Never commit. Back up in 2 places (see §4). |
+| Netlify site | ✅ **`pharmajobssales.in` is live** on the mrnew site | Verified serving `/privacy-policy.html` (with the Google AdMob section), `/app-ads.txt` (publisher row) and `/account-deletion.html`. |
+| Supabase Auth redirects | ✅ **Verified 2026-12-28** via connector | Allow list already contains `https://pharmajobssales.in`, `https://pharmajobssales.in/**`, `https://mrnew.netlify.app/**` and `https://deploy-preview-*--mrnew.netlify.app/**`. Google sign-in provider is enabled; email sign-in enabled, phone sign-in disabled. ⚠️ **Site URL is still `https://mrnew.netlify.app`** — it only sets the base for auth email links, so it is cosmetic, but flip it to `https://pharmajobssales.in` when convenient (Authentication → Sign In / Up → URL configuration). |
+| Signing keystore | ✅ **Generated and reused** | `android.keystore` (alias `android`) is restored by CI from the run recorded in `.github/aab-keystore-run-id`, so every build from 1008 to 1019 carries the same certificate — that is what lets Play accept a new AAB as an update. Never regenerate; never commit. |
+| Upload state | ✅ Builds **1008 → 1017** reached Play · **1018 built but never uploaded** · **1019 (`1.2.5`) = current target** | 1018 predates the ₹30/₹77 fallback fix, the Unlimited quota label and the prepaid billing disclosure. CI annotation for 1019: `versionCode=1019 (explicit dispatch override)`. |
 
 ---
 
@@ -161,14 +162,21 @@ Then publish `public/.well-known/assetlinks.json` with the **upload keystore SHA
 
 ## 5. Publish sequence (ordered)
 
-1. **Buy new domain** → attach to Netlify → verify `https://pharmajobssales.in` serves the app (same mrnew site)
-2. I update repo: `twa-manifest.json`, `assetlinks.json`, Supabase Auth Site URL + OAuth redirects, docs
-3. ~~Create **Play Console** account~~ ✅ already have (one app listed)
-4. Create **new app** in the same console → fill listing (§1) → upload graphics (§2) → forms (§3)
-5. Build AAB (§4) → upload to **Closed testing** track (or **Production** directly if account is exempt from the closed-test rule — see §0)
-6. **Closed test (only if required): 12+ testers, 14 consecutive days** — testers opt in via the testing link, install from Play, keep installed
-7. During closed test: verify Play Billing with license testers (see `supabase/README.md`), confirm Digital Asset Links (`assetlinks.json` green in Play Console → App integrity → Website association)
-8. After 14 days + no policy issues → apply for **Production** access → full release
+1. ~~Buy domain / attach to Netlify~~ ✅ done — `pharmajobssales.in` serves the site, the policy and `app-ads.txt`
+2. ~~Build AAB~~ ✅ **run 52345700751 = build 1019 (`1.2.5`)** → download artifact `expo-release-bundle` (a **.zip**), unzip, keep `expo-release-bundle.aab` (~54,504,545 B)
+3. Play Console → **Grow → Release → Testing → Closed testing → Create new release**
+   - Upload the **.aab** (not the apk) → wait for *Processing* to finish
+   - **Release name:** `1.2.5 (build 1019)`
+   - **Release notes:** paste the block from §1 / the notes field
+   - **Products included: tick BOTH `starter-prepaid` (Starter) and `pro-plan-3m` (Pro)** — leaving these unticked is what made build 1016 fail at checkout with "item not available"
+   - **Save → Review release → Start rollout to Closed testing** at 100 %
+4. **Testers tab → Create new email list** with your own Gmail → copy the **opt-in link** → open it on the phone → **Join** (once per Google account, in the browser that Play Store uses), then install 1.2.5 **from Play**
+5. On the Play-installed build only: tap **Google Play** on each plan card → the Play sheet must show ₹30 / ₹77 and activate the plan (side-loaded APKs cannot see Play SKUs, so the button is correctly disabled there)
+6. **App content → Data safety** → publish, matching §3 exactly (name/mobile/email, profile, tickets, purchases, app activity, **advertising identifiers for Advertising or marketing, shared with Google: Yes**), deletion available, no sale of data
+7. **App content → Target audience and content** → adults only: leave Under 13 / 13–15 / 16–17 **unticked** (policy Children section already states 18+)
+8. **App content → Ads** declaration: keep it consistent with the live policy that now names Google AdMob; it is currently **In review** — avoid editing the AdMob app while it is in review because edits restart it
+9. Store listing (§1 text + §2 graphics) — **retake the phone screenshots from 1.2.5**: the assets in `public/` are dated 2026-12-25 and predate the redesigned Plans screen
+10. Production: request access and roll out once payments test clean and policy/ads/app-content pages are all green (this account already ships MedRep Connect Pro, so the 12-tester/14-day gate is very likely not required — confirm on the Production page)
 
 ---
 
