@@ -163,16 +163,42 @@ Then publish `public/.well-known/assetlinks.json` with the **upload keystore SHA
 ## 5. Publish sequence (ordered)
 
 1. ~~Buy domain / attach to Netlify~~ ✅ done — `pharmajobssales.in` serves the site, the policy and `app-ads.txt`
-2. ~~Build AAB~~ 🔄 **run 52358014821 = build 1020 (`1.2.6`)** → download artifact `expo-release-bundle` (a **.zip**), unzip, keep `expo-release-bundle.aab`
-   - **Do not re-upload 1019.** Play already holds it (uploaded Dec 28, 6:10 PM, release status **Inactive** = never rolled out) and rejects a used version code: *"Version code 1019 has already been used."* A version code is permanent, even if its release was discarded. If you ever must reuse an uploaded bundle, use **Add from library**, never **Upload**.
-   - ⚠️ **1017 (1.2.3) is still the Active release on this track** — so every "installed from Play" test done so far ran the *pre-redesign* build. 1020 is the first Play-installable build with the new Plans screen, the in-app AdMob privacy text and the billing pre-flight.
-3. Play Console → **Grow → Release → Testing → Closed testing → Create new release**
-   - Upload the **.aab** (not the apk) → wait for *Processing* to finish
-   - **Release name:** `1.2.6 (build 1020)`
-   - The **"Not Included → 1017 (1.2.3)"** row can stay excluded — same API levels (24+), ABIs (2) and screen layouts (4), so 1020 serves every device 1017 did
+2. 🔄 **Current build: run 52514448339 = build 1021 (`1.2.7`)** → download the artifact
+   `expo-release-bundle` (a **.zip**), unzip, keep `expo-release-bundle.aab`
+   (**54,510,715 B**). Many downloads end up with that same filename, so always confirm
+   the byte size before uploading: 1021 = 54,510,715 · 1020 = 54,508,291 · first 1020
+   attempt = 54,505,866 · 1019 = 54,504,545.
+   - **1019 and 1020 are both burned.** Play rejected a re-upload of 1019 with
+     *"Version code 1019 has already been used"*; a version code is permanent once it
+     exists in the library, even if its release was discarded. **1020 (1.2.6) is live on
+     the closed track**, so it is the release testers are on right now.
+   - 1020 carries the redesigned Plans screen, the `Others` job role, the labelled Help
+     pill, red required stars, the ✏️-locked Razorpay key and the Play SKU pre-flight. It
+     does **not** carry the Razorpay `amount`-as-string fix or the AdMob banner
+     diagnostics — those are why 1021 exists.
+   - If a bundle is already in the library, reach it with **Add from library**, never
+     **Upload**.
+3. Play Console → **Test and release → Release → Testing → Closed testing → Create new
+   release** (older layout: *Grow → Release → Testing*)
+   - Upload the **.aab** (not the apk) → the row must read **`1021 (1.2.7)`**
    - **Release notes:** paste the block from §1 / the notes field
-   - **Products included: tick BOTH `starter-prepaid` (Starter) and `pro-plan-3m` (Pro)** — leaving these unticked is what made build 1016 fail at checkout with "item not available"
-   - **Save → Review release → Start rollout to Closed testing** at 100 %
+   - ⚠️ **There is no "products included" step on this page** in the current Play Console
+     layout — verified on the 1021 release (the page only shows *App bundles → Previous
+     release → Release details → Release notes*). Subscriptions are attached from the
+     **product side**, which is a separate screen:
+     **Monetise with Google Play → Products → Subscriptions → Pro Plan → Releases tab →
+     Create release** → Track: **Closed testing** → base plan **`pro-plan-3m`** →
+     **Include / Activate** → Save. Repeat for **Starter Plan** with base plan
+     **`starter-prepaid`**. A subscription that has no closed-testing release of its own
+     is invisible to the app, and the app then gets Google's generic *"This version of
+     the application is not configured for billing through Google Play"* dialog.
+   - A **"Not Included → 1020 (1.2.6)"** row can stay excluded. Click *Include* only if
+     the older bundle serves devices the new one cannot — compare the columns on the row:
+     1021 shows API levels 24+, Target SDK 36, Screen layouts 4, ABIs 2, Required
+     features 3, identical to 1020, so nothing is lost by dropping it.
+   - The Console auto-fills the release name as `1021 (1.2.7)`; that is fine — it is an
+     internal label and is never shown to users.
+   - **Save as draft → Next → Review release → Start rollout to Closed testing** at 100 %
 4. **Testers tab → Create new email list** with your own Gmail → copy the **opt-in link** → open it on the phone → **Join** (once per Google account, in the browser that Play Store uses), then **uninstall the side-loaded APK first** and install 1.2.6 **from Play**
 5. On the Play-installed build only: tap **Google Play** on each plan card → the Play sheet must show ₹30 / ₹77 and activate the plan. A **side-loaded** APK can never bill — 1020 says so up front instead of letting Google print its generic *"This version of the application is not configured for billing through Google Play"*, and lists the three real causes: installed outside Play / tester has not accepted the opt-in link / product not ticked on the release
 6. **App content → Data safety** → publish, matching §3 exactly (name/mobile/email, profile, tickets, purchases, app activity, **advertising identifiers for Advertising or marketing, shared with Google: Yes**), deletion available, no sale of data
