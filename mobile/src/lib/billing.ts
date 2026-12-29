@@ -152,23 +152,39 @@ type RazorpayModule = {
 };
 
 let razorpayCached: RazorpayModule | null | undefined;
+let razorpayLoadError = '';
 
 function loadRazorpay(): RazorpayModule | null {
   if (Platform.OS !== 'android') return null;
-  if (razorpayCached !== undefined) return razorpayCached;
+  // Only a SUCCESSFUL load is cached. The v3 wrapper runs TurboModuleRegistry
+  // .getEnforcing() at require() time, so a single early failure used to cache
+  // null forever and every later tap said "module not available" even once the
+  // native module was ready.
+  if (razorpayCached) return razorpayCached;
   try {
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     const mod = require('react-native-razorpay');
-    razorpayCached = (mod.default ?? mod) as RazorpayModule;
-  } catch {
-    razorpayCached = null;
+    const resolved = (mod.default ?? mod) as RazorpayModule;
+    if (typeof resolved?.open !== 'function') {
+      razorpayLoadError = 'the loaded module has no open() function';
+      return null;
+    }
+    razorpayCached = resolved;
+    razorpayLoadError = '';
+    return razorpayCached;
+  } catch (err) {
+    razorpayLoadError = String((err as Error)?.message ?? err).slice(0, 180);
+    return null;
   }
-  return razorpayCached;
 }
 
 /**
  * Razorpay checkout — opens the Razorpay sheet with the Admin-provided key.
  * Resolves the razorpay_payment_id recorded as the payment transaction id.
+ * `detail` carries the reason for any failure: the v3 SDK rejects with
+ * { code, description, internal_description } and that payload used to be
+ * discarded, so a wrong key, a test key on a live account and a network
+ * failure all looked like one generic "could not complete".
  */
 export async function payWithRazorpay(input: {
   keyId: string;
@@ -177,35 +193,91 @@ export async function payWithRazorpay(input: {
   buyerName?: string;
   buyerEmail?: string;
   buyerMobile?: string;
-}): Promise<{ status: PurchaseResult; reference: string }> {
+}): Promise<{ status: PurchaseResult; reference: string; detail: string }> {
   const razorpay = loadRazorpay();
-  if (!razorpay) return { status: 'unavailable', reference: '' };
-  try {
-    const result = await razorpay.open({
-      key: input.keyId,
-      amount: Math.round(input.amountInr * 100), // paise
-      currency: 'INR',
-      name: 'Pharma Jobs Sales',
-      description: `${input.planName} plan — The MR to NSM Jobs Network`,
-      prefill: {
-        name: input.buyerName ?? '',
-        email: input.buyerEmail ?? '',
-        contact: input.buyerMobile ?? '',
-      },
-      theme: { color: '#0A4D8C' },
-    });
-    const reference = String(
-      result.razorpay_payment_id ?? result.paymentId ?? '',
-    ).trim();
-    if (!reference) return { status: 'failed', reference: '' };
-    return { status: 'completed', reference };
-  } catch (err) {
-    const code = (err as { code?: string })?.code ?? '';
-    if (code === 'GATEWAY_ERROR' || code) {
-      return { status: 'failed', reference: '' };
-    }
-    return { status: 'cancelled', reference: '' };
+  if (!razorpay) {
+    return {
+      status: 'unavailable',
+      reference: '',
+      detail: razorpayLoadError
+        ? `checkout module failed to load (${razorpayLoadError})`
+        : 'checkout module is not present in this build',
+    };
   }
+  const key = String(input.keyId ?? '').trim();
+  if (!key) return { status: 'failed', reference: '', detail: 'no Razorpay Key ID is configured' };
+  if (!key.startsWith('rzp_')) {
+    return {
+      status: 'failed',
+      reference: '',
+      detail: 'the saved Key ID is malformed — it must start with rzp_live_ or rzp_test_',
+    };
+  }
+  if (key.startsWith('rzp_test_')) {
+    return {
+      status: 'failed',
+      reference: '',
+      detail: 'the saved Key ID is a TEST key (rzp_test_). Real customers cannot pay with it — save the rzp_live_ key.',
+    };
+  }
+  if (input.amountInr * 100 < 100) {
+    return { status: 'failed', reference: '', detail: 'Razorpay needs at least ₹1 per transaction' };
+  }
+
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (status: PurchaseResult, reference: string, detail = '') => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(guard);
+      resolve({ status, reference, detail });
+    };
+    // If the user backgrounds the phone mid-checkout the v3 event listener can be
+    // killed without ever emitting success or error, which would leave the plan
+    // card spinning forever. Settle it instead.
+    const guard = setTimeout(
+      () => finish('failed', '', 'no response from Razorpay — the checkout was closed before it reported a result'),
+      90000,
+    );
+
+    try {
+      razorpay
+        .open({
+          key,
+          amount: Math.round(input.amountInr * 100), // paise
+          currency: 'INR',
+          name: 'Pharma Jobs Sales',
+          description: `${input.planName} plan — The MR to NSM Jobs Network`,
+          prefill: {
+            name: input.buyerName ?? '',
+            email: input.buyerEmail ?? '',
+            contact: input.buyerMobile ?? '',
+          },
+          theme: { color: '#0A4D8C' },
+        })
+        .then((result) => {
+          const reference = String(
+            result.razorpay_payment_id ?? result.paymentId ?? '',
+          ).trim();
+          if (!reference) finish('failed', '', 'checkout returned no payment id');
+          else finish('completed', reference);
+        })
+        .catch((err) => {
+          const e = (err ?? {}) as Record<string, unknown>;
+          const inner = (e.error ?? {}) as Record<string, unknown>;
+          const code = String(e.code ?? inner.code ?? '').trim();
+          const desc = String(
+            e.description ?? inner.description ?? e.internal_description ?? inner.internal_description ?? '',
+          ).trim();
+          // No code and no message is what the SDK produces when the buyer simply
+          // closes the sheet, so that stays a cancel rather than a scary failure.
+          if (!code && !desc) finish('cancelled', '');
+          else finish('failed', '', [code, desc].filter(Boolean).join(' — '));
+        });
+    } catch (err) {
+      finish('failed', '', `checkout could not start (${String((err as Error)?.message ?? err).slice(0, 160)})`);
+    }
+  });
 }
 
 /** Records a completed store/checkout payment server-side. */

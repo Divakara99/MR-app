@@ -86,3 +86,28 @@ redesigned build goes out as **1020**. Two consequences worth knowing:
 A version code is permanent: never reuse one, even if its release was discarded.
 Always pass `version_code` explicitly on dispatch — the workflow's auto value
 (`1007 + run number`) can collide with an explicitly stamped code.
+
+## 1020 is being REBUILT in place — read this before uploading
+
+Four fixes landed after the first 1020 artifact (run 52358014821) was produced, and
+the version code stays **1020** as requested:
+
+  1. Plans header: the bare `?` circle is now a labelled **Help** pill (it read as a
+     broken glyph), and no copy tells anyone to "tap the ? button" any more.
+  2. Profile: required-field asterisks are **red** (`reqStar`) and `Email (login)` is
+     now marked, because `profileStatus()` treats email as a blocking gap.
+  3. Admin → Payment Settings: the **Razorpay Key ID is locked behind ✏️ Edit** with a
+     confirmation, exactly like the Play product IDs, and re-locks on save.
+  4. Razorpay checkout could not run: the live key `rzp_live_Tmlda…` was saved while
+     `payment.razorpay.enabled` stayed **false**, so `razorReady` was false and every
+     Razorpay button on the Plans screen rendered dead. The production row is now
+     `enabled: true` (verified via connector), and the app gained the missing
+     diagnostics: the SDK's real `code — description` instead of a generic failure, a
+     refusal of test/malformed keys, a retry instead of a permanent null cache when the
+     module is not ready yet, and a 90 s guard so a killed checkout cannot spin forever.
+
+⚠️ **Version-code risk:** 1020 is only burned once it is *uploaded*. If the first 1020
+`expo-release-bundle.aab` (run 52358014821) has already been uploaded, this rebuilt file
+will be rejected with "Version code 1020 has already been used" — check **All app
+bundles** for a 1020 row before uploading. If it is there, the new code must be **1021**.
+Discard the old draft release first; it does not free the number.

@@ -449,6 +449,9 @@ ok('no sheet adds a raw inset without the shared helper', sheetStrays.length ===
 
 // ── Job Seeker plans page: pay inside the card, Google Play first ───────────
 const plansSrc = readFileSync(resolve(here, '../../src/app/(tabs)/plans.tsx'), 'utf8');
+const billingSrc = readFileSync(resolve(here, '../../src/lib/billing.ts'), 'utf8');
+const commerceEditorSrc = readFileSync(resolve(here, '../../src/components/CommerceEditor.tsx'), 'utf8');
+const profileSrc = readFileSync(resolve(here, '../../src/app/my-profile.tsx'), 'utf8');
 ok('plans: no "pay below" bounce', !/Pay below/.test(plansSrc));
 ok('plans: standalone payment section removed', !/3 · PAY/.test(plansSrc));
 ok('plans: pay helpers take an explicit plan id', /payViaGooglePlay\(id\)/.test(plansSrc) && /payViaRazorpay\(id\)/.test(plansSrc));
@@ -523,6 +526,19 @@ ok('plans: a huge admin price shrinks instead of truncating or colliding', /adju
 ok('plans: sub-lines stay short enough for a half-width button', /function shortSub/.test(plansSrc) && !/Pay Now · /.test(plansSrc.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')));
 ok('plans: utility bodies unmount when collapsed (page stays short)', /\{open \? <View style=\{S\.uBody\}>\{children\}<\/View> : null\}/.test(plansSrc) && (plansSrc.match(/const \[\w+Open, set\w+Open\] = useState\(false\)/g) || []).length === 5);
 ok('plans: progress bar math is clamped to 0..100', /Math\.max\(0, Math\.min\(100, Math\.round\(\(daysLeft \/ activeTotal\) \* 100\)\)\)/.test(plansSrc) && /const activeTotal = Math\.max\(1,/.test(plansSrc));
+// — release 1020 UI + Razorpay fixes —
+ok('plans: header help control is labelled, not a bare question mark', /<Text style={S.headerHelp}>Help<\/Text>/.test(plansSrc) && !/<Text style={S.headerHelp}>\?<\/Text>/.test(plansSrc));
+ok('plans: no user-facing copy points at a "?" button any more', !/from the \? button/.test(plansSrc) && /Tap Help \(top right\)/.test(plansSrc));
+ok('razorpay: failures carry the SDK reason instead of one generic message', /detail: string }>/.test(billingSrc) && /internal_description/.test(billingSrc) && /Razorpay said: \$\{detail\}/.test(plansSrc));
+ok('razorpay: a failed module load is retried, not cached forever', !/if \(razorpayCached !== undefined\) return razorpayCached;/.test(billingSrc) && /if \(razorpayCached\) return razorpayCached;/.test(billingSrc) && /Only a SUCCESSFUL load is cached/.test(billingSrc));
+ok('razorpay: a test key or malformed key is refused with its own message', /is a TEST key \(rzp_test_\)\. Real customers cannot pay with it/.test(billingSrc) && /must start with rzp_live_ or rzp_test_/.test(billingSrc));
+ok('razorpay: a hung checkout settles on a guard so the button cannot spin forever', /no response from Razorpay/.test(billingSrc) && /const guard = setTimeout\(\n      \(\) => finish\('failed', '', 'no response from Razorpay/.test(billingSrc));
+ok('razorpay: the plans screen names the missing piece (switch vs key)', /A Razorpay key IS saved, but the \"Razorpay ON\" switch is off/.test(plansSrc) && /has not saved a Razorpay Key ID yet/.test(plansSrc));
+ok('admin: the Razorpay live key sits behind an explicit ✏️ Edit lock like the Play IDs', /const \[rzUnlocked, setRzUnlocked\] = useState\(false\);/.test(commerceEditorSrc) && /toggleRazorpayLock/.test(commerceEditorSrc) && /editable={rzUnlocked}/.test(commerceEditorSrc) && /setRzUnlocked\(false\);/.test(commerceEditorSrc));
+ok('admin: key-saved-but-switch-off is warned about on the page itself', /A key is saved but Razorpay is OFF/.test(commerceEditorSrc) && /does not look like a live key/.test(commerceEditorSrc));
+ok('profile: required-field stars are red and there is a legend', /reqStar: \{ color: '#DC2626'/.test(profileSrc) && /\{base\}/.test(profileSrc) && /recruiters shortlist only complete profiles/.test(profileSrc) && profileSrc.includes('<Text style={styles.label}>Email (login)<Text style={styles.reqStar}> *</Text></Text>'));
+ok('profile: no plain black asterisk label survives', !/>Full Name \*</.test(profileSrc) && !/>Mobile Number \*</.test(profileSrc) && !/>Required role \/ designation \*</.test(profileSrc));
+
 ok('plans: Play purchase pre-flights the SKU and names all three real causes', /const product = await fetchPlayProduct\(sku\);/.test(plansSrc) && /installed outside Google Play \(side-loaded\)/.test(plansSrc) && /closed-testing opt-in link/.test(plansSrc) && /Products included/.test(plansSrc));
 ok('plans: a failed Play purchase always says no money was taken, and always clears its spinner', /Nothing was charged/.test(plansSrc) && /No money was taken/.test(plansSrc) && (plansSrc.match(/finally \{\s*setPaying\(null\);/g) || []).length === 2);
 
