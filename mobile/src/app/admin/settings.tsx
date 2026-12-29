@@ -15,11 +15,14 @@ import { supabase } from '@/lib/supabase';
 import { fetchCommerceSettings, formatINR } from '@/lib/commerce';
 import { colors } from '@/lib/theme';
 import { BannerAd } from '@/components/BannerAd';
-import { BANNER_UNIT, adCodeLabel, adsModuleAvailable, explainAdError, getLastBannerAttempt } from '@/lib/ads';
+import { adCodeLabel, adsModuleAvailable, explainAdError, getLastBannerAttempt } from '@/lib/ads';
+import { adUnitLabel, getAdUnitSource, useAdUnit } from '@/lib/adUnits';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 export default function AdminSettingsScreen() {
   const { session } = useAuth();
+  // The banner id the app would request RIGHT NOW (database override, else compiled).
+  const bannerUnit = useAdUnit('banner');
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -124,7 +127,26 @@ export default function AdminSettingsScreen() {
             value={adsModuleAvailable() ? 'Loaded ✓' : 'Not available in this build ✗'}
             good={adsModuleAvailable()}
           />
-          <InfoRow label="Banner unit" value={BANNER_UNIT.replace('ca-app-pub-3694622521401615', 'pub-…')} />
+          <InfoRow label="Banner unit (live)" value={adUnitLabel(bannerUnit)} />
+          <InfoRow
+            label="Where that id comes from"
+            value={
+              getAdUnitSource('banner') === 'database'
+                ? 'Admin → Payment Settings → AdMob ✓'
+                : getAdUnitSource('banner') === 'cache'
+                  ? 'saved on this device (offline copy) ✓'
+                  : 'compiled default — set it in Payment Settings'
+            }
+            good={getAdUnitSource('banner') !== 'compiled'}
+          />
+          <Text style={styles.cardIntro}>
+            In AdMob, set <Text style={styles.bold}>“Ad unit serving type” to Standard</Text> and read the ids
+            from that list. Only Standard units may be requested by the app — pharma-banner-anchor and
+            pharma-interstitial-apply were listed under <Text style={styles.bold}>Partner bidding</Text>, which
+            is an ad-exchange serving type, and that is exactly what produced{' '}
+            <Text style={styles.bold}>error-code-invalid-request</Text>. Paste the Standard ids into{' '}
+            Payment Settings → AdMob and they apply on the next screen, with no new build.
+          </Text>
           <TouchableOpacity onPress={runAdTest} style={styles.saveBtn}>
             <Text style={styles.saveText}>Run banner self-test on this device</Text>
           </TouchableOpacity>

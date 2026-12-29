@@ -5,12 +5,14 @@ import type { LayoutChangeEvent } from 'react-native';
 
 import { useAuth } from '@/context/auth';
 import { useAdsAllowed } from '@/lib/adAccess';
-import { BANNER_UNIT, recordBannerAttempt } from '@/lib/ads';
+import { recordBannerAttempt } from '@/lib/ads';
+import { useAdUnit } from '@/lib/adUnits';
 import { colors } from '@/lib/theme';
 
 /**
  * A REAL AdMob banner — the same live unit the retired shell app used
- * (ca-app-pub-3694622521401615/4502467616), now served inside the Expo app.
+ * (ca-app-pub-3694622521401615/4502467616), now served inside the Expo app. The id itself
+ * comes from src/lib/adUnits.ts, so Admin can repoint it without shipping a build.
  *
  * Deliberate behaviours:
  *  • Self-gating. It reads the role + plan itself (adRules.ts) and renders
@@ -81,12 +83,18 @@ export function BannerAd({ variant = 'anchor', gap = 22, testID = 'banner-ad', f
   // adRules still decides everything for real users; `force` only lets a staff account
   // issue a deliberate test request on its own device.
   const serving = adsAllowed || (force === true && role === 'admin');
+  // The unit id is live config (Admin → Payment Settings), not a compiled const, so a
+  // corrected AdMob unit takes effect on the next request instead of the next build.
+  const bannerUnit = useAdUnit('banner');
 
   const [status, setStatus] = useState<'loading' | 'shown' | 'dead'>('loading');
   const [attempt, setAttempt] = useState(0);
   // Seeded with the obvious width so the fetch starts on the very first frame
   // even if onLayout is late; the measured value below then corrects it.
   const [width, setWidth] = useState(() => Math.round(Dimensions.get('window').width));
+  // Which unit earned the final 'dead' verdict — a NEW unit id is a different integration
+  // and must be allowed to retry instead of inheriting the old failure.
+  const [deadFor, setDeadFor] = useState('');
 
   // Becoming allowed again (plan expired, cache invalidated after a purchase)
   // must re-attempt the fetch instead of inheriting a previous 'dead' verdict.
@@ -111,7 +119,9 @@ export function BannerAd({ variant = 'anchor', gap = 22, testID = 'banner-ad', f
     if (measured > 200 && Math.abs(measured - width) > 8) setWidth(measured);
   };
 
-  if (status === 'dead') return null;
+  if (status === 'dead' && deadFor === bannerUnit) return null;
+  // Config was repointed while this view was mounted: start a clean attempt.
+  if (status === 'dead') setStatus('loading');
 
   return (
     <View
@@ -123,21 +133,24 @@ export function BannerAd({ variant = 'anchor', gap = 22, testID = 'banner-ad', f
       {/* Changing the key remounts the native AdView, which is what actually issues a
           fresh request — flipping `status` alone would keep the same mounted view. */}
       <Native.BannerAd
-        key={`banner-${attempt}`}
-        unitId={BANNER_UNIT}
+        key={`banner-${bannerUnit}-${attempt}`}
+        unitId={bannerUnit}
         size={size}
         width={width}
         onAdLoaded={() => {
-          recordBannerAttempt({ at: Date.now(), unitId: BANNER_UNIT, ok: true, code: '', message: '' });
+          recordBannerAttempt({ at: Date.now(), unitId: bannerUnit, ok: true, code: '', message: '' });
           setStatus('shown');
         }}
         onAdFailedToLoad={(error) => {
           const code = String((error as { code?: number | string } | undefined)?.code ?? '');
           const message = String((error as Error | undefined)?.message ?? '');
-          recordBannerAttempt({ at: Date.now(), unitId: BANNER_UNIT, ok: false, code, message });
+          recordBannerAttempt({ at: Date.now(), unitId: bannerUnit, ok: false, code, message });
           // 5 = the unit id is not ours; re-requesting it only burns impressions.
           if (code !== '5' && attempt < 1) setAttempt((a) => a + 1);
-          else setStatus('dead');
+          else {
+            setDeadFor(bannerUnit);
+            setStatus('dead');
+          }
         }}
       />
     </View>

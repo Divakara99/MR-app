@@ -1,3 +1,4 @@
+import { AD_UNIT_RE, applyAdMobConfig, EMPTY_ADMOB_UNITS, rememberAdUnits, type AdMobUnitConfig } from '@/lib/adUnits';
 import { supabase } from '@/lib/supabase';
 
 /** Commerce (plans + payment receiving) settings — ported from the website. */
@@ -29,12 +30,21 @@ export type RazorpaySettings = {
   keyId: string;
 };
 
+/**
+ * AdMob unit ids, editable without a build. '' means "use the id compiled into the app".
+ * They MUST be units listed under "Ad unit serving type → Standard": a Partner-bidding unit
+ * cannot be requested by your own SDK (Google answers error-code-invalid-request).
+ */
+export type AdMobSettings = AdMobUnitConfig;
+
 export type PaymentReceivingSettings = {
   receiverName: string;
   instructions: string;
   googlePlay: GooglePlayBillingSettings;
   /** In-app payments: Razorpay checkout + Google Play Billing ONLY. */
   razorpay: RazorpaySettings;
+  /** Ad unit ids used by <BannerAd /> and the rewarded / interstitial calls. */
+  admob: AdMobSettings;
   /** @deprecated UPI is no longer offered in the app (kept for legacy data). */
   upiId: string;
   upiEnabled: boolean;
@@ -116,6 +126,7 @@ export const DEFAULT_COMMERCE_SETTINGS: CommerceSettings = {
       proSubscriptionId: 'pro_monthly',
       proOneTimeId: 'pro_30_days',
     },
+    admob: { ...EMPTY_ADMOB_UNITS },
     razorpay: {
       enabled: false,
       keyId: '',
@@ -235,6 +246,23 @@ export const normalizeCommerceSettings = (value: unknown): CommerceSettings => {
           120,
         ),
       },
+      admob: {
+        bannerUnitId: settingsString(
+          asSettingsRecord(payment.admob).bannerUnitId,
+          DEFAULT_COMMERCE_SETTINGS.payment.admob.bannerUnitId,
+          80,
+        ).trim(),
+        interstitialUnitId: settingsString(
+          asSettingsRecord(payment.admob).interstitialUnitId,
+          DEFAULT_COMMERCE_SETTINGS.payment.admob.interstitialUnitId,
+          80,
+        ).trim(),
+        rewardedUnitId: settingsString(
+          asSettingsRecord(payment.admob).rewardedUnitId,
+          DEFAULT_COMMERCE_SETTINGS.payment.admob.rewardedUnitId,
+          80,
+        ).trim(),
+      },
     },
     updatedAt: settingsString(source.updatedAt, '', 60) || undefined,
   };
@@ -282,6 +310,15 @@ export const validateCommerceSettings = (settings: CommerceSettings): string => 
   }
   if (!payment.upiEnabled && !payment.paymentLinkEnabled && !payment.bankEnabled && !googlePlay.enabled)
     return 'Enable at least one real payment receiving method.';
+  // Ad unit ids are optional overrides; a non-empty one must be a real AdMob unit id, because
+  // saving a typo would silently switch that ad format off for every user.
+  const admob = asSettingsRecord(payment.admob);
+  const badUnit = (['bannerUnitId', 'interstitialUnitId', 'rewardedUnitId'] as const).find((key) => {
+    const value = typeof admob[key] === 'string' ? admob[key].trim() : '';
+    return Boolean(value) && !AD_UNIT_RE.test(value);
+  });
+  if (badUnit)
+    return `AdMob ${badUnit.replace('UnitId', '')} unit id looks wrong. It must look like ca-app-pub-0123456789012345/1234567890 and must be a "Standard" (not Partner-bidding) unit.`;
   return '';
 };
 
@@ -299,7 +336,12 @@ export async function fetchCommerceSettings(): Promise<CommerceSettings> {
     | { payload?: unknown; updated_at?: string }
     | undefined;
   if (!row?.payload) return normalizeCommerceSettings(DEFAULT_COMMERCE_SETTINGS);
-  return normalizeCommerceSettings({ ...(row.payload as object), updatedAt: row.updated_at });
+  const settings = normalizeCommerceSettings({ ...(row.payload as object), updatedAt: row.updated_at });
+  // Side effect on purpose: whoever loads commerce also pushes the live ad unit ids into
+  // src/lib/adUnits.ts, so an ad-unit change reaches every phone without a new build.
+  applyAdMobConfig(settings.payment.admob);
+  void rememberAdUnits();
+  return settings;
 }
 
 /** Persist commerce settings — admin-signed RPC, returns the error message or ''. */

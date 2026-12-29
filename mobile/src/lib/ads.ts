@@ -1,5 +1,7 @@
 import { Platform } from 'react-native';
 
+import { getAdUnit, hydrateAdUnits } from '@/lib/adUnits';
+
 /**
  * REAL AdMob ads — no sponsored placeholders, no fake videos.
  * Unlock grants ONLY after a real rewarded ad is earned (AdMob policy
@@ -9,20 +11,24 @@ import { Platform } from 'react-native';
  * Web preview: the module is native-only, so calls resolve 'unavailable'
  * / 'failed' — the UI tells the truth instead of faking a video.
  *
- * Every unit id below must exist under AdMob app
- * ca-app-pub-3694622521401615~3240843484 (Apps → Pharma Jobs Sales → Ad units,
- * with the "Ad unit serving type" filter set to Standard). These IDs are
- * compiled into the APK: changing one needs a new build, not a config push.
+ * The console filter matters as much as the id: a unit listed under
+ * "Ad unit serving type → Partner bidding" is an ad-exchange object and your own
+ * SDK must not request it — Google rejects the call with error-code-invalid-request.
+ * Only units under "Standard" are requestable.
+ *
+ * The ids are FALLBACKS. <BannerAd />, showRewardedAd() and showInterstitialAd() ask
+ * src/lib/adUnits.ts, which takes the live value from app_settings → commerce →
+ * payment.admob, so a new ad unit can be adopted with no build and no Play review.
  */
 
-const REWARDED_UNIT = 'ca-app-pub-3694622521401615/5019287023';
-const INTERSTITIAL_UNIT = 'ca-app-pub-3694622521401615/6901400241';
+void hydrateAdUnits();
 
 /**
  * Anchor / in-content banner, rendered by <BannerAd /> (src/components).
  * Who may see it is decided by src/lib/adRules.ts — Admins and Job Seekers on a
  * live Starter/Pro plan never do.
  */
+/** @deprecated compiled fallback only — request the live id with getAdUnit('banner'). */
 export const BANNER_UNIT = 'ca-app-pub-3694622521401615/4502467616';
 
 /**
@@ -148,6 +154,7 @@ export async function showRewardedAd(): Promise<'earned' | 'failed'> {
   const ads = await ensureInit();
   if (!ads) return 'failed';
   const { RewardedAd, RewardedAdEventType, AdEventType } = ads;
+  const REWARDED_UNIT = getAdUnit('rewarded');
   return new Promise((resolve) => {
     let done = false;
     let earned = false;
@@ -199,6 +206,7 @@ export async function showInterstitialAd(): Promise<'shown' | 'unavailable'> {
   const ads = await ensureInit();
   if (!ads) return 'unavailable';
   const { InterstitialAd, AdEventType } = ads;
+  const INTERSTITIAL_UNIT = getAdUnit('interstitial');
   return new Promise((resolve) => {
     let done = false;
     let unsubs: Array<() => void> = [];
