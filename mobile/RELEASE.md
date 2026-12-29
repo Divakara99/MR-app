@@ -131,3 +131,27 @@ A fifth change arrived while 1020 was compiling: the vacancy forms' Role picker 
     the picker, which matters for Admin → edit vacancy on entries approved from
     applications.
 
+## 1.2.7 / versionCode 1021 — because 1020 is already live in Play
+
+**1020 (1.2.6) reached the Play Console and is live on the closed track** — the first
+Play-installable build carrying the redesigned Plans screen, the `Others` job role, the
+red required stars, the ✏️-locked Razorpay key and the Play SKU pre-flight. That also
+means version code 1020 is permanent and cannot be rebuilt, so the Razorpay fix ships as
+**1021**.
+
+The one thing 1020 is missing is `ef48567`: **Razorpay `amount` must be a string.**
+react-native-razorpay's `Utils.readableMapToJson` converts JS numbers with
+`getDouble()`, so ₹30 went out as `3000.0` and the Android SDK answered
+`BAD_REQUEST_ERROR / Error in opening checkout / step: payment_authentication` — the
+exact dialog seen on the phone. 1021 sends `"3000"`, omits blank `prefill` fields, keeps
+`description`/`name` ASCII-only, and unwraps the SDK's JSON error envelope into a
+readable sentence.
+
+Practical consequence while 1021 is not yet uploaded:
+
+  • **Google Play Billing on 1020 is testable right now** — install 1.2.6 from the
+    closed-testing opt-in link (uninstall any side-loaded copy first) and tap Google Play.
+  • **Razorpay on 1020 will keep failing** with that same error. It is not a key, KYC or
+    permissions problem; it is the decimal amount. Do not chase it in the Razorpay
+    dashboard until 1021 is on the phone.
+

@@ -430,7 +430,7 @@ const walkSheets = (dir) => {
   }
 };
 walkSheets(resolve(here, '../../src'));
-ok('build is identifiable in-app', readFileSync(resolve(here, '../../app.json'), 'utf8').includes('"version": "1.2.6"') && readFileSync(resolve(libDir, 'theme.ts'), 'utf8').includes("APP_VERSION = '1.2.6'") && readFileSync(resolve(here, '../../app.json'), 'utf8').includes('"versionCode": 1020'));
+ok('build is identifiable in-app', readFileSync(resolve(here, '../../app.json'), 'utf8').includes('"version": "1.2.7"') && readFileSync(resolve(libDir, 'theme.ts'), 'utf8').includes("APP_VERSION = '1.2.7'") && readFileSync(resolve(here, '../../app.json'), 'utf8').includes('"versionCode": 1021'));
 // ── the REAL cause of the covered footer: the list could not shrink ───────
 ok('filter list can shrink inside the capped sheet', /modalList: \{ flexGrow: 0, flexShrink: 1 \}/.test(feedSrc));
 ok('ticket list can shrink inside the capped sheet', /sheetScroll: \{ flexGrow: 0, flexShrink: 1 \}/.test(ticketsSrc));
