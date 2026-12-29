@@ -5,7 +5,7 @@ import type { LayoutChangeEvent } from 'react-native';
 
 import { useAuth } from '@/context/auth';
 import { useAdsAllowed } from '@/lib/adAccess';
-import { BANNER_UNIT } from '@/lib/ads';
+import { BANNER_UNIT, recordBannerAttempt } from '@/lib/ads';
 import { colors } from '@/lib/theme';
 
 /**
@@ -25,7 +25,12 @@ import { colors } from '@/lib/theme';
  *  • In-flow, never absolutely positioned. It is placed as the LAST element of
  *    the scrolling content, so it physically cannot cover a button, a tab bar
  *    or a sheet footer.
- *  • Dies quietly on error (no retry storm, no leftover space).
+ *  • One capped retry, then dies quietly. "No fill" is routine on a first launch
+ *    while AdMob is still approving a new unit, and a permanent 'dead' verdict turned
+ *    that transient miss into a session with no ads at all — indistinguishable from a
+ *    broken integration.
+ *  • `force` is for the Admin ads self-test only and is honoured for role === 'admin'
+ *    and nobody else, so a paying Job Seeker can never be served an ad.
  *  • Width is measured by onLayout, so the adaptive banner matches the real
  *    container instead of guessing the device width.
  */
@@ -66,13 +71,19 @@ type Props = {
   /** Extra gap above the hairline separator, so the ad never touches a card. */
   gap?: number;
   testID?: string;
+  /** Staff-only: let an Admin request a real banner to test AdMob serving. */
+  force?: boolean;
 };
 
-export function BannerAd({ variant = 'anchor', gap = 22, testID = 'banner-ad' }: Props) {
+export function BannerAd({ variant = 'anchor', gap = 22, testID = 'banner-ad', force = false }: Props) {
   const { role, session } = useAuth();
   const adsAllowed = useAdsAllowed(role, session?.user.id ?? null);
+  // adRules still decides everything for real users; `force` only lets a staff account
+  // issue a deliberate test request on its own device.
+  const serving = adsAllowed || (force === true && role === 'admin');
 
   const [status, setStatus] = useState<'loading' | 'shown' | 'dead'>('loading');
+  const [attempt, setAttempt] = useState(0);
   // Seeded with the obvious width so the fetch starts on the very first frame
   // even if onLayout is late; the measured value below then corrects it.
   const [width, setWidth] = useState(() => Math.round(Dimensions.get('window').width));
@@ -80,11 +91,12 @@ export function BannerAd({ variant = 'anchor', gap = 22, testID = 'banner-ad' }:
   // Becoming allowed again (plan expired, cache invalidated after a purchase)
   // must re-attempt the fetch instead of inheriting a previous 'dead' verdict.
   useEffect(() => {
-    if (!adsAllowed) return;
+    if (!serving) return;
     setStatus('loading');
-  }, [adsAllowed]);
+    setAttempt(0);
+  }, [serving]);
 
-  if (Platform.OS !== 'android' || !adsAllowed) return null;
+  if (Platform.OS !== 'android' || !serving) return null;
   const Native = loadNative();
   if (!Native) return null;
 
@@ -108,12 +120,25 @@ export function BannerAd({ variant = 'anchor', gap = 22, testID = 'banner-ad' }:
       style={[styles.wrapper, status !== 'shown' && styles.collapsed, { marginTop: gap }]}
     >
       {status === 'shown' ? <View style={styles.rule} /> : null}
+      {/* Changing the key remounts the native AdView, which is what actually issues a
+          fresh request — flipping `status` alone would keep the same mounted view. */}
       <Native.BannerAd
+        key={`banner-${attempt}`}
         unitId={BANNER_UNIT}
         size={size}
         width={width}
-        onAdLoaded={() => setStatus('shown')}
-        onAdFailedToLoad={() => setStatus('dead')}
+        onAdLoaded={() => {
+          recordBannerAttempt({ at: Date.now(), unitId: BANNER_UNIT, ok: true, code: '', message: '' });
+          setStatus('shown');
+        }}
+        onAdFailedToLoad={(error) => {
+          const code = String((error as { code?: number | string } | undefined)?.code ?? '');
+          const message = String((error as Error | undefined)?.message ?? '');
+          recordBannerAttempt({ at: Date.now(), unitId: BANNER_UNIT, ok: false, code, message });
+          // 5 = the unit id is not ours; re-requesting it only burns impressions.
+          if (code !== '5' && attempt < 1) setAttempt((a) => a + 1);
+          else setStatus('dead');
+        }}
       />
     </View>
   );

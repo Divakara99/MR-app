@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   Alert,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -13,6 +14,8 @@ import { useAuth } from '@/context/auth';
 import { supabase } from '@/lib/supabase';
 import { fetchCommerceSettings, formatINR } from '@/lib/commerce';
 import { colors } from '@/lib/theme';
+import { BannerAd } from '@/components/BannerAd';
+import { BANNER_UNIT, adsModuleAvailable, explainAdError, getLastBannerAttempt } from '@/lib/ads';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 export default function AdminSettingsScreen() {
@@ -22,6 +25,9 @@ export default function AdminSettingsScreen() {
   const [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false);
   const [plansLine, setPlansLine] = useState('');
+  // AdMob self-test: mounting <BannerAd force> issues one real request on this device.
+  const [adTest, setAdTest] = useState(false);
+  const [adReadout, setAdReadout] = useState<{ label: string; detail: string; good: boolean } | null>(null);
 
   useEffect(() => {
     void fetchCommerceSettings().then((s) => {
@@ -71,10 +77,72 @@ export default function AdminSettingsScreen() {
     }
   };
 
+  const runAdTest = () => {
+    setAdTest(false);
+    setAdReadout(null);
+    // Re-mount on the next tick so a previous 'dead' verdict cannot be inherited.
+    setTimeout(() => setAdTest(true), 60);
+    setTimeout(() => {
+      const last = getLastBannerAttempt();
+      if (!last) {
+        setAdReadout({
+          label: 'No request recorded',
+          detail:
+            Platform.OS !== 'android'
+              ? 'This screen is the web preview — AdMob only runs in the Android build.'
+              : 'The banner did not report back yet. Open a Job Seeker or Recruiter screen that shows a banner, or check the device internet.',
+          good: false,
+        });
+        return;
+      }
+      setAdReadout(
+        last.ok
+          ? { label: 'SERVING ✓', detail: 'AdMob returned a live ad for this unit on this device.', good: true }
+          : {
+              label: `Blocked — code ${last.code || '?'}`,
+              detail: explainAdError(last.code, last.message),
+              good: false,
+            },
+      );
+    }, 6000);
+  };
+
   return (
     <SafeAreaView style={styles.screen} edges={['bottom']}>
       <AdminHeader title="Settings" />
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>📢 Ads (AdMob) — is serving working?</Text>
+          <Text style={styles.cardIntro}>
+            Job Seekers on an active Starter or Pro plan are shown no ads — that is what they paid for, and
+            the store listing says so. Admin accounts are also ad-free by design. This card exists so
+            "the banner is not showing" can be answered with a fact instead of a guess.
+          </Text>
+          <InfoRow label="Build" value={Platform.OS === 'android' ? 'Android ✓' : 'Web preview (no native ads)'} />
+          <InfoRow
+            label="Native ads module"
+            value={adsModuleAvailable() ? 'Loaded ✓' : 'Not available in this build ✗'}
+            good={adsModuleAvailable()}
+          />
+          <InfoRow label="Banner unit" value={BANNER_UNIT.replace('ca-app-pub-3694622521401615', 'pub-…')} />
+          <TouchableOpacity onPress={runAdTest} style={styles.saveBtn}>
+            <Text style={styles.saveText}>Run banner self-test on this device</Text>
+          </TouchableOpacity>
+          {adTest ? <BannerAd force variant="inline" gap={6} testID="banner-admin-selftest" /> : null}
+          {adReadout ? (
+            <View style={adReadout.good ? styles.noteGreen : styles.noteBlue}>
+              <Text style={styles.noteBlueText}>
+                <Text style={styles.bold}>{adReadout.label}:</Text> {adReadout.detail}
+              </Text>
+            </View>
+          ) : (
+            <Text style={styles.cardIntro}>
+              Do not tap a test ad — clicking your own ads is an AdMob policy violation and can suspend the
+              account.
+            </Text>
+          )}
+        </View>
+
         <View style={styles.card}>
           <Text style={styles.cardTitle}>🔑 Change Admin Password</Text>
           <PwField label="Current Password" value={current} onChangeText={setCurrent} />

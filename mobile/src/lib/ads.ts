@@ -25,6 +25,53 @@ const INTERSTITIAL_UNIT = 'ca-app-pub-3694622521401615/6901400241';
  */
 export const BANNER_UNIT = 'ca-app-pub-3694622521401615/4502467616';
 
+/**
+ * The last banner request made on this device. AdMob failures used to be dropped on
+ * the floor (onAdFailedToLoad={() => setStatus('dead')}), so "the banner is not
+ * showing" could never be answered: no-fill during approval, a unit that belongs to a
+ * different AdMob app, and a build without the native module all looked identical.
+ */
+export type BannerAttempt = {
+  at: number;
+  unitId: string;
+  ok: boolean;
+  code: string;
+  message: string;
+};
+
+let lastBannerAttempt: BannerAttempt | null = null;
+
+export function recordBannerAttempt(attempt: BannerAttempt): void {
+  lastBannerAttempt = attempt;
+}
+
+export function getLastBannerAttempt(): BannerAttempt | null {
+  return lastBannerAttempt;
+}
+
+/** Google's AdView error codes, in words a non-developer can act on. */
+export function explainAdError(code: string, message = ''): string {
+  const map: Record<string, string> = {
+    '0': 'Internal AdMob error — common while a new app or ad unit is still being approved.',
+    '1': 'Invalid ad size requested.',
+    '2': 'Invalid ad request.',
+    '3': 'No fill — AdMob had no ad to serve. Normal for a brand-new app/unit until Ads approval finishes.',
+    '4': 'Network error on the device.',
+    '5': 'Invalid ad unit ID — this unit does not belong to the AdMob app compiled into the build.',
+    '6': 'Banner too small for this screen width.',
+    '7': 'Internal error, ad cache unavailable.',
+    '8': 'Ad size not supported on this device.',
+  };
+  const known = map[String(code).trim()];
+  if (known) return known;
+  return message ? `AdMob error ${code}: ${message}` : `AdMob error ${code}.`;
+}
+
+/** Whether the native Google Mobile Ads module exists in this build. */
+export function adsModuleAvailable(): boolean {
+  return Platform.OS === 'android' && loadModule() !== null;
+}
+
 type AdsModule = typeof import('react-native-google-mobile-ads');
 
 let cached: AdsModule | null | undefined;
