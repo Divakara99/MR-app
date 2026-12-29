@@ -238,7 +238,13 @@ jobs:
                       // The R8 experiment is therefore wrapped: any failure falls back to the
                       // proven unminified release instead of bricking the pipeline.
                       try {
-                          boolean r8On = (proj.findProperty('ciEnableR8') ?: 'false').toString() == 'true'
+                          // ONLY the app module. -Pandroid.enableMinifyInReleaseBuilds=true makes
+                          // React Native's plugin turn R8 on inside every library subproject as
+                          // well, and that is exactly how run 52551820640 died:
+                          // > Task :react-native-svg:minifyReleaseWithR8 — libraries carry no
+                          // keep rules of their own for their reflection surface, so shrinking
+                          // them is not a size win, it is a build failure.
+                          boolean r8On = (proj.findProperty('ciEnableR8') ?: 'false').toString() == 'true' && proj.path == ':app'
                           // gradle rootDir = mobile/android, so the keep file is its sibling.
                           File keepFile = new File(proj.rootDir.parentFile, 'ci-r8-keep.pro')
                           a.buildTypes.release.shrinkResources = false
@@ -290,18 +296,20 @@ jobs:
           #   reactNativeArchitectures — ship ONLY real-phone ABIs (arm64 +
           #     armv7). The template's default also packs x86/x86_64, which
           #     nearly doubles APK/AAB size (~115 MB) for zero benefit.
-          #   android.enableMinifyInReleaseBuilds — follows the enable_r8
-          #     input, default false (on-device WorkManager/Room startup crash,
-          #     build 1010). Kept in sync with the init script as a second
-          #     guarantee; resources shrinking stays off either way because
-          #     resource-id reflection is the other classic R8 breakage.
+          #   android.enableMinifyInReleaseBuilds — stays FALSE even when
+          #     enable_r8=on. RN's plugin reads it for LIBRARY subprojects, so
+          #     setting it true shrinks react-native-svg & co. without any keep
+          #     rules (run 52551820640). App-level R8 is requested separately via
+          #     -PciEnableR8 + the init script, and it is the app pass that emits
+          #     the mapping.txt Play reads. Resource shrinking stays off either
+          #     way: resource-id reflection is the other classic R8 breakage.
           R8_FLAG=false
           if [ "${ENABLE_R8:-off}" = "on" ]; then R8_FLAG=true; fi
           echo "R8 shrinking requested: ${R8_FLAG}"
           if ! ./gradlew bundleRelease assembleRelease \
                 -PreactNativeArchitectures=armeabi-v7a,arm64-v8a \
                 -PciEnableR8=${R8_FLAG} \
-                -Pandroid.enableMinifyInReleaseBuilds=${R8_FLAG} \
+                -Pandroid.enableMinifyInReleaseBuilds=false \
                 -Pandroid.enableShrinkResourcesInReleaseBuilds=false \
                 --init-script "${GITHUB_WORKSPACE}/ci-signing.gradle" \
                 --no-daemon > expo-build.log 2>&1; then

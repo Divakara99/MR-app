@@ -711,6 +711,9 @@ ok('ci: R8 setup is wrapped so a failure still produces the proven unminified bu
 ok('ci: keep file is resolved next to the gradle root, where mobile/ci-r8-keep.pro lives', ciWorkflowSrc.includes("'ci-r8-keep.pro'") && readFileSync(resolve(here, '../../ci-r8-keep.pro'), 'utf8').includes('-dontobfuscate'));
 ok('ci: enable_r8 still defaults to off and the versionCode override survives', /default: 'off'/.test(ciWorkflowSrc) && ciWorkflowSrc.includes('version_code:') && ciWorkflowSrc.includes('-PciEnableR8=${R8_FLAG}'));
 
+ok('ci: R8 is requested for the :app module only, never for library subprojects', ciWorkflowSrc.includes("proj.path == ':app'") && ciWorkflowSrc.includes('-PciEnableR8=${R8_FLAG}'));
+ok('ci: android.enableMinifyInReleaseBuilds stays false so RN does not shrink react-native-svg', /-Pandroid\.enableMinifyInReleaseBuilds=false/.test(ciWorkflowSrc) && !/-Pandroid\.enableMinifyInReleaseBuilds=\$\{R8_FLAG\}/.test(ciWorkflowSrc));
+
 // — the .web twin of an ads module must export everything screens import —
 const adsWebSrc = readFileSync(resolve(libDir, 'ads.web.ts'), 'utf8');
 const jobDetailSrc = readFileSync(resolve(here, '../../src/app/job/[id].tsx'), 'utf8');
