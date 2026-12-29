@@ -29,6 +29,14 @@ on:
         required: false
         type: string
         default: ''
+      enable_r8:
+        description: 'R8 shrinking: OFF = today’s proven build (default). ON = smaller AAB + mapping file embedded (test the APK on a real device first)'
+        required: false
+        type: choice
+        options:
+          - 'off'
+          - 'on'
+        default: 'off'
 
 jobs:
   build:
@@ -209,16 +217,33 @@ jobs:
                           a.buildTypes.release.signingConfig = a.signingConfigs.ciRelease
                           println("CI signing applied: alias android, keystore ${ksFile}")
                       }
-                      // Release builds ship WITHOUT R8 shrinking: RN 0.88
-                      // enables android.enableMinifyInReleaseBuilds by
-                      // default, and R8 breaks androidx.startup/WorkManager
-                      // init on device — "Failed to create an instance of
+                      // Release builds ship WITHOUT R8 shrinking by default:
+                      // RN 0.88 enables android.enableMinifyInReleaseBuilds on
+                      // its own, and R8 broke androidx.startup/WorkManager init
+                      // on device — "Failed to create an instance of
                       // androidx.work.impl.WorkDatabase" → instant crash
-                      // (confirmed on a real device, build 1010). The shell
-                      // app never minified either.
-                      a.buildTypes.release.minifyEnabled = false
+                      // (confirmed on a real device, build 1010). The shell app
+                      // never minified either. Consequence: Play warns "There is
+                      // no deobfuscation file associated with this App Bundle",
+                      // because an unminified build has no mapping to upload.
+                      // enable_r8=on opts into shrinking with -dontobfuscate
+                      // (renaming was the crash cause) so the AAB carries
+                      // base/META-INF/com/android/build/gradle/app-mapping.txt
+                      // and the warning disappears without re-risking 1010.
+                      boolean r8On = (project.findProperty('ciEnableR8') ?: 'false').toString() == 'true'
+                      File keepFile = new File(a.rootDir, '../ci-r8-keep.pro')
                       a.buildTypes.release.shrinkResources = false
-                      println("CI release: R8 shrinking disabled (WorkManager/Room startup crash fix)")
+                      if (r8On && keepFile.exists()) {
+                          a.buildTypes.release.minifyEnabled = true
+                          a.buildTypes.release.proguardFiles(
+                              a.getDefaultProguardFile('proguard-android.txt'),
+                              keepFile.absolutePath
+                          )
+                          println("CI release: R8 shrinking ON, non-obfuscating (${keepFile.name})")
+                      } else {
+                          a.buildTypes.release.minifyEnabled = false
+                          println("CI release: R8 shrinking disabled (WorkManager/Room startup crash fix)")
+                      }
                   }
               }
           }
@@ -239,6 +264,7 @@ jobs:
           # Optional — empty means AI chat uses the website endpoint fallback.
           EXPO_PUBLIC_GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY != '' && secrets.GEMINI_API_KEY || '' }}
           EXPO_PUBLIC_GEMINI_MODEL: ${{ secrets.GEMINI_MODEL != '' && secrets.GEMINI_MODEL || 'gemini-3.5-flash' }}
+          ENABLE_R8: ${{ inputs.enable_r8 }}
         run: |
           set -euo pipefail
           cd mobile/android
@@ -247,12 +273,18 @@ jobs:
           #   reactNativeArchitectures — ship ONLY real-phone ABIs (arm64 +
           #     armv7). The template's default also packs x86/x86_64, which
           #     nearly doubles APK/AAB size (~115 MB) for zero benefit.
-          #   android.enableMinifyInReleaseBuilds — R8 off (on-device
-          #     WorkManager/Room startup crash, build 1010). Kept in sync
-          #     with the init script as a second guarantee.
+          #   android.enableMinifyInReleaseBuilds — follows the enable_r8
+          #     input, default false (on-device WorkManager/Room startup crash,
+          #     build 1010). Kept in sync with the init script as a second
+          #     guarantee; resources shrinking stays off either way because
+          #     resource-id reflection is the other classic R8 breakage.
+          R8_FLAG=false
+          if [ "${ENABLE_R8:-off}" = "on" ]; then R8_FLAG=true; fi
+          echo "R8 shrinking requested: ${R8_FLAG}"
           if ! ./gradlew bundleRelease assembleRelease \
                 -PreactNativeArchitectures=armeabi-v7a,arm64-v8a \
-                -Pandroid.enableMinifyInReleaseBuilds=false \
+                -PciEnableR8=${R8_FLAG} \
+                -Pandroid.enableMinifyInReleaseBuilds=${R8_FLAG} \
                 -Pandroid.enableShrinkResourcesInReleaseBuilds=false \
                 --init-script "${GITHUB_WORKSPACE}/ci-signing.gradle" \
                 --no-daemon > expo-build.log 2>&1; then
@@ -272,6 +304,22 @@ jobs:
           test -f app/build/outputs/apk/release/app-release.apk
           cp app/build/outputs/apk/release/app-release.apk ../../expo-release.apk
           echo "::notice::expo-release.apk ready ($(wc -c < ../../expo-release.apk) bytes)"
+          # Play reads the deobfuscation file from inside the AAB. Report whether
+          # it is there so the Console warning can be predicted before upload.
+          if command -v unzip >/dev/null 2>&1; then
+            MAPPED=$(unzip -l ../../expo-release-bundle.aab 2>/dev/null | grep -c 'app-mapping.txt' || true)
+          else
+            MAPPED=0
+          fi
+          if [ "${MAPPED}" -gt 0 ]; then
+            echo "::notice::deobfuscation file embedded in AAB (Play warning will not appear)"
+          else
+            echo "::warning::no app-mapping.txt in the AAB — Play will show the deobfuscation warning; harmless while R8 is off (nothing is obfuscated)"
+          fi
+          if [ -f app/build/outputs/mapping/release/mapping.txt ]; then
+            cp app/build/outputs/mapping/release/mapping.txt ../../mapping.txt
+            echo "::notice::mapping.txt saved for manual upload ($(wc -c < ../../mapping.txt) bytes)"
+          fi
 
       - name: Upload AAB
         uses: actions/upload-artifact@v4
@@ -287,4 +335,14 @@ jobs:
           name: expo-release-apk
           path: expo-release.apk
           if-no-files-found: error
+          retention-days: 90
+
+      # Only produced when enable_r8=on. Kept separate so the AAB stays the
+      # obvious download for Play.
+      - name: Upload R8 mapping file
+        uses: actions/upload-artifact@v4
+        with:
+          name: r8-mapping
+          path: mapping.txt
+          if-no-files-found: ignore
           retention-days: 90

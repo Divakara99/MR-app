@@ -155,3 +155,46 @@ Practical consequence while 1021 is not yet uploaded:
     permissions problem; it is the decimal amount. Do not chase it in the Razorpay
     dashboard until 1021 is on the phone.
 
+## Play's "no deobfuscation file associated with this App Bundle" warning (1021)
+
+**It is a warning, not an error.** It does not block rollout, review or payments, and
+today it is technically vacuous: the CI build runs with `minifyEnabled = false`, so
+nothing in the app is obfuscated and there is no name mapping for anyone to need. Crash
+stacks from Play vitals arrive already readable.
+
+Why it appears anyway: AGP embeds `app-mapping.txt` inside the AAB
+(`base/META-INF/com/android/build/gradle/app-mapping.txt`) **only when R8 runs**. No R8 →
+no mapping → Play prints the notice on every release page.
+
+### Fixed for the next update, without re-risking build 1010
+
+R8 was disabled for a hard reason: enabling it produced an instant on-device crash,
+`Failed to create an instance of androidx.work.impl.WorkDatabase` — Room/WorkManager
+resolve classes **by name**, and R8 renamed them. That failure is *obfuscation*, not
+shrinking, so the workflow now exposes an **`enable_r8` choice (default `off`)** which,
+when set to `on`, runs R8 with `mobile/ci-r8-keep.pro`:
+
+  • `-dontobfuscate` and `-dontoptimize` → class and member names are preserved, so the
+    1010 crash mode cannot return, while code shrinking still removes unused classes;
+  • explicit keeps for `androidx.work`, `androidx.room` (+ generated `*_Database` /
+    `*_Impl`), `androidx.startup`, React Native/Hermes, Reanimated, AdMob, Razorpay,
+    Expo modules;
+  • `shrinkResources` stays **false** in both modes, because resource-id reflection is
+    the other classic R8 breakage and it is not needed to silence this warning.
+
+Result with `enable_r8=on`: smaller AAB, a mapping file embedded in the bundle (warning
+gone), plus a `r8-mapping` artifact if you ever prefer attaching it manually from the
+bundle row's ⋮ menu. The job also prints either
+`deobfuscation file embedded in AAB` or a warning saying the AAB has none, so the Console
+behaviour is predictable before uploading.
+
+### Protocol before shipping an R8 build
+
+Do **not** upload an `enable_r8=on` AAB straight to Play:
+
+1. dispatch with `enable_r8=on`,
+2. side-load the **APK** from that run on a real phone,
+3. launch, sign in, open Jobs → job detail, post a vacancy, raise a ticket, and confirm
+   no instant crash and no missing-activity error (that is exactly how 1010 announced
+   itself),
+4. only then upload the AAB as the next version code.
