@@ -155,6 +155,48 @@ Practical consequence while 1021 is not yet uploaded:
     permissions problem; it is the decimal amount. Do not chase it in the Razorpay
     dashboard until 1021 is on the phone.
 
+## 1.2.8 / versionCode 1022 — the login dead-end, and ad units that no longer need a build
+
+Two on-device reports from the 1021 closed test drove this build.
+
+**1. Every correct login dead-ended on “We couldn't find a member profile for this login”.**
+`fetchRole()` in `src/context/auth.tsx` retried on `unauthenticated` but accepted the FIRST
+`no_profile` as a final answer. The first PostgREST call after sign-in can still carry the
+previous session's JWT — or fire before the React Native client finished reading its stored
+session — so `auth.uid()` is a valid-but-wrong user and `resolve_current_member_role`
+correctly reports `no_profile` for an account that does exist. That is exactly why **Retry**
+always worked. A `no_profile` verdict now has to be confirmed twice, with
+`await supabase.auth.getSession()` in between (deliberately NOT `refreshSession()`, whose
+failed refresh can sign a member out). Genuinely profile-less accounts still reach the
+recovery screen, about a second later. No SQL changed — nothing to apply.
+
+**2. The banner never served, and the reason was invisible from the app.**
+The Admin self-test (added in 1021) did its job and returned
+`googleMobileAds/error-code-invalid-request`. The AdMob console explains it: with
+*Ad unit serving type → Standard*, the app has only **one** unit —
+`pharma-rewarded-contact-unlock`. `pharma-banner-anchor` (…/4502467616) and
+`pharma-interstitial-apply` (…/6901400241) are listed under **Partner bidding**, which marks
+a unit as an ad-exchange object; your own SDK may not request it, so Google rejects the call
+with code 2 / *invalid request*. The unit ids themselves were correct.
+
+**So the ids are now configuration, not constants.** `src/lib/adUnits.ts` holds them,
+`app_settings → commerce → payment.admob` carries the live values, and Admin → Payment
+Settings → *AdMob ad units* (✏️-locked, validated against `ca-app-pub-<16 digits>/<id>`)
+re-points banner / interstitial / rewarded **on the next screen, on every device, with no
+build and no Play review**. Invalid values are ignored rather than stored, accepted values
+are mirrored to AsyncStorage so a cold start offline keeps using the console-approved units,
+and an old cache can never overwrite a fresh database answer. `ads.ts` keeps the compiled ids
+as fallbacks only.
+
+Also fixed on the way: `src/lib/ads.web.ts` did not export `adsModuleAvailable`,
+`getLastBannerAttempt`, `adCodeLabel` or `explainAdError`, so Admin → Settings crashed on the
+web build the moment the self-test card rendered. Metro resolves `.web.ts` and `tsc` never
+looks at it, so `tools/smoke` now pins the two export lists against every name a screen
+imports from `@/lib/ads`.
+
+Smoke **352 passed / 0 failed**, `tsc --noEmit` clean, web export verified with zero
+`react-native-google-mobile-ads` leaks.
+
 ## Play's "no deobfuscation file associated with this App Bundle" warning (1021)
 
 **It is a warning, not an error.** It does not block rollout, review or payments, and

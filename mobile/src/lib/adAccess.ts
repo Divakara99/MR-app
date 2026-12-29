@@ -9,6 +9,7 @@
 import { useEffect, useState } from 'react';
 
 import { adsAllowedFor } from '@/lib/adRules';
+import { fetchCommerceSettings } from '@/lib/commerce';
 import { loadTierInfo } from '@/lib/reveal';
 import type { Tier, TierInfo } from '@/lib/reveal';
 import type { MemberRole } from '@/context/auth';
@@ -43,12 +44,41 @@ async function currentTier(userId: string): Promise<Tier> {
  * Recruiters need no tier query, so their banners appear as soon as the role
  * settles; Job Seekers wait for their plan to resolve (never a flicker).
  */
+/**
+ * Recruiters short-circuit to "ads on" without a tier lookup, so they would never load the
+ * commerce row that carries the live AdMob unit ids. Fetch it for them anyway — once per
+ * window, never in parallel — so a unit the admin repointed in the console is used on the
+ * very next screen instead of the very next build.
+ */
+let unitsAt = 0;
+let unitsInflight: Promise<unknown> | null = null;
+
+function ensureAdUnitsLoaded(): void {
+  if (Date.now() - unitsAt < TTL_MS) return;
+  unitsInflight =
+    unitsInflight ??
+    fetchCommerceSettings()
+      .then((settings) => {
+        unitsAt = Date.now();
+        return settings;
+      })
+      .catch(() => null)
+      .finally(() => {
+        unitsInflight = null;
+      });
+  void unitsInflight;
+}
+
 export function useAdsAllowed(role: MemberRole | null, userId: string | null): boolean {
   const [tier, setTier] = useState<Tier | null>(null);
 
   useEffect(() => {
     setTier(null);
-    if (role !== 'seeker' || !userId) return; // admin / recruiter: no lookup needed
+    if (role === 'recruiter') {
+      ensureAdUnitsLoaded(); // ads on for recruiters, and they need the live unit ids too
+      return;
+    }
+    if (role !== 'seeker' || !userId) return; // admin: no lookup needed
     let active = true;
     void currentTier(userId)
       .then((t) => {

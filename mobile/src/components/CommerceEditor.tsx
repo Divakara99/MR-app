@@ -20,6 +20,7 @@ import {
   normalizeCommerceSettings,
   saveCommerceSettings,
 } from '@/lib/commerce';
+import { adUnitLabel, getAdUnit, isAdUnitId } from '@/lib/adUnits';
 import { colors } from '@/lib/theme';
 import { formatStamp } from '@/lib/format';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -45,6 +46,9 @@ export function CommerceEditor({ mode }: { mode: Mode }) {
   // itself after every save — editing needs a deliberate, confirmed unlock.
   const [gpUnlocked, setGpUnlocked] = useState(false);
   const [rzUnlocked, setRzUnlocked] = useState(false);
+  // Ad unit ids are live monetisation config: one wrong character makes that format stop
+  // serving silently, so this block is read-only until a confirmed unlock as well.
+  const [adUnlocked, setAdUnlocked] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -119,6 +123,24 @@ export function CommerceEditor({ mode }: { mode: Mode }) {
       [
         { text: 'Keep locked', style: 'cancel' },
         { text: 'Unlock to edit', style: 'destructive', onPress: () => setRzUnlocked(true) },
+      ],
+    );
+  };
+
+  const toggleAdLock = () => {
+    if (adUnlocked) {
+      setAdUnlocked(false);
+      return;
+    }
+    Alert.alert(
+      'Edit the AdMob unit ids?',
+      'These are the units the app requests. They must be units AdMob lists under '
+        + '"Ad unit serving type -> Standard": a Partner-bidding id is rejected by Google with '
+        + '"invalid request" and no ad ever shows.\n\n'
+        + 'Saving applies immediately on every device. No new build is needed.',
+      [
+        { text: 'Keep locked', style: 'cancel' },
+        { text: 'Unlock to edit', style: 'destructive', onPress: () => setAdUnlocked(true) },
       ],
     );
   };
@@ -397,6 +419,65 @@ export function CommerceEditor({ mode }: { mode: Mode }) {
                     Read-only view. Payments use this key right now, so it cannot be typed into by accident.
                   </Text>
                 ) : null}
+              </View>
+              <View style={[styles.gpCard, !adUnlocked && styles.gpCardLocked]}>
+                <View style={styles.gpLockRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.gpLockTitle}>
+                      {adUnlocked ? '🔓 AdMob ad units — editing unlocked' : '🔒 AdMob ad units — locked'}
+                    </Text>
+                    <Text style={styles.gpLockSub}>
+                      {adUnlocked
+                        ? 'Paste ids from AdMob -> Apps -> Pharma Jobs Sales -> Ad units with the serving-type filter on "Standard". An empty field keeps the id compiled into the app.'
+                        : 'Tap ✏️ Edit to change the ad unit ids. Saving takes effect immediately — no build, no Play review.'}
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    onPress={toggleAdLock}
+                    style={[styles.gpEditBtn, adUnlocked && styles.gpEditBtnOpen]}
+                  >
+                    <Text style={[styles.gpEditBtnText, adUnlocked && { color: '#0f172a' }]}>
+                      {adUnlocked ? '🔒 Lock now' : '✏️ Edit'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+                {(
+                  [
+                    ['bannerUnitId', 'Banner unit id (Standard) — bottom / in-feed ad'],
+                    ['interstitialUnitId', 'Interstitial unit id (Standard) — between screens'],
+                    ['rewardedUnitId', 'Rewarded unit id (Standard) — video that unlocks contacts'],
+                  ] as const
+                ).map(([key, label]) => {
+                  const raw = String(payment.admob[key] ?? '');
+                  const trimmed = raw.trim();
+                  const bad = Boolean(trimmed) && !isAdUnitId(trimmed);
+                  return (
+                    <View key={key}>
+                      <Field
+                        label={label}
+                        value={raw}
+                        autoCapitalize="none"
+                        mono
+                        dark
+                        editable={adUnlocked}
+                        placeholder="ca-app-pub-0123456789012345/1234567890"
+                        onChangeText={(t) => updatePayment({ admob: { ...payment.admob, [key]: t.trim() } })}
+                      />
+                      {bad ? (
+                        <Text style={styles.rzWarn}>
+                          ⚠️ Not a valid unit id — copy it with the icon in AdMob. It must look like
+                          ca-app-pub-…/… with digits only.
+                        </Text>
+                      ) : null}
+                    </View>
+                  );
+                })}
+                <Text style={styles.gpLockedNote}>
+                  In use right now: banner {adUnitLabel(getAdUnit('banner'))} · interstitial{' '}
+                  {adUnitLabel(getAdUnit('interstitial'))} · rewarded {adUnitLabel(getAdUnit('rewarded'))}.
+                  Saving re-points all three for every device on its next screen.
+                </Text>
               </View>
               <Field
                 label="Instructions Shown to Job Seeker"

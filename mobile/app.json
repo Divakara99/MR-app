@@ -2,7 +2,7 @@
   "expo": {
     "name": "Pharma Jobs Sales",
     "slug": "pharmajobssales",
-    "version": "1.2.7",
+    "version": "1.2.8",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "pharmajobssales",
@@ -16,7 +16,7 @@
       // input overrides it. Local builds fall back to the value below. The
       // shell build workflow is retired — never run it again (its counter
       // would collide with this one).
-      "versionCode": 1021,
+      "versionCode": 1022,
       "adaptiveIcon": {
         "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/images/android-icon-foreground.png"

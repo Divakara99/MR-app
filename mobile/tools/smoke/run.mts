@@ -430,7 +430,7 @@ const walkSheets = (dir) => {
   }
 };
 walkSheets(resolve(here, '../../src'));
-ok('build is identifiable in-app', readFileSync(resolve(here, '../../app.json'), 'utf8').includes('"version": "1.2.7"') && readFileSync(resolve(libDir, 'theme.ts'), 'utf8').includes("APP_VERSION = '1.2.7'") && readFileSync(resolve(here, '../../app.json'), 'utf8').includes('"versionCode": 1021'));
+ok('build is identifiable in-app', readFileSync(resolve(here, '../../app.json'), 'utf8').includes('"version": "1.2.8"') && readFileSync(resolve(libDir, 'theme.ts'), 'utf8').includes("APP_VERSION = '1.2.8'") && readFileSync(resolve(here, '../../app.json'), 'utf8').includes('"versionCode": 1022'));
 // ── the REAL cause of the covered footer: the list could not shrink ───────
 ok('filter list can shrink inside the capped sheet', /modalList: \{ flexGrow: 0, flexShrink: 1 \}/.test(feedSrc));
 ok('ticket list can shrink inside the capped sheet', /sheetScroll: \{ flexGrow: 0, flexShrink: 1 \}/.test(ticketsSrc));
@@ -454,6 +454,7 @@ const commerceEditorSrc = readFileSync(resolve(here, '../../src/components/Comme
 const profileSrc = readFileSync(resolve(here, '../../src/app/my-profile.tsx'), 'utf8');
 const vacancySrc = readFileSync(resolve(here, '../../src/app/post-vacancy.tsx'), 'utf8');
 const adsSrc = readFileSync(resolve(libDir, 'ads.ts'), 'utf8');
+const adUnitsSrc = readFileSync(resolve(libDir, 'adUnits.ts'), 'utf8');
 const adminSettingsSrc = readFileSync(resolve(here, '../../src/app/admin/settings.tsx'), 'utf8');
 ok('plans: no "pay below" bounce', !/Pay below/.test(plansSrc));
 ok('plans: standalone payment section removed', !/3 · PAY/.test(plansSrc));
@@ -631,9 +632,11 @@ ok(
   /export const BANNER_UNIT = 'ca-app-pub-3694622521401615\/4502467616';/.test(adsSrc),
 );
 ok(
-  'banner: rewarded + interstitial units are untouched',
-  adsSrc.includes("REWARDED_UNIT = 'ca-app-pub-3694622521401615/5019287023'") &&
-    adsSrc.includes("INTERSTITIAL_UNIT = 'ca-app-pub-3694622521401615/6901400241'"),
+  'banner: rewarded + interstitial use the live config, with the console ids as fallbacks',
+  /const REWARDED_UNIT = getAdUnit\('rewarded'\)/.test(adsSrc) &&
+    /const INTERSTITIAL_UNIT = getAdUnit\('interstitial'\)/.test(adsSrc) &&
+    adUnitsSrc.includes("rewarded: 'ca-app-pub-3694622521401615/5019287023'") &&
+    adUnitsSrc.includes("interstitial: 'ca-app-pub-3694622521401615/6901400241'"),
 );
 const webAdsLibSrc = readFileSync(resolve(libDir, 'ads.web.ts'), 'utf8');
 ok(
@@ -666,17 +669,17 @@ const bannerSrc = readFileSync(resolve(here, '../../src/components/BannerAd.tsx'
 ok('banner: serves only on android, and only when allowed', /Platform\.OS !== 'android' \|\| !serving/.test(bannerSrc) && /const serving = adsAllowed \|\| \(force === true && role === 'admin'\)/.test(bannerSrc));
 ok('banner: force is only ever satisfied by the admin role', /force === true && role === 'admin'/.test(bannerSrc) && !/force === true && role === 'seeker'/.test(bannerSrc));
 ok('banner: a failed request is recorded with Google code instead of discarded', /recordBannerAttempt/.test(bannerSrc) && /ok: false, code, message/.test(bannerSrc) && /onAdFailedToLoad=\{\(error\) =>/.test(bannerSrc));
-ok('banner: retries once via a key remount, never on an invalid unit id', /key=\{`banner-\$\{attempt\}`\}/.test(bannerSrc) && /if \(code !== '5' && attempt < 1\) setAttempt/.test(bannerSrc));
+ok('banner: retries once via a key remount, never on an invalid unit id', /key=\{`banner-\$\{bannerUnit\}-\$\{attempt\}`\}/.test(bannerSrc) && /if \(code !== '5' && attempt < 1\) setAttempt/.test(bannerSrc));
 ok('ads: Google error codes are translated for a non-developer', /export function explainAdError/.test(adsSrc) && /No fill . AdMob had no ad to serve/.test(adsSrc) && /Invalid ad unit ID/.test(adsSrc) && /export function adsModuleAvailable/.test(adsSrc));
 ok('admin: settings exposes an AdMob status card and self-test', /Run banner self-test on this device/.test(adminSettingsSrc) && /testID="banner-admin-selftest"/.test(adminSettingsSrc) && /Do not tap a test ad/.test(adminSettingsSrc) && /getLastBannerAttempt\(\)/.test(adminSettingsSrc));
-ok('banner: asks for the real unit id', /unitId=\{BANNER_UNIT\}/.test(bannerSrc));
+ok('banner: asks for the LIVE unit id, not a compiled const', /const bannerUnit = useAdUnit\('banner'\)/.test(bannerSrc) && /unitId=\{bannerUnit\}/.test(bannerSrc) && !/unitId=\{BANNER_UNIT\}/.test(bannerSrc));
 ok(
   'banner: uses the current adaptive sizes',
   /LARGE_ANCHORED_ADAPTIVE_BANNER/.test(bannerSrc) && /INLINE_ADAPTIVE_BANNER/.test(bannerSrc),
 );
 ok('banner: never falls back to Google test ids', !/TestIds/.test(bannerSrc));
 ok('banner: reserves no space until an ad actually loads', /height: 0,\s*\n\s*overflow: 'hidden',/.test(bannerSrc));
-ok('banner: no-fill collapses instead of leaving a gap', /if \(status === 'dead'\) return null;/.test(bannerSrc));
+ok('banner: no-fill collapses instead of leaving a gap', /if \(status === 'dead' && deadFor === bannerUnit\) return null;/.test(bannerSrc));
 ok('banner: never absolutely positioned (cannot cover the nav bar)', !/position: 'absolute'/.test(bannerSrc));
 ok('banner: sized from a real onLayout width', /onLayout=\{onLayout\}/.test(bannerSrc) && /width=\{width\}/.test(bannerSrc) && /Math.abs\(measured - width\) > 8/.test(bannerSrc));
 ok('banner: the module is lazy-required like the video ads', /require\('react-native-google-mobile-ads'\)/.test(bannerSrc));
@@ -684,6 +687,37 @@ const bannerWebSrc = readFileSync(resolve(here, '../../src/components/BannerAd.w
 ok('banner: web preview renders no ad and no box', /return null;/.test(bannerWebSrc));
 
 const adAccessSrc = readFileSync(resolve(libDir, 'adAccess.ts'), 'utf8');
+
+// — ad unit ids live in the database, not in the APK —
+
+ok('adUnits: only a syntactically valid unit id is ever accepted', adUnitsSrc.includes("export const AD_UNIT_RE = /^ca-app-pub-") && adUnitsSrc.includes('export function sanitizeAdUnitId') && adUnitsSrc.includes("return isAdUnitId(value) ? value : '';"));
+ok('adUnits: an invalid config value is ignored, never stored', adUnitsSrc.includes('const value = sanitizeAdUnitId(raw?.[kind]);') && adUnitsSrc.includes("adUnitsSrc" ) === false && adUnitsSrc.includes('next[kind] = value;'));
+ok('adUnits: overrides are cached on the device for offline cold starts', /const CACHE_KEY = 'pharmajobs\.ad-units\.v1'/.test(adUnitsSrc) && /AsyncStorage\.setItem\(CACHE_KEY/.test(adUnitsSrc) && /export async function hydrateAdUnits/.test(adUnitsSrc));
+ok('adUnits: an older cache cannot overwrite a live database answer', /if \(sources\.banner === 'database' \|\| sources\.interstitial === 'database' \|\| sources\.rewarded === 'database'\) return;/.test(adUnitsSrc));
+ok('adUnits: components re-render when a config push changes an id', /export function useAdUnit\(kind: AdKind\): string \{[\s\S]{0,200}useSyncExternalStore/.test(adUnitsSrc) && /const listeners = new Set<\(\) => void>\(\);/.test(adUnitsSrc));
+ok('ads: hydration is kicked off when the module loads', /void hydrateAdUnits\(\);/.test(adsSrc));
+ok('commerce: payment.admob carries the three unit ids', /admob: AdMobSettings;/.test(commerceSrc) && /bannerUnitId: settingsString\(/.test(commerceSrc) && /admob: \{ \.\.\.EMPTY_ADMOB_UNITS \}/.test(commerceSrc));
+ok('commerce: loading it applies the live ad units', /applyAdMobConfig\(settings\.payment\.admob\);/.test(commerceSrc) && /void rememberAdUnits\(\);/.test(commerceSrc));
+ok('commerce: a malformed unit id is rejected on save, not silently stored', /AdMob \$\{badUnit\.replace\('UnitId', ''\)\} unit id looks wrong/.test(commerceSrc) && /AD_UNIT_RE\.test\(value\)/.test(commerceSrc));
+ok('adAccess: recruiters still fetch the live unit ids (they skip the tier query)', /role === 'recruiter'[\s\S]{0,120}ensureAdUnitsLoaded\(\)/.test(adAccessSrc) && /function ensureAdUnitsLoaded\(\): void/.test(adAccessSrc));
+ok('admin: Payment Settings exposes the ad units behind an edit lock', /AdMob ad units — locked/.test(commerceEditorSrc) && /toggleAdLock/.test(commerceEditorSrc) && /no new build is needed/i.test(commerceEditorSrc));
+ok('admin: the ads card shows the live unit and where it came from', /label="Banner unit \(live\)"/.test(adminSettingsSrc) && /getAdUnitSource\('banner'\)/.test(adminSettingsSrc) && /Ad unit serving type/.test(adminSettingsSrc));
+ok('banner: a repointed unit id is retried instead of inheriting the old verdict', /const \[deadFor, setDeadFor\] = useState\(''\);/.test(bannerSrc) && /setDeadFor\(bannerUnit\);/.test(bannerSrc));
+
+// — the .web twin of an ads module must export everything screens import —
+const adsWebSrc = readFileSync(resolve(libDir, 'ads.web.ts'), 'utf8');
+const jobDetailSrc = readFileSync(resolve(here, '../../src/app/job/[id].tsx'), 'utf8');
+const adsExportNames = (src) => new Set([...src.matchAll(/^export (?:async )?(?:function|const|type) ([A-Za-z0-9_]+)/gm)].map((m) => m[1]));
+const adsNativeExports = adsExportNames(adsSrc);
+const adsWebExports = adsExportNames(adsWebSrc);
+const adsConsumerSrc = [bannerSrc, adminSettingsSrc, jobDetailSrc].join('\n');
+const adsRequested = [...adsConsumerSrc.matchAll(/import \{([^}]*)\} from '@\/lib\/ads'/g)]
+  .flatMap((m) => m[1].split(','))
+  .map((n) => n.trim())
+  .filter((n) => n && !n.startsWith('type '));
+ok('ads: every screen import exists in the native module', adsRequested.every((n) => adsNativeExports.has(n)), adsRequested.filter((n) => !adsNativeExports.has(n)).join(', '));
+ok('ads: the web twin exports every name a screen imports (tsc cannot see this file)', adsRequested.every((n) => adsWebExports.has(n)), 'MISSING ON WEB: ' + adsRequested.filter((n) => !adsWebExports.has(n)).join(', '));
+ok('ads: the web twin never touches the native SDK', !/require\('react-native-google-mobile-ads'\)|from 'react-native-google-mobile-ads'/.test(adsWebSrc));
 ok('banner: tier lookup is cached per account', /cached && cached\.userId === userId/.test(adAccessSrc));
 ok('banner: parallel screens share one query', /inflight = inflight \?\? loadTierInfo\(\)/.test(adAccessSrc));
 ok('banner: a purchase drops the cache', plansSrc.includes('invalidateAdsCache();'));
