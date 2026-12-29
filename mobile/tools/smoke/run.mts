@@ -453,6 +453,7 @@ const billingSrc = readFileSync(resolve(here, '../../src/lib/billing.ts'), 'utf8
 const commerceEditorSrc = readFileSync(resolve(here, '../../src/components/CommerceEditor.tsx'), 'utf8');
 const profileSrc = readFileSync(resolve(here, '../../src/app/my-profile.tsx'), 'utf8');
 const vacancySrc = readFileSync(resolve(here, '../../src/app/post-vacancy.tsx'), 'utf8');
+const adsSrc = readFileSync(resolve(libDir, 'ads.ts'), 'utf8');
 const adminSettingsSrc = readFileSync(resolve(here, '../../src/app/admin/settings.tsx'), 'utf8');
 ok('plans: no "pay below" bounce', !/Pay below/.test(plansSrc));
 ok('plans: standalone payment section removed', !/3 · PAY/.test(plansSrc));
@@ -534,6 +535,14 @@ ok('razorpay: empty prefill fields are omitted instead of sent as blank strings'
 ok('razorpay: checkout text is ASCII-only and the plan-name duplication is gone', /const ascii = \(t: string\) => t\.replace\(/.test(billingSrc) && /\$\{input\.planName\} - The MR to NSM Jobs Network/.test(billingSrc) && !/\$\{input\.planName\} plan —/.test(billingSrc));
 ok('razorpay: the SDK JSON-string error is unwrapped into an actionable sentence', billingSrc.includes('function describeRazorpayError(') && billingSrc.includes('parsed.error ?? parsed') && billingSrc.includes('rejected the request before the payment page could open') && billingSrc.includes('Settings > API Keys'));
 ok('razorpay: a bare numeric wrapper from a dismissed sheet reads as a cancel, not a failure', billingSrc.includes("detail === 'unknown error'") && /finish\('cancelled', ''\)/.test(billingSrc));
+
+// — login race + AdMob code decoding —
+const authCtxSrc = readFileSync(resolve(here, '../../src/context/auth.tsx'), 'utf8');
+ok('auth: a no_profile answer is never trusted on first sight (the reported login error)', /let noProfileHits = 0;/.test(authCtxSrc) && /if \(noProfileHits >= 2\) return \{ role: null, unknown: false \};/.test(authCtxSrc) && /await supabase\.auth\.getSession\(\);/.test(authCtxSrc) && !/\/\/ A real answer: this login has no profile row yet\.\n      return \{ role: null, unknown: false \};/.test(authCtxSrc));
+ok('auth: stale-token no_profile retries instead of dead-ending, so correct logins open', /last = \{ role: null, unknown: true \};\n      continue;/.test(authCtxSrc));
+ok('ads: googleMobileAds/error-code-* strings are decoded, not echoed raw', /const AD_CODE_HELP: Record<string, string> = \{/.test(adsSrc) && /'invalid-request':/.test(adsSrc) && /'app-id-missing':/.test(adsSrc) && /'request-id-mismatch':/.test(adsSrc));
+ok('ads: the code is stripped from Google message text so it never prints twice', adsSrc.includes('error-code-[a-z-]') && adsSrc.includes('Google: ${clean}'));
+ok('ads: admin card shows a short decoded label', /export function adCodeLabel\(code: string\): string/.test(adsSrc) && /label: `Blocked — \$\{adCodeLabel\(last\.code\)\}`/.test(adminSettingsSrc));
 
 // — CI R8 / Play deobfuscation warning —
 const wfSrc = readFileSync(resolve(here, '../../../.github/workflows/build-expo-aab.yml'), 'utf8');
@@ -617,7 +626,6 @@ ok('admin: the block re-locks after a successful save', /setGpUnlocked\(false\);
 ok('admin: ToggleRow honours disabled', /disabled=\{disabled\}/.test(commerceUiSrc));
 
 // ── Banner ads: live unit, honest gating, overlap-proof placement ──────────
-const adsSrc = readFileSync(resolve(libDir, 'ads.ts'), 'utf8');
 ok(
   'banner: the live AdMob banner unit is exported',
   /export const BANNER_UNIT = 'ca-app-pub-3694622521401615\/4502467616';/.test(adsSrc),
