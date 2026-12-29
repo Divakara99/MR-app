@@ -182,16 +182,28 @@ Then publish `public/.well-known/assetlinks.json` with the **upload keystore SHA
    release** (older layout: *Grow → Release → Testing*)
    - Upload the **.aab** (not the apk) → the row must read **`1021 (1.2.7)`**
    - **Release notes:** paste the block from §1 / the notes field
-   - ⚠️ **There is no "products included" step on this page** in the current Play Console
-     layout — verified on the 1021 release (the page only shows *App bundles → Previous
-     release → Release details → Release notes*). Subscriptions are attached from the
-     **product side**, which is a separate screen:
-     **Monetise with Google Play → Products → Subscriptions → Pro Plan → Releases tab →
-     Create release** → Track: **Closed testing** → base plan **`pro-plan-3m`** →
-     **Include / Activate** → Save. Repeat for **Starter Plan** with base plan
-     **`starter-prepaid`**. A subscription that has no closed-testing release of its own
-     is invisible to the app, and the app then gets Google's generic *"This version of
-     the application is not configured for billing through Google Play"* dialog.
+   - ✅ **Scratch the per-product "Releases" step.** In this Console layout a
+     subscription has **no separate track release**: the product becomes purchasable
+     when (a) it has an **Active base plan** and (b) the **app** release is rolled out to
+     that track. `Monetise with Google Play → Products → Subscriptions` proves both here —
+     **Pro Plan** (`pro_monthly`) = 1 active base plan, **Starter Plan**
+     (`starter_monthly`) = 1 active base plan. The app requests only the **product ID**,
+     never the base-plan ID, so base-plan names are Console-internal.
+   - Verified base-plan rows: `starter-prepaid` — **1 month, prepaid, India, Active** ✓
+     matches ₹30 / 30 days. Two stray rows sit under Starter — `pro-prepaid` and
+     `pro-prepaid-3m`, both 3 months prepaid and both **Inactive**: they were created
+     against the wrong product. Inactive base plans cannot be bought and the app never
+     references them, so they are harmless clutter. **Do not delete or change
+     `starter-prepaid` or Pro's active plan**, and never delete a base plan that has
+     purchase history.
+   - Play's own note confirms the billing model we tell users: *"Offers aren't supported
+     for prepaid base plans"* — there is no trial, no auto-renewal, so app copy must keep
+     saying "prepaid, never charged again automatically".
+   - **Tax and policy settings: Digital app sales • Service** ✓ correct for Indian
+     subscriptions (Google collects and remits GST); age rating All ages.
+   - ⚠️ **Countries = India only.** A tester whose Play account region is not India sees
+     no such product and gets "This version of the application is not configured for
+     billing…". Keep the test account on an India-region Play profile.
    - A **"Not Included → 1020 (1.2.6)"** row can stay excluded. Click *Include* only if
      the older bundle serves devices the new one cannot — compare the columns on the row:
      1021 shows API levels 24+, Target SDK 36, Screen layouts 4, ABIs 2, Required
