@@ -179,6 +179,53 @@ function loadRazorpay(): RazorpayModule | null {
 }
 
 /**
+ * The Android SDK reports failures as `{ code: 2, description: '{"error":{…}}' }` —
+ * a numeric wrapper around a JSON string. Showing that verbatim produced a wall of
+ * braces the user could not act on, so unwrap it and lead with the real code.
+ */
+function describeRazorpayError(err: unknown): string {
+  const e = (err ?? {}) as Record<string, unknown>;
+  const raw = e.description;
+  let nested: Record<string, unknown> | null = null;
+  if (typeof raw === 'string' && raw.trim().startsWith('{')) {
+    try {
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      nested = (parsed.error ?? parsed) as Record<string, unknown>;
+    } catch {
+      nested = null;
+    }
+  } else if (raw && typeof raw === 'object') {
+    const obj = raw as Record<string, unknown>;
+    nested = (obj.error ?? obj) as Record<string, unknown>;
+  }
+  const inner = (e.error ?? {}) as Record<string, unknown>;
+  const src = nested ?? inner;
+  const code = String(src.code ?? e.code ?? '').trim();
+  const desc = String(
+    src.description ?? (typeof raw === 'string' && !nested ? raw : '') ?? '',
+  )
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 160);
+  const step = String(src.step ?? '').trim();
+  const parts = [code, desc].filter(Boolean);
+  let detail = parts.join(' — ') || String(e.code ?? 'unknown error');
+
+  // Translate the cases that are actually actionable for a non-technical Admin.
+  const flat = `${code} ${desc}`.toLowerCase();
+  if (flat.includes('error in opening checkout')) {
+    detail +=
+      '. Razorpay rejected the request before the payment page could open — this is the key or the account, not the app.';
+  } else if (flat.includes('key') && (flat.includes('does not exist') || flat.includes('invalid'))) {
+    detail += '. The saved Razorpay Key ID is not valid — copy it again from Razorpay Dashboard > Settings > API Keys.';
+  } else if (flat.includes('amount')) {
+    detail += '. The amount sent was rejected as invalid.';
+  }
+  if (step && !flat.includes('opening checkout')) detail += ` (step: ${step})`;
+  return detail;
+}
+
+/**
  * Razorpay checkout — opens the Razorpay sheet with the Admin-provided key.
  * Resolves the razorpay_payment_id recorded as the payment transaction id.
  * `detail` carries the reason for any failure: the v3 SDK rejects with
@@ -241,18 +288,31 @@ export async function payWithRazorpay(input: {
     );
 
     try {
+      const digits = String(input.buyerMobile ?? '').replace(/[^0-9]/g, '').slice(-10);
+      // Anything non-ASCII (₹, em dashes) in these fields has been reported to break the
+      // Android checkout parser, and the plan name already ends in "Plan".
+      const ascii = (t: string) => t.replace(/[^\x20-\x7E]/g, '').replace(/\s+/g, ' ').trim();
+      const buyerName = ascii(String(input.buyerName ?? '')).slice(0, 60);
+      const buyerEmail = ascii(String(input.buyerEmail ?? '')).slice(0, 80);
+      const prefill: Record<string, string> = {};
+      // Empty strings are worse than absent fields — the SDK validates what it finds.
+      if (buyerName) prefill.name = buyerName;
+      if (buyerEmail) prefill.email = buyerEmail;
+      if (/^[6-9]\d{9}$/.test(digits)) prefill.contact = `91${digits}`;
+
       razorpay
         .open({
           key,
-          amount: Math.round(input.amountInr * 100), // paise
+          // MUST be a string. react-native-razorpay's Utils.readableMapToJson turns every
+          // JS number into getDouble(), so `3000` arrived at the Android SDK as "3000.0" —
+          // a decimal where integer paise are required. That produced
+          // BAD_REQUEST_ERROR / "Error in opening checkout" / step payment_authentication
+          // on a perfectly valid live key. Razorpay's own example passes amount: '5000'.
+          amount: String(Math.round(input.amountInr * 100)),
           currency: 'INR',
           name: 'Pharma Jobs Sales',
-          description: `${input.planName} plan — The MR to NSM Jobs Network`,
-          prefill: {
-            name: input.buyerName ?? '',
-            email: input.buyerEmail ?? '',
-            contact: input.buyerMobile ?? '',
-          },
+          description: ascii(`${input.planName} - The MR to NSM Jobs Network`).slice(0, 90),
+          prefill,
           theme: { color: '#0A4D8C' },
         })
         .then((result) => {
@@ -263,16 +323,11 @@ export async function payWithRazorpay(input: {
           else finish('completed', reference);
         })
         .catch((err) => {
-          const e = (err ?? {}) as Record<string, unknown>;
-          const inner = (e.error ?? {}) as Record<string, unknown>;
-          const code = String(e.code ?? inner.code ?? '').trim();
-          const desc = String(
-            e.description ?? inner.description ?? e.internal_description ?? inner.internal_description ?? '',
-          ).trim();
-          // No code and no message is what the SDK produces when the buyer simply
-          // closes the sheet, so that stays a cancel rather than a scary failure.
-          if (!code && !desc) finish('cancelled', '');
-          else finish('failed', '', [code, desc].filter(Boolean).join(' — '));
+          const detail = describeRazorpayError(err);
+          // The SDK's bare numeric wrapper carries no real message: that is what the
+          // buyer closing the sheet looks like, so it must not read as a failure.
+          if (detail === 'unknown error' || /^\d+$/.test(detail)) finish('cancelled', '');
+          else finish('failed', '', detail);
         });
     } catch (err) {
       finish('failed', '', `checkout could not start (${String((err as Error)?.message ?? err).slice(0, 160)})`);

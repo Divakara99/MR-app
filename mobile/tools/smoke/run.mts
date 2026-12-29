@@ -527,6 +527,13 @@ ok('plans: a huge admin price shrinks instead of truncating or colliding', /adju
 ok('plans: sub-lines stay short enough for a half-width button', /function shortSub/.test(plansSrc) && !/Pay Now · /.test(plansSrc.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')));
 ok('plans: utility bodies unmount when collapsed (page stays short)', /\{open \? <View style=\{S\.uBody\}>\{children\}<\/View> : null\}/.test(plansSrc) && (plansSrc.match(/const \[\w+Open, set\w+Open\] = useState\(false\)/g) || []).length === 5);
 ok('plans: progress bar math is clamped to 0..100', /Math\.max\(0, Math\.min\(100, Math\.round\(\(daysLeft \/ activeTotal\) \* 100\)\)\)/.test(plansSrc) && /const activeTotal = Math\.max\(1,/.test(plansSrc));
+// — razorpay checkout payload (the "Error in opening checkout" fix) —
+ok('razorpay: amount is sent as a STRING of integer paise, never a JS number', /amount: String\(Math\.round\(input\.amountInr \* 100\)\)/.test(billingSrc) && !/amount: Math\.round\(/.test(billingSrc));
+ok('razorpay: empty prefill fields are omitted instead of sent as blank strings', billingSrc.includes('if (buyerName) prefill.name = buyerName;') && billingSrc.includes('if (buyerEmail) prefill.email = buyerEmail;') && /\[6-9\]/.test(billingSrc) && billingSrc.includes('prefill.contact = '));
+ok('razorpay: checkout text is ASCII-only and the plan-name duplication is gone', /const ascii = \(t: string\) => t\.replace\(/.test(billingSrc) && /\$\{input\.planName\} - The MR to NSM Jobs Network/.test(billingSrc) && !/\$\{input\.planName\} plan —/.test(billingSrc));
+ok('razorpay: the SDK JSON-string error is unwrapped into an actionable sentence', billingSrc.includes('function describeRazorpayError(') && billingSrc.includes('parsed.error ?? parsed') && billingSrc.includes('rejected the request before the payment page could open') && billingSrc.includes('Settings > API Keys'));
+ok('razorpay: a bare numeric wrapper from a dismissed sheet reads as a cancel, not a failure', billingSrc.includes("detail === 'unknown error'") && /finish\('cancelled', ''\)/.test(billingSrc));
+
 // — job-role "Others" —
 const jobRolesSrc = readFileSync(resolve(libDir, 'jobRoles.ts'), 'utf8');
 const adminPostSrc = readFileSync(resolve(here, '../../src/app/admin/post.tsx'), 'utf8');
