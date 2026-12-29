@@ -18,7 +18,7 @@ import { colors } from '@/lib/theme';
 import { formatStamp } from '@/lib/format';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-const JOB_ROLES = ['Trainee MR', 'Field MR', 'Senior MR', 'ASM', 'RSM', 'ZSM', 'NSM'];
+import { OTHER_ROLE, resolveRole, roleOptionsFor } from '@/lib/jobRoles';
 // All 28 states of India (+ Delhi so UT vacancies stay selectable) and All India
 // for multi-state roles — dropdown instead of the old 11-chip shortcut list.
 const STATES = [
@@ -56,6 +56,8 @@ export default function PostVacancyScreen() {
   const { session } = useAuth();
   const [form, setForm] = useState<Form>(EMPTY);
   const [busy, setBusy] = useState(false);
+  // only used when Role = Others
+  const [otherRole, setOtherRole] = useState('');
 
   const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((f) => ({ ...f, [key]: value }));
 
@@ -107,7 +109,7 @@ export default function PostVacancyScreen() {
         ctc: form.ctc.trim(),
         vacancies: Math.max(1, parseInt(form.vacancies, 10) || 1),
         qual: form.qual.trim() || 'B.Pharm / B.Sc',
-        type: form.type,
+        type: resolveRole(form.type, otherRole),
         posted: 'Pending approval',
         verified: false,
         urgent: form.urgent,
@@ -169,7 +171,25 @@ export default function PostVacancyScreen() {
           <Field label="Job Title" value={form.title} onChangeText={(t) => set('title', t)} placeholder="Medical Representative" />
           <Field label="Division" value={form.division} onChangeText={(t) => set('division', t)} placeholder="e.g. Cardio Diabetic" />
 
-          <SelectField label="Role" value={form.type} options={JOB_ROLES} onChange={(v) => set('type', v)} />
+          <SelectField
+            label="Role"
+            value={form.type}
+            options={roleOptionsFor(form.type)}
+            onChange={(v) => {
+              set('type', v);
+              if (v !== OTHER_ROLE) setOtherRole('');
+            }}
+          />
+          {form.type === OTHER_ROLE ? (
+            <TextInput
+              value={otherRole}
+              onChangeText={setOtherRole}
+              style={styles.input}
+              placeholder="Mention the role, e.g. District Manager"
+              placeholderTextColor="#94a3b8"
+              maxLength={40}
+            />
+          ) : null}
           <SelectField label="State" value={form.state} options={STATES} onChange={(v) => set('state', v)} />
 
           <Text style={styles.label}>City *</Text>

@@ -452,6 +452,7 @@ const plansSrc = readFileSync(resolve(here, '../../src/app/(tabs)/plans.tsx'), '
 const billingSrc = readFileSync(resolve(here, '../../src/lib/billing.ts'), 'utf8');
 const commerceEditorSrc = readFileSync(resolve(here, '../../src/components/CommerceEditor.tsx'), 'utf8');
 const profileSrc = readFileSync(resolve(here, '../../src/app/my-profile.tsx'), 'utf8');
+const vacancySrc = readFileSync(resolve(here, '../../src/app/post-vacancy.tsx'), 'utf8');
 ok('plans: no "pay below" bounce', !/Pay below/.test(plansSrc));
 ok('plans: standalone payment section removed', !/3 · PAY/.test(plansSrc));
 ok('plans: pay helpers take an explicit plan id', /payViaGooglePlay\(id\)/.test(plansSrc) && /payViaRazorpay\(id\)/.test(plansSrc));
@@ -526,6 +527,16 @@ ok('plans: a huge admin price shrinks instead of truncating or colliding', /adju
 ok('plans: sub-lines stay short enough for a half-width button', /function shortSub/.test(plansSrc) && !/Pay Now · /.test(plansSrc.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')));
 ok('plans: utility bodies unmount when collapsed (page stays short)', /\{open \? <View style=\{S\.uBody\}>\{children\}<\/View> : null\}/.test(plansSrc) && (plansSrc.match(/const \[\w+Open, set\w+Open\] = useState\(false\)/g) || []).length === 5);
 ok('plans: progress bar math is clamped to 0..100', /Math\.max\(0, Math\.min\(100, Math\.round\(\(daysLeft \/ activeTotal\) \* 100\)\)\)/.test(plansSrc) && /const activeTotal = Math\.max\(1,/.test(plansSrc));
+// — job-role "Others" —
+const jobRolesSrc = readFileSync(resolve(libDir, 'jobRoles.ts'), 'utf8');
+const adminPostSrc = readFileSync(resolve(here, '../../src/app/admin/post.tsx'), 'utf8');
+ok('jobRoles: Others is offered after the seven pharma roles, and stays last', /'NSM',\n\]/.test(jobRolesSrc) && /export const OTHER_ROLE = 'Others';/.test(jobRolesSrc) && /\[...JOB_ROLES, OTHER_ROLE\]/.test(jobRolesSrc));
+ok('jobRoles: an already-custom saved role stays visible in the picker instead of vanishing', /\[current, OTHER_ROLE\]/.test(jobRolesSrc) && /options={roleOptionsFor\(form.type\)}/.test(vacancySrc) && /options={roleOptionsFor\(form.type\)}/.test(adminPostSrc));
+ok('jobRoles: naming the role stores the name, leaving it blank still stores Others', /return custom \|\| OTHER_ROLE;/.test(jobRolesSrc) && /\.slice\(0, 40\)/.test(jobRolesSrc));
+ok('post-vacancy: Others reveals a free-text box and stores the resolved role', /import \{ OTHER_ROLE, resolveRole, roleOptionsFor \} from '@\/lib\/jobRoles';/.test(vacancySrc) && /placeholder="Mention the role, e.g. District Manager"/.test(vacancySrc) && /type: resolveRole\(form.type, otherRole\),/.test(vacancySrc));
+ok('admin post: same Others control, and typed text beats the stored value on edit', /type: resolveRole\(form.type, otherRole \|\| \(editing \? form.type : ''\)\),/.test(adminPostSrc) && /if \(v !== OTHER_ROLE\) setOtherRole\(''\);/.test(adminPostSrc));
+ok('role lists are no longer duplicated per screen', !/const JOB_ROLES = \[/.test(vacancySrc) && !/const JOB_ROLES = \[/.test(adminPostSrc));
+
 // — release 1020 UI + Razorpay fixes —
 ok('plans: header help control is labelled, not a bare question mark', /<Text style={S.headerHelp}>Help<\/Text>/.test(plansSrc) && !/<Text style={S.headerHelp}>\?<\/Text>/.test(plansSrc));
 ok('plans: no user-facing copy points at a "?" button any more', !/from the \? button/.test(plansSrc) && /Tap Help \(top right\)/.test(plansSrc));

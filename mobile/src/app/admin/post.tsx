@@ -23,7 +23,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 // Exactly the Job Seeker "Post a Vacancy" field system — same dropdowns,
 // same HQ rows, same validation. Only the destination differs: admin posts
 // go LIVE immediately instead of the pending-approval queue.
-const JOB_ROLES = ['Trainee MR', 'Field MR', 'Senior MR', 'ASM', 'RSM', 'ZSM', 'NSM'];
+import { OTHER_ROLE, resolveRole, roleOptionsFor } from '@/lib/jobRoles';
 const STATES = [
   'All India',
   'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chhattisgarh', 'Delhi', 'Goa', 'Gujarat',
@@ -62,6 +62,7 @@ export default function AdminPostScreen() {
   const { edit } = useLocalSearchParams<{ edit?: string }>();
   const editing = Boolean(edit);
   const [form, setForm] = useState<Form>(EMPTY);
+  const [otherRole, setOtherRole] = useState('');
   const [busy, setBusy] = useState(false);
   const [loadingJob, setLoadingJob] = useState(editing);
   // The untouched server payload, so saving keeps every key the form does not
@@ -187,7 +188,8 @@ export default function AdminPostScreen() {
         ctc: form.ctc.trim(),
         vacancies: Math.max(1, parseInt(form.vacancies, 10) || 1),
         qual: form.qual.trim() || 'B.Pharm / B.Sc',
-        type: form.type,
+        // On an edit, previously-saved custom text must survive, but text typed now wins.
+        type: resolveRole(form.type, otherRole || (editing ? form.type : '')),
         posted: editing ? String(originalRef.current.posted ?? 'Just now') : 'Just now',
         verified: true,
         urgent: form.urgent,
@@ -258,7 +260,25 @@ export default function AdminPostScreen() {
           <Field label="Job Title" value={form.title} onChangeText={(t) => set('title', t)} placeholder="Medical Representative" />
           <Field label="Division" value={form.division} onChangeText={(t) => set('division', t)} placeholder="e.g. Cardio Diabetic" />
 
-          <SelectField label="Role" value={form.type} options={JOB_ROLES} onChange={(v) => set('type', v)} />
+          <SelectField
+            label="Role"
+            value={form.type}
+            options={roleOptionsFor(form.type)}
+            onChange={(v) => {
+              set('type', v);
+              if (v !== OTHER_ROLE) setOtherRole('');
+            }}
+          />
+          {form.type === OTHER_ROLE ? (
+            <TextInput
+              value={otherRole}
+              onChangeText={setOtherRole}
+              style={styles.input}
+              placeholder="Mention the role, e.g. District Manager"
+              placeholderTextColor="#94a3b8"
+              maxLength={40}
+            />
+          ) : null}
           <SelectField label="State" value={form.state} options={STATES} onChange={(v) => set('state', v)} />
 
           <Text style={styles.label}>City *</Text>
