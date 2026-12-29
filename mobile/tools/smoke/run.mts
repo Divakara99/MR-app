@@ -704,6 +704,13 @@ ok('admin: Payment Settings exposes the ad units behind an edit lock', /AdMob ad
 ok('admin: the ads card shows the live unit and where it came from', /label="Banner unit \(live\)"/.test(adminSettingsSrc) && /getAdUnitSource\('banner'\)/.test(adminSettingsSrc) && /Ad unit serving type/.test(adminSettingsSrc));
 ok('banner: a repointed unit id is retried instead of inheriting the old verdict', /const \[deadFor, setDeadFor\] = useState\(''\);/.test(bannerSrc) && /setDeadFor\(bannerUnit\);/.test(bannerSrc));
 
+// — the CI init script must not be able to brick a release build —
+const ciWorkflowSrc = readFileSync(resolve(here, '../../../.github/workflows/build-expo-aab.yml'), 'utf8');
+ok('ci: the R8 block reads rootDir from the project, never from the AGP extension', !/File\(a\.rootDir|new File\(a\.rootDir|getDefaultProguardFile\(/.test(ciWorkflowSrc) && ciWorkflowSrc.includes('new File(proj.rootDir.parentFile') && ciWorkflowSrc.includes('proj.findProperty(') && !/\(project\.findProperty\(/.test(ciWorkflowSrc));
+ok('ci: R8 setup is wrapped so a failure still produces the proven unminified build', ciWorkflowSrc.includes('} catch (Throwable t) {') && /catch \(Throwable t\)[\s\S]{0,260}minifyEnabled = false/.test(ciWorkflowSrc));
+ok('ci: keep file is resolved next to the gradle root, where mobile/ci-r8-keep.pro lives', ciWorkflowSrc.includes("'ci-r8-keep.pro'") && readFileSync(resolve(here, '../../ci-r8-keep.pro'), 'utf8').includes('-dontobfuscate'));
+ok('ci: enable_r8 still defaults to off and the versionCode override survives', /default: 'off'/.test(ciWorkflowSrc) && ciWorkflowSrc.includes('version_code:') && ciWorkflowSrc.includes('-PciEnableR8=${R8_FLAG}'));
+
 // — the .web twin of an ads module must export everything screens import —
 const adsWebSrc = readFileSync(resolve(libDir, 'ads.web.ts'), 'utf8');
 const jobDetailSrc = readFileSync(resolve(here, '../../src/app/job/[id].tsx'), 'utf8');
