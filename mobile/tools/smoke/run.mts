@@ -535,6 +535,14 @@ ok('razorpay: checkout text is ASCII-only and the plan-name duplication is gone'
 ok('razorpay: the SDK JSON-string error is unwrapped into an actionable sentence', billingSrc.includes('function describeRazorpayError(') && billingSrc.includes('parsed.error ?? parsed') && billingSrc.includes('rejected the request before the payment page could open') && billingSrc.includes('Settings > API Keys'));
 ok('razorpay: a bare numeric wrapper from a dismissed sheet reads as a cancel, not a failure', billingSrc.includes("detail === 'unknown error'") && /finish\('cancelled', ''\)/.test(billingSrc));
 
+// — CI R8 / Play deobfuscation warning —
+const wfSrc = readFileSync(resolve(here, '../../../.github/workflows/build-expo-aab.yml'), 'utf8');
+const r8Keep = readFileSync(resolve(here, '../../ci-r8-keep.pro'), 'utf8');
+ok('CI: R8 is opt-in and defaults to off so today\u2019s proven build is unchanged', /enable_r8:/.test(wfSrc) && /default: 'off'/.test(wfSrc) && /R8_FLAG=false/.test(wfSrc));
+ok('CI: enabling R8 forbids renaming, which is what crashed build 1010', r8Keep.includes('-dontobfuscate') && /-keep class androidx\.\w+\.\*\* \{ \*; \}/.test(r8Keep) && /-keep class \* extends androidx\.room\.RoomDatabase/.test(r8Keep) && /-keep class androidx\.startup\.\*\*/.test(r8Keep));
+ok('CI: resource shrinking stays off either way (resource-id reflection risk)', /shrinkResources = false/.test(wfSrc) && /enableShrinkResourcesInReleaseBuilds=false/.test(wfSrc));
+ok('CI: the mapping file is reported and archived so the Play warning is predictable', /app-mapping\.txt/.test(wfSrc) && /name: r8-mapping/.test(wfSrc) && /no app-mapping\.txt in the AAB/.test(wfSrc) && /-PciEnableR8=\$\{R8_FLAG\}/.test(wfSrc));
+
 // — job-role "Others" —
 const jobRolesSrc = readFileSync(resolve(libDir, 'jobRoles.ts'), 'utf8');
 const adminPostSrc = readFileSync(resolve(here, '../../src/app/admin/post.tsx'), 'utf8');

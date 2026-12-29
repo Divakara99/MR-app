@@ -211,6 +211,11 @@ Then publish `public/.well-known/assetlinks.json` with the **upload keystore SHA
    - The Console auto-fills the release name as `1021 (1.2.7)`; that is fine — it is an
      internal label and is never shown to users.
    - **Save as draft → Next → Review release → Start rollout to Closed testing** at 100 %
+   - The warning *"There is no deobfuscation file associated with this App Bundle"* is
+     **informational and does not block anything**: these builds ship with R8 off, so no
+     code is obfuscated and there is nothing to remap. To clear it, dispatch the build
+     with the workflow's `enable_r8=on` input (non-obfuscating R8, mapping embedded in the
+     AAB) and device-test the APK first — see `mobile/RELEASE.md`.
 4. **Testers tab → Create new email list** with your own Gmail → copy the **opt-in link** → open it on the phone → **Join** (once per Google account, in the browser that Play Store uses), then **uninstall the side-loaded APK first** and install 1.2.6 **from Play**
 5. On the Play-installed build only: tap **Google Play** on each plan card → the Play sheet must show ₹30 / ₹77 and activate the plan. A **side-loaded** APK can never bill — 1020 says so up front instead of letting Google print its generic *"This version of the application is not configured for billing through Google Play"*, and lists the three real causes: installed outside Play / tester has not accepted the opt-in link / product not ticked on the release
 6. **App content → Data safety** → publish, matching §3 exactly (name/mobile/email, profile, tickets, purchases, app activity, **advertising identifiers for Advertising or marketing, shared with Google: Yes**), deletion available, no sale of data
