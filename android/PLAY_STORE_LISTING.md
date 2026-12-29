@@ -163,13 +163,21 @@ Then publish `public/.well-known/assetlinks.json` with the **upload keystore SHA
 ## 5. Publish sequence (ordered)
 
 1. ~~Buy domain / attach to Netlify~~ ✅ done — `pharmajobssales.in` serves the site, the policy and `app-ads.txt`
-2. 🔄 **Next build to upload: `1.2.8` / versionCode 1022** — dispatch
-   `gh workflow run build-expo-aab.yml --repo Divakara99/MR-app --ref main -f version_code=1022`.
-   It carries the login dead-end fix (all correct logins hit "couldn't find a member profile",
-   Retry worked) and moves the AdMob unit ids into Admin → Payment Settings, so a new ad unit no
-   longer needs a build. **1021 stays uploaded and rolled out** — it is only missing those two things.
-   After 1022 installs: create **Standard** banner + interstitial units in AdMob, paste their ids into
-   Payment Settings → AdMob ad units → Save, then re-run Admin → Settings → Run banner self-test.
+2. 🔄 **BUILD 1022 IS READY TO UPLOAD** — run **52551806856** (`1.2.8`, `enable_r8=off`,
+   completed/success on `main`). Download artifact **`expo-release-bundle`** (zip
+   53,831,701 B), unzip, keep **`expo-release-bundle.aab` = 54,516,468 bytes**; the companion
+   `expo-release-apk` (zip 37,720,117 B) holds `expo-release.apk` = 76,940,853 bytes for
+   side-loading. Size ladder so far: **1022 = 54,516,468** · 1021 = 54,510,715 ·
+   1020 = 54,508,291 · first-1020 attempt = 54,505,866 · 1019 = 54,504,545.
+   It carries the login dead-end fix (every correct login hit "couldn't find a member profile";
+   Retry worked) and moves the AdMob unit ids into Admin → Payment Settings, so correcting an ad
+   unit never needs a build again. **1021 stays rolled out** — 1022 only adds those two things.
+   Command used, for the record:
+   `gh workflow run build-expo-aab.yml --repo Divakara99/MR-app --ref main -f version_code=1022 -f enable_r8=off`
+   After 1022 installs: create **Standard** banner + interstitial units in AdMob, paste their ids
+   into Payment Settings → AdMob ad units → Save, then re-run Admin → Settings → Run banner
+   self-test. (Razorpay needed nothing here — pasting the account's real Active key already made
+   a live ₹30 payment succeed.)
    - **Already in the library — build 1021 (`1.2.7`)**: run 52514448339 → download the artifact
      `expo-release-bundle` (a **.zip**), unzip, keep `expo-release-bundle.aab`
    (**54,510,715 B**). Many downloads end up with that same filename, so always confirm
