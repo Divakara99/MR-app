@@ -453,6 +453,7 @@ const billingSrc = readFileSync(resolve(here, '../../src/lib/billing.ts'), 'utf8
 const commerceEditorSrc = readFileSync(resolve(here, '../../src/components/CommerceEditor.tsx'), 'utf8');
 const profileSrc = readFileSync(resolve(here, '../../src/app/my-profile.tsx'), 'utf8');
 const vacancySrc = readFileSync(resolve(here, '../../src/app/post-vacancy.tsx'), 'utf8');
+const adminSettingsSrc = readFileSync(resolve(here, '../../src/app/admin/settings.tsx'), 'utf8');
 ok('plans: no "pay below" bounce', !/Pay below/.test(plansSrc));
 ok('plans: standalone payment section removed', !/3 · PAY/.test(plansSrc));
 ok('plans: pay helpers take an explicit plan id', /payViaGooglePlay\(id\)/.test(plansSrc) && /payViaRazorpay\(id\)/.test(plansSrc));
@@ -646,7 +647,12 @@ for (const [adRole, adTier, adWant] of adTable) {
 }
 
 const bannerSrc = readFileSync(resolve(here, '../../src/components/BannerAd.tsx'), 'utf8');
-ok('banner: serves only on android, and only when allowed', /Platform\.OS !== 'android' \|\| !adsAllowed/.test(bannerSrc));
+ok('banner: serves only on android, and only when allowed', /Platform\.OS !== 'android' \|\| !serving/.test(bannerSrc) && /const serving = adsAllowed \|\| \(force === true && role === 'admin'\)/.test(bannerSrc));
+ok('banner: force is only ever satisfied by the admin role', /force === true && role === 'admin'/.test(bannerSrc) && !/force === true && role === 'seeker'/.test(bannerSrc));
+ok('banner: a failed request is recorded with Google code instead of discarded', /recordBannerAttempt/.test(bannerSrc) && /ok: false, code, message/.test(bannerSrc) && /onAdFailedToLoad=\{\(error\) =>/.test(bannerSrc));
+ok('banner: retries once via a key remount, never on an invalid unit id', /key=\{`banner-\$\{attempt\}`\}/.test(bannerSrc) && /if \(code !== '5' && attempt < 1\) setAttempt/.test(bannerSrc));
+ok('ads: Google error codes are translated for a non-developer', /export function explainAdError/.test(adsSrc) && /No fill . AdMob had no ad to serve/.test(adsSrc) && /Invalid ad unit ID/.test(adsSrc) && /export function adsModuleAvailable/.test(adsSrc));
+ok('admin: settings exposes an AdMob status card and self-test', /Run banner self-test on this device/.test(adminSettingsSrc) && /testID="banner-admin-selftest"/.test(adminSettingsSrc) && /Do not tap a test ad/.test(adminSettingsSrc) && /getLastBannerAttempt\(\)/.test(adminSettingsSrc));
 ok('banner: asks for the real unit id', /unitId=\{BANNER_UNIT\}/.test(bannerSrc));
 ok(
   'banner: uses the current adaptive sizes',
