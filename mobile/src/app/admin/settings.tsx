@@ -15,7 +15,7 @@ import { supabase } from '@/lib/supabase';
 import { fetchCommerceSettings, formatINR } from '@/lib/commerce';
 import { colors } from '@/lib/theme';
 import { BannerAd } from '@/components/BannerAd';
-import { BANNER_UNIT, adsModuleAvailable, explainAdError, getLastBannerAttempt } from '@/lib/ads';
+import { BANNER_UNIT, adCodeLabel, adsModuleAvailable, explainAdError, getLastBannerAttempt } from '@/lib/ads';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 export default function AdminSettingsScreen() {
@@ -99,7 +99,7 @@ export default function AdminSettingsScreen() {
         last.ok
           ? { label: 'SERVING ✓', detail: 'AdMob returned a live ad for this unit on this device.', good: true }
           : {
-              label: `Blocked — code ${last.code || '?'}`,
+              label: `Blocked — ${adCodeLabel(last.code)}`,
               detail: explainAdError(last.code, last.message),
               good: false,
             },

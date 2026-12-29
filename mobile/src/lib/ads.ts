@@ -49,22 +49,56 @@ export function getLastBannerAttempt(): BannerAttempt | null {
   return lastBannerAttempt;
 }
 
-/** Google's AdView error codes, in words a non-developer can act on. */
+// react-native-google-mobile-ads reports failures as `googleMobileAds/error-code-*`
+// (see ReactNativeGoogleMobileAdsCommon.java in that package), while the raw Android
+// SDK uses numeric AdView codes. Both shapes are mapped here, otherwise the Admin
+// self-test prints a duplicated blob instead of something actionable.
+const AD_CODE_HELP: Record<string, string> = {
+  '0': 'Internal AdMob error — common while a new app or ad unit is still being approved.',
+  '1': 'Invalid ad size requested.',
+  '2': 'The ad request was rejected — almost always because the ad unit ID does not belong to the AdMob app compiled into this build, or the unit is archived/inactive in AdMob.',
+  '3': 'No fill — AdMob had no ad to serve. Normal for a brand-new app/unit until Ads approval finishes.',
+  '4': 'Network error on the device.',
+  '5': 'Invalid ad unit ID — this unit does not belong to the AdMob app in the build.',
+  '6': 'Banner too small for this screen width.',
+  '7': 'Internal error, ad cache unavailable.',
+  '8': 'Ad size not supported on this device.',
+  'internal-error': 'Internal AdMob error — common while a new app or ad unit is still being approved.',
+  'invalid-request': 'The ad request was rejected — almost always because the ad unit ID does not belong to the AdMob app compiled into this build, or the unit is archived/inactive in AdMob.',
+  'network-error': 'Network error on the device — check the phone has internet.',
+  'no-fill': 'No fill — AdMob had no ad to serve. Normal for a brand-new app/unit until Ads approval finishes.',
+  'mediation-no-fill': 'No ad from the mediation waterfall.',
+  'app-id-missing': 'The AdMob app ID is missing from this build (AndroidManifest meta-data).',
+  'invalid-ad-string': 'An ad unit ID or app ID in the request is malformed.',
+  'request-id-mismatch': 'Google dropped this request internally — usually transient, just retry.',
+  'invalid-ad-unit-id': 'The ad unit ID is not valid for the AdMob app in this build.',
+  'unknown': 'AdMob reported an unknown error.',
+};
+
+/** `googleMobileAds/error-code-invalid-request` → `INVALID REQUEST` for a status row. */
+export function adCodeLabel(code: string): string {
+  const key = String(code ?? '')
+    .replace(/^googleMobileAds\//, '')
+    .replace(/^error-code-/, '')
+    .replace(/[-_]+/g, ' ')
+    .trim();
+  return key ? key.toUpperCase() : 'unknown';
+}
+
+/** Plain-English meaning of an AdMob failure, without repeating the code. */
 export function explainAdError(code: string, message = ''): string {
-  const map: Record<string, string> = {
-    '0': 'Internal AdMob error — common while a new app or ad unit is still being approved.',
-    '1': 'Invalid ad size requested.',
-    '2': 'Invalid ad request.',
-    '3': 'No fill — AdMob had no ad to serve. Normal for a brand-new app/unit until Ads approval finishes.',
-    '4': 'Network error on the device.',
-    '5': 'Invalid ad unit ID — this unit does not belong to the AdMob app compiled into the build.',
-    '6': 'Banner too small for this screen width.',
-    '7': 'Internal error, ad cache unavailable.',
-    '8': 'Ad size not supported on this device.',
-  };
-  const known = map[String(code).trim()];
-  if (known) return known;
-  return message ? `AdMob error ${code}: ${message}` : `AdMob error ${code}.`;
+  const raw = String(code ?? '').trim();
+  const key = raw.replace(/^googleMobileAds\//, '').replace(/^error-code-/, '');
+  const help = AD_CODE_HELP[key] ?? AD_CODE_HELP[raw];
+  // Google embeds the code inside the message too: strip it so it is not shown twice.
+  const clean = String(message ?? '')
+    .replace(/\[?googleMobileAds\/error-code-[a-z-]+\]?/g, '')
+    .replace(/^\s*[:\-–]\s*/, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (help) return clean && !help.toLowerCase().includes(clean.toLowerCase()) ? `${help} Google: ${clean}` : help;
+  if (clean) return clean;
+  return raw ? `AdMob error ${raw}.` : 'AdMob reported an error with no code.';
 }
 
 /** Whether the native Google Mobile Ads module exists in this build. */

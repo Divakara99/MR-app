@@ -90,6 +90,7 @@ async function fetchRole(session: Session | null): Promise<RoleResult> {
   if (!session?.user.id) return { role: null, unknown: false };
 
   let last: RoleResult = { role: null, unknown: true };
+  let noProfileHits = 0;
 
   // A profile row / token can lag the auth event by a moment, so retry with a
   // short backoff before concluding anything.
@@ -118,8 +119,24 @@ async function fetchRole(session: Session | null): Promise<RoleResult> {
       continue;
     }
     if (result?.status === 'no_profile') {
-      // A real answer: this login has no profile row yet.
-      return { role: null, unknown: false };
+      // A real answer — but only once we are sure the server was looking at THIS
+      // session. The first PostgREST call right after sign-in can still carry the
+      // previous session's JWT, or reach the server before the RN client finished
+      // reading its stored session. auth.uid() is then a valid-but-wrong user, so the
+      // RPC correctly returns no_profile for an account that does exist. That is
+      // exactly the reported bug: every correct login lands on "We couldn't find a
+      // member profile" and the Retry button then works. Let the client finish
+      // initialising its session and demand a second identical answer before
+      // dead-ending anyone.
+      noProfileHits += 1;
+      if (noProfileHits >= 2) return { role: null, unknown: false };
+      try {
+        await supabase.auth.getSession();
+      } catch {
+        // best-effort: the loop re-queries with a fresh token anyway
+      }
+      last = { role: null, unknown: true };
+      continue;
     }
     if (result?.status === 'unauthenticated') {
       // The server never saw this member's token (expired / mid-refresh).
