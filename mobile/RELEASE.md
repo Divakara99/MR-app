@@ -111,3 +111,23 @@ the version code stays **1020** as requested:
 will be rejected with "Version code 1020 has already been used" — check **All app
 bundles** for a 1020 row before uploading. If it is there, the new code must be **1021**.
 Discard the old draft release first; it does not free the number.
+
+## 1020 rebuilt once more (run 52454167303 was CANCELLED, not shipped)
+
+A fifth change arrived while 1020 was compiling: the vacancy forms' Role picker got an
+**Others** entry. Rather than ship a build missing it, run 52454167303 was cancelled and
+1020 was rebuilt from `main` so one artifact carries all five fixes.
+
+  • `src/lib/jobRoles.ts` is now the single source of the role list — the same seven
+    pharma roles (`Trainee MR … NSM`) plus `Others`, and the old duplicated
+    `const JOB_ROLES = […]` in `post-vacancy.tsx` and `admin/post.tsx` is gone.
+  • `vacancies.type` needs no migration: every `check (role in …)` constraint in
+    `supabase/schema.sql` is on the *account* role (`seeker` / `recruiter`), so the job
+    role column was always free text. Job Seekers could already type any role into
+    "Required role / designation"; this makes the posting side match.
+  • Naming the role (`resolveRole`) stores the actual words, so "District Manager" stays
+    searchable in recruiter filters; leaving the box empty stores a valid `Others`.
+  • `roleOptionsFor()` keeps a role that is already saved but not in the list visible in
+    the picker, which matters for Admin → edit vacancy on entries approved from
+    applications.
+
