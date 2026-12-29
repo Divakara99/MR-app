@@ -275,12 +275,19 @@ const FooterBar = ({ saveLabel, onSave, onCancel }: { saveLabel: string; onSave:
   </View>
 );
 
-const Field = ({ label, children }: { label: string; children: React.ReactNode }) => (
-  <View>
-    <Text style={styles.fLabel}>{label}</Text>
-    {children}
-  </View>
-);
+const Field = ({ label, children }: { label: string; children: React.ReactNode }) => {
+  const starred = typeof label === 'string' && label.trimEnd().endsWith('*');
+  const base = starred ? label.trim().slice(0, -1).trimEnd() : label;
+  return (
+    <View>
+      <Text style={styles.fLabel}>
+        {base}
+        {starred ? <Text style={styles.reqStar}> *</Text> : ''}
+      </Text>
+      {children}
+    </View>
+  );
+};
 
 const SummaryRow = ({ label, value }: { label: string; value: string }) => (
   <View style={styles.sRow}>
@@ -718,7 +725,10 @@ export default function MyProfileScreen() {
             </View>
           </View>
 
-          <Text style={styles.label}>Full Name *</Text>
+          <Text style={styles.reqLegend}>
+            <Text style={styles.reqStar}>*</Text> Required — recruiters shortlist only complete profiles.
+          </Text>
+          <Text style={styles.label}>Full Name<Text style={styles.reqStar}> *</Text></Text>
           <TextInput
             value={name}
             onChangeText={setName}
@@ -729,7 +739,7 @@ export default function MyProfileScreen() {
             editable={!loading}
           />
 
-          <Text style={styles.label}>Mobile Number *</Text>
+          <Text style={styles.label}>Mobile Number<Text style={styles.reqStar}> *</Text></Text>
           <TextInput
             value={mobile}
             onChangeText={setMobile}
@@ -740,7 +750,7 @@ export default function MyProfileScreen() {
             editable={!loading}
           />
 
-          <Text style={styles.label}>Email (login)</Text>
+          <Text style={styles.label}>Email (login)<Text style={styles.reqStar}> *</Text></Text>
           <TextInput value={email} style={[styles.input, styles.inputLocked]} editable={false} />
 
           <Text style={styles.label}>Account Type</Text>
@@ -811,7 +821,7 @@ export default function MyProfileScreen() {
 
               {/* ── Job Preferences (recruiters match on these) ── */}
               <SectionCard title="Job Preferences">
-                <Text style={styles.label}>Required role / designation *</Text>
+                <Text style={styles.label}>Required role / designation<Text style={styles.reqStar}> *</Text></Text>
                 <TextInput
                   value={desiredRole}
                   onChangeText={setDesiredRole}
@@ -1263,6 +1273,8 @@ const styles = StyleSheet.create({
   cardEmail: { fontSize: 15, fontWeight: '800', color: colors.text },
   cardMeta: { marginTop: 3, fontSize: 12.5, color: colors.textMuted, fontWeight: '600' },
   label: { fontSize: 12, fontWeight: '800', color: '#334155', marginTop: 6 },
+  reqStar: { color: '#DC2626', fontWeight: '900', fontSize: 13 },
+  reqLegend: { fontSize: 11.5, fontWeight: '800', color: '#64748B', marginTop: 2 },
   completeCard: {
     backgroundColor: '#fff',
     borderRadius: 14,

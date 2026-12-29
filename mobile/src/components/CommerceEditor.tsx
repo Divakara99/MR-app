@@ -44,6 +44,7 @@ export function CommerceEditor({ mode }: { mode: Mode }) {
   // "item not available". The block therefore starts read-only and re-locks
   // itself after every save — editing needs a deliberate, confirmed unlock.
   const [gpUnlocked, setGpUnlocked] = useState(false);
+  const [rzUnlocked, setRzUnlocked] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -106,6 +107,22 @@ export function CommerceEditor({ mode }: { mode: Mode }) {
     );
   };
 
+  const toggleRazorpayLock = () => {
+    if (rzUnlocked) {
+      setRzUnlocked(false);
+      return;
+    }
+    Alert.alert(
+      'Edit the Razorpay live key?',
+      'This key moves real money. A wrong or test key makes every payment fail with &quot;could not complete&quot;.\n\n'
+        + 'Values stay locked by default and lock again after you save.',
+      [
+        { text: 'Keep locked', style: 'cancel' },
+        { text: 'Unlock to edit', style: 'destructive', onPress: () => setRzUnlocked(true) },
+      ],
+    );
+  };
+
   const save = async () => {
     if (!draft) return;
     setBusy(true);
@@ -120,6 +137,7 @@ export function CommerceEditor({ mode }: { mode: Mode }) {
       setDraft(latest);
       setSavedAt(latest.updatedAt ?? '');
       setGpUnlocked(false); // live payment wiring goes back behind the lock
+      setRzUnlocked(false);
       Alert.alert(
         'Saved live ✅',
         mode === 'plan'
@@ -327,13 +345,59 @@ export function CommerceEditor({ mode }: { mode: Mode }) {
                 onChange={(v) => updatePayment({ razorpay: { ...payment.razorpay, enabled: v } })}
                 dark
               />
-              <Field
-                label="Razorpay Key ID (rzp_test_… / rzp_live_…)"
-                value={payment.razorpay.keyId}
-                autoCapitalize="none"
-                onChangeText={(t) => updatePayment({ razorpay: { ...payment.razorpay, keyId: t.trim() } })}
-                placeholder="rzp_live_xxxxxxxx"
-              />
+              {/* The two settings are independent and that bit us: a live key was
+                  saved while this switch stayed off, so every Razorpay button on the
+                  Plans screen rendered dead with no explanation. State it outright. */}
+              {payment.razorpay.keyId.trim() && !payment.razorpay.enabled ? (
+                <Text style={styles.rzWarn}>
+                  ⚠️ A key is saved but Razorpay is OFF — Job Seekers cannot pay with it. Turn the switch on
+                  above, then tap Save.
+                </Text>
+              ) : null}
+              <View style={[styles.gpCard, !rzUnlocked && styles.gpCardLocked]}>
+                <View style={styles.gpLockRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.gpLockTitle}>
+                      {rzUnlocked ? '🔓 Razorpay Key ID — editing unlocked' : '🔒 Razorpay Key ID — locked'}
+                    </Text>
+                    <Text style={styles.gpLockSub}>
+                      {rzUnlocked
+                        ? 'Paste the rzp_live_ key from the Razorpay Dashboard. A rzp_test_ key cannot take real money.'
+                        : 'Tap ✏️ Edit to change the live key. Locks again after saving.'}
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    onPress={toggleRazorpayLock}
+                    style={[styles.gpEditBtn, rzUnlocked && styles.gpEditBtnOpen]}
+                  >
+                    <Text style={[styles.gpEditBtnText, rzUnlocked && { color: '#0f172a' }]}>
+                      {rzUnlocked ? '🔒 Lock now' : '✏️ Edit'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+                <Field
+                  label="Razorpay Key ID (rzp_test_… / rzp_live_…)"
+                  value={payment.razorpay.keyId}
+                  autoCapitalize="none"
+                  mono
+                  dark
+                  editable={rzUnlocked}
+                  onChangeText={(t) => updatePayment({ razorpay: { ...payment.razorpay, keyId: t.trim() } })}
+                  placeholder="rzp_live_xxxxxxxx"
+                />
+                {payment.razorpay.keyId.trim() && !payment.razorpay.keyId.trim().startsWith('rzp_live_') ? (
+                  <Text style={styles.rzWarn}>
+                    ⚠️ This does not look like a live key — it starts with
+                    &quot;{payment.razorpay.keyId.trim().slice(0, 8)}&quot; instead of rzp_live_.
+                  </Text>
+                ) : null}
+                {!rzUnlocked ? (
+                  <Text style={styles.gpLockedNote}>
+                    Read-only view. Payments use this key right now, so it cannot be typed into by accident.
+                  </Text>
+                ) : null}
+              </View>
               <Field
                 label="Instructions Shown to Job Seeker"
                 value={payment.instructions}
@@ -620,6 +684,7 @@ const styles = StyleSheet.create({
   gpEditBtnOpen: { backgroundColor: '#e2e8f0', borderColor: '#94a3b8' },
   gpEditBtnText: { color: '#38bdf8', fontSize: 12, fontWeight: '900' },
   gpLockedNote: { color: '#64748b', fontSize: 10.5, fontStyle: 'italic' },
+  rzWarn: { color: '#FCA5A5', fontSize: 11.5, fontWeight: '800', lineHeight: 16 },
   gpHint: { fontSize: 10.5, color: '#94a3b8', lineHeight: 15 },
   toggleRow: {
     flexDirection: 'row',

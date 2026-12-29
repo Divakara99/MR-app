@@ -478,7 +478,7 @@ export default function PlansScreen() {
       } else {
         Alert.alert(
           'Purchase failed',
-          `Google Play could not complete the purchase of "${sku}". Nothing was charged — if the Play sheet never opened, the plan is probably not ticked under "Products included" on this release. Raise a ticket from the ? button if it keeps failing.`,
+          `Google Play could not complete the purchase of "${sku}". Nothing was charged — if the Play sheet never opened, the plan is probably not ticked under "Products included" on this release. Tap Help (top right) and raise a ticket if it keeps failing.`,
         );
       }
     } finally {
@@ -490,13 +490,21 @@ export default function PlansScreen() {
     if (!ensureProfile()) return;
     const cfg = settings.plans[planId];
     if (!razorReady) {
-      Alert.alert('Razorpay is OFF', 'Admin has not enabled Razorpay yet — use Google Play Billing.');
+      // The key and the ON switch are two separate admin settings: a saved key with
+      // the switch still off leaves the button dead and the old wording blamed the
+      // key, so name whichever piece is actually missing.
+      Alert.alert(
+        'Razorpay is not ready',
+        payment.razorpay.keyId.trim() && !payment.razorpay.enabled
+          ? 'A Razorpay key IS saved, but the "Razorpay ON" switch is off, so checkout cannot start. The Admin must turn that switch on in Admin → Payment Settings and tap Save.'
+          : 'The Admin has not saved a Razorpay Key ID yet. Use Google Play Billing instead.',
+      );
       return;
     }
     setSelectedPlan(planId);
     setPaying({ method: 'razorpay', plan: planId });
     try {
-      const { status, reference } = await payWithRazorpay({
+      const { status, reference, detail } = await payWithRazorpay({
         keyId: payment.razorpay.keyId.trim(),
         amountInr: cfg.price,
         planName: cfg.name,
@@ -507,8 +515,18 @@ export default function PlansScreen() {
       if (status === 'completed' && reference) await finalizePurchase(planId, 'Razorpay', reference);
       else if (status === 'cancelled') Alert.alert('Payment cancelled', 'No payment was made.');
       else if (status === 'unavailable') {
-        Alert.alert('Razorpay unavailable', 'The Razorpay module is not available in this build. Use Google Play Billing.');
-      } else Alert.alert('Payment failed', 'Razorpay could not complete the payment. No payment was made.');
+        Alert.alert(
+          'Razorpay unavailable',
+          `Razorpay checkout cannot run in this build${detail ? `: ${detail}` : ''}. Use Google Play Billing and tell the Admin from Help (top right).`,
+        );
+      } else {
+        // Razorpay returns the real reason (bad key, amount, gateway, network) — it
+        // used to be thrown away, which made every failure look identical.
+        Alert.alert(
+          'Payment failed',
+          detail ? `Razorpay said: ${detail}\n\nNo payment was made.` : 'Razorpay could not complete the payment. No payment was made.',
+        );
+      }
     } finally {
       setPaying(null);
     }
@@ -561,7 +579,7 @@ export default function PlansScreen() {
           </View>
         </View>
         <TouchableOpacity onPress={openHelp} hitSlop={12} style={[S.headerBtn, S.headerBtnHelp]}>
-          <Text style={S.headerHelp}>?</Text>
+          <Text style={S.headerHelp}>Help</Text>
         </TouchableOpacity>
       </View>
 
@@ -959,9 +977,9 @@ const S = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  headerBtnHelp: { borderColor: '#CFE0FF', backgroundColor: UI.brandSoft },
+  headerBtnHelp: { borderColor: '#CFE0FF', backgroundColor: UI.brandSoft, width: 58 },
   headerGlyph: { fontSize: 20, fontWeight: '900', color: UI.ink, marginTop: -3 },
-  headerHelp: { fontSize: 16, fontWeight: '900', color: UI.brand },
+  headerHelp: { fontSize: 12.5, fontWeight: '900', color: UI.brand, letterSpacing: 0.2 },
   headerTitle: { fontSize: 17.5, fontWeight: '900', color: UI.ink, letterSpacing: -0.2 },
   headerSubRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 2 },
   headerSub: { fontSize: 11.5, fontWeight: '800', color: UI.brand },
