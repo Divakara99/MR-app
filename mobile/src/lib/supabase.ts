@@ -103,7 +103,22 @@ function hostOf(url: string): string {
   }
 }
 
+const SUPABASE_HOST_SUFFIX = '.supabase.co';
 const THIS_PROJECT_HOST = supabaseUrl ? hostOf(supabaseUrl) : '';
+
+/**
+ * Does this issuer belong to the backend this build talks to?
+ *
+ * The comparison is deliberately one-sided: only a host that is PROVABLY a different
+ * Supabase project is rejected. `iss` is normally the project URL, but a project can serve
+ * auth through a custom domain, and guessing about that would log real members out on every
+ * launch — far worse than the bug this guards.
+ */
+function issuerIsForeignProject(issHost: string): boolean {
+  if (!THIS_PROJECT_HOST || !issHost) return false;
+  if (issHost === THIS_PROJECT_HOST) return false;
+  return issHost.endsWith(SUPABASE_HOST_SUFFIX) && THIS_PROJECT_HOST.endsWith(SUPABASE_HOST_SUFFIX);
+}
 
 /** True when the stored payload may be handed back to the auth client. */
 function sessionMatchesProject(raw: string): boolean {
@@ -124,7 +139,7 @@ function sessionMatchesProject(raw: string): boolean {
   for (const token of candidates) {
     const iss = tokenIssuer(token);
     if (!iss) continue; // an old token without `iss` is not evidence of anything
-    if (hostOf(iss) === THIS_PROJECT_HOST) return true;
+    if (!issuerIsForeignProject(hostOf(iss))) return true;
   }
   return false;
 }
