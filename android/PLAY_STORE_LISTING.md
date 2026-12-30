@@ -208,8 +208,23 @@ Then publish `public/.well-known/assetlinks.json` with the **upload keystore SHA
    applied — it helps installed 1.2.8 immediately), `supabase.ts` refuses to restore a session
    whose JWT `iss` belongs to another Supabase project, and the role probe sends
    `p_expected_uid` + heals with `getSession → refreshSession → signOut`. Dispatch:
-   `gh workflow run build-expo-aab.yml --repo Divakara99/MR-app --ref main -f version_code=1024 -f enable_r8=off`
-   (1023 was never uploaded, so `1024` is the next free code.)
+   → ✅ **BUILT — run `52702784440`, success (23m17s), dispatch `version_code=1024`,
+   `enable_r8=off`, built from `fe8032f`:**
+   · **`expo-release-bundle`** = artifact **18221956587**, zip **53,834,619 B** (the `.aab`
+     inside is 54,519,328 B) → upload this
+   · `expo-release-apk` = artifact 18221692288, zip 37,722,414 B (76,945,665 B) → optional, for
+     direct testing; never upload it to Play
+   · ✅ **PRODUCTION AD CONFIG IS ALREADY LIVE** (30 Dec 07:50 UTC, no build involved):
+     `app_settings.commerce → payment.admob.rewardedUnitId` =
+     `ca-app-pub-3694622521401615/5019287070`. Every installed build (1021, 1022) picks that up on
+     its next launch, so contact-unlock rewards stop requesting `…5019287023`, a unit that has never
+     existed in the console. `bannerUnitId` / `interstitialUnitId` are intentionally left EMPTY =
+     compiled fallback, waiting for the two Standard units only you can create. Revert from the app:
+     Admin → Payment Settings → 🔒 → ✏️ → clear the field → Save.
+   · CI annotations confirm it: `versionCode=1024`, and
+     `gradle ran minifyReleaseWithR8 0 time(s)` → nothing was shrunk or obfuscated, so crash
+     stacks are readable WITHOUT a mapping file. `no app-mapping.txt in the AAB` still prints,
+     which is expected on the R8-off path — see the note below on Play's advisory.
 2. 🔄 **BUILD 1022 (installed — still shows the login dead-end)** — run **52551806856**, `1.2.8`, `enable_r8=off`,
    built from `main = 86c5c47` (contains #94 login fix and #95 live ad-unit config).
 

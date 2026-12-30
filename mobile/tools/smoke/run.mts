@@ -552,6 +552,7 @@ ok('auth: signOut only on a genuine rejection — an offline phone is never logg
 ok('auth: the retry window is widened so a slow token cannot lose', authCtxSrc.includes('for (const delay of [0, 300, 800, 1600, 2600, 4000])'));
 ok('supabase: a session restored from another project is refused and deleted, not replayed', supaClientSrc.includes('function sessionMatchesProject(raw: string): boolean') && supaClientSrc.includes('storage,') && supaClientSrc.includes('AsyncStorage.removeItem(key).catch('));
 ok('supabase: unparsable or issuer-less payloads are never destroyed', supaClientSrc.includes('return true; // not JSON we own') && supaClientSrc.includes('if (!iss) continue;'));
+ok('supabase: only a PROVABLY different *.supabase.co project is rejected, never a custom domain', supaClientSrc.includes('function issuerIsForeignProject(issHost: string): boolean') && supaClientSrc.includes('return issHost.endsWith(SUPABASE_HOST_SUFFIX) && THIS_PROJECT_HOST.endsWith(SUPABASE_HOST_SUFFIX);') && supaClientSrc.includes('if (!issuerIsForeignProject(hostOf(iss))) return true;'));
 ok('supabase: base64url decoding needs no Buffer/atob polyfill', supaClientSrc.includes("const B64URL = 'ABCDEFGHIJKLM") && supaClientSrc.includes('function decodeBase64Url(input: string): string'));
 ok('sql: schema.sql and the applied migration define the identical function', (() => {
   const fn = (t: string) => {

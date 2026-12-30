@@ -253,8 +253,10 @@ The fix is layered, because each layer alone leaves a hole:
     recoverable "your connection dropped" screen instead of the dead end.
   • **`mobile/src/lib/supabase.ts`.** A storage adapter refuses to hand the auth client a
     session whose JWT `iss` host is not the configured project — it deletes that entry instead.
-    Unparsable and issuer-less payloads are left untouched, so nothing unrelated is destroyed.
-    Deliberately not a storageKey change: that would log every member out.
+    The comparison is **one-sided**: only a host that is *provably* another `*.supabase.co`
+    project is deleted, so a project serving auth through a custom domain can never be
+    mass-logged-out. Unparsable and issuer-less payloads are left untouched, so nothing
+    unrelated is destroyed. Deliberately not a storageKey change: that would log everyone out.
   • **`mobile/src/context/auth.tsx`.** The probe sends `p_expected_uid: session.user.id`,
     accepts `no_profile` only when the server echoes the *same* uid (twice), treats
     `uid_mismatch` / `unknown_identity` / `unauthenticated` / errors as transient, and escalates
@@ -265,7 +267,18 @@ The fix is layered, because each layer alone leaves a hole:
     "Signed in as <email/phone> (id a1b2c3d4…)", which is the one line that would have made
     this diagnosis a screenshot instead of three build cycles.
 
-Smoke **374 passed / 0 failed** (+14), `tsc --noEmit` clean, web export verified.
+Smoke **375 passed / 0 failed** (+15), `tsc --noEmit` clean, web export verified.
+(The one-sided issuer rule was committed after 1024 was dispatched; `iss` for this project is
+exactly `zrkkjgxgykpnzeginbpq.supabase.co`, so it is a no-op for that build and rides into the
+next one.)
+
+**Verified in production** (setting `request.jwt.claims` directly, then clearing it): empty
+claims → `unauthenticated`; `sub = 00000000-0000-0000-0000-000000000000` — a token that is not a
+user of this project, i.e. the exact input that dead-ended the phone — → `unknown_identity` with
+that uid echoed; seeker token asked about an admin uid → `uid_mismatch` naming both sides; seeker
+token asked about itself → `member/seeker`; and the **0-argument call an installed 1.2.7/1.2.8
+device still makes → `member/seeker`**, so the migration is backward compatible with the builds
+already in Play.
 
 **Checked, no change needed:** the Vite marketing/admin surface (`src/supabase.ts`) never calls
 `resolve_current_member_role`, so it has no equivalent dead-end, and browsers scope localStorage
@@ -291,6 +304,13 @@ units.
 | 3 | Create Ad unit → **Interstitial** → `pharma-interstitial-apply-std` | Copy that id |
 | 4 | Existing **Rewarded** `pharma-rewarded-contact-unlock` | `ca-app-pub-3694622521401615/**5019287070**` — already Standard. 1.2.8 shipped `…5019287023`, which has never existed in the console; that single wrong digit is why contact unlock could not fill. |
 | 5 | **Admin → Payment Settings → AdMob ad units** (🔒 → ✏️) → paste all three → Save | `app_settings.commerce.payment.admob` → every app applies it on next launch, and `BannerAd` remounts live when an admin is watching. **No AAB, no Play review.** |
+
+**APPLIED TO PRODUCTION 30 Dec 07:50 UTC** — `payment.admob.rewardedUnitId` is now
+`ca-app-pub-3694622521401615/5019287070` (verified live: the other 12 `payment` keys, the Razorpay
+key id and all four plans are untouched). Banner and interstitial were deliberately left empty so
+they keep the compiled fallback until the Standard units exist. **This took effect on every
+installed build (1021, 1022) on its next launch** — no upload, no review. Revert in-app:
+Admin → Payment Settings → 🔒 → ✏️ → clear → Save.
 
 Do **not** paste the `pharma-banner-anchor` / `pharma-interstitial-apply` ids from the **Partner
 bidding** tab — those are the objects that produced the invalid-request loop. They are still the
