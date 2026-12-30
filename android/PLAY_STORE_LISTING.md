@@ -193,6 +193,17 @@ Then publish `public/.well-known/assetlinks.json` with the **upload keystore SHA
      diagnostics — those are why 1021 exists.
    - If a bundle is already in the library, reach it with **Add from library**, never
      **Upload**.
+2b. ⚖️ **Optional, and NOT a fix for the deobfuscation warning: build 1023
+   (`enable_r8=on`)** — run **52555119138** succeeded →
+   `expo-release-bundle.aab` = **49,939,566 B** (4,576,902 B smaller than 1022) and
+   `expo-release.apk` = 69,245,853 B, plus artifact **`r8-mapping`** (`mapping.txt`
+   41,948,534 B). **But CI reports `no app-mapping.txt in the AAB` for BOTH 1022 and 1023**,
+   so uploading 1023 does not clear Play's warning as configured: R8 ran for the APK pass and
+   the bundle pass was built without the embedded mapping. Decision: **upload 1022** (proven,
+   no R8 risk). The workflow now prints the AAB's actual `mapping` entries via python3 and the
+   number of `minifyReleaseWithR8` tasks gradle ran, so the next `enable_r8=on` build answers
+   this from the archive instead of from `unzip`'s exit status. 1023 must never be uploaded
+   without side-loading its APK first (build 1010 lesson).
 3. Play Console → **Test and release → Release → Testing → Closed testing → Create new
    release** (older layout: *Grow → Release → Testing*)
    - Upload the **.aab** (not the apk) → the row must read **`1022 (1.2.8)`**

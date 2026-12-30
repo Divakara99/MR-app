@@ -329,18 +329,30 @@ jobs:
           test -f app/build/outputs/apk/release/app-release.apk
           cp app/build/outputs/apk/release/app-release.apk ../../expo-release.apk
           echo "::notice::expo-release.apk ready ($(wc -c < ../../expo-release.apk) bytes)"
-          # Play reads the deobfuscation file from inside the AAB. Report whether
-          # it is there so the Console warning can be predicted before upload.
-          if command -v unzip >/dev/null 2>&1; then
-            MAPPED=$(unzip -l ../../expo-release-bundle.aab 2>/dev/null | grep -c 'app-mapping.txt' || true)
-          else
-            MAPPED=0
-          fi
-          if [ "${MAPPED}" -gt 0 ]; then
-            echo "::notice::deobfuscation file embedded in AAB (Play warning will not appear)"
-          else
-            echo "::warning::no app-mapping.txt in the AAB — Play will show the deobfuscation warning; harmless while R8 is off (nothing is obfuscated)"
-          fi
+          # Play reads the deobfuscation file from INSIDE the AAB, so the only
+          # question that matters is whether the bundle carries the entry. Ask the
+          # archive directly with python3 (always present) instead of `unzip -l`,
+          # and print what R8 actually did from the gradle log, because run
+          # 52555119138 (enable_r8=on) produced a 41 MB app/build/outputs/mapping
+          # while the bundle still had no app-mapping.txt — i.e. the APK pass
+          # minified and the BUNDLE pass did not, which the old probe could not
+          # distinguish from "unzip is missing".
+          python3 - <<'PYPROBE'
+          import zipfile, sys
+          try:
+              names = zipfile.ZipFile('../../expo-release-bundle.aab').namelist()
+          except Exception as e:
+              print(f"::warning::cannot open the AAB for inspection: {e}")
+              sys.exit(0)
+          hits = [n for n in names if 'mapping' in n.lower()]
+          print(f"::notice::AAB entries matching 'mapping': {hits if hits else 'NONE'}")
+          if any('app-mapping.txt' in n for n in hits):
+              print("::notice::deobfuscation file embedded in AAB (Play warning will not appear)")
+          else:
+              print("::warning::no app-mapping.txt in the AAB — Play will show the deobfuscation warning. Cosmetic: stacks are readable because ci-r8-keep.pro passes -dontobfuscate.")
+          PYPROBE
+          R8TASKS=$(grep -c 'minifyReleaseWithR8' expo-build.log 2>/dev/null || true)
+          echo "::notice::gradle ran minifyReleaseWithR8 ${R8TASKS} time(s) — non-zero means R8 executed, ${R8TASKS} also shows whether the bundle pass joined in"
           if [ -f app/build/outputs/mapping/release/mapping.txt ]; then
             cp app/build/outputs/mapping/release/mapping.txt ../../mapping.txt
             echo "::notice::mapping.txt saved for manual upload ($(wc -c < ../../mapping.txt) bytes)"
