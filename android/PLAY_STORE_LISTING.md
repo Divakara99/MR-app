@@ -74,6 +74,44 @@ Download Pharma Jobs Sales and build winning pharma teams — faster.
 
 ---
 
+### Release notes — paste-ready (Play hard limit: 500 characters per language)
+
+Release notes describe **only the delta the tester can feel**. Do **not** paste the store
+description here (the old step in §5 said that — corrected).
+
+**1022 / 1.2.8 — use this one (295 chars):**
+
+```
+Sign-in is now more reliable: in rare cases a correct login was rejected with "We couldn't find a member profile for this login". Please update and sign in again — the app opens straight to your feed. Admin payment and ad settings improved. Your plan, saved jobs and applications are unaffected.
+```
+
+**Short variant (142 chars)** if you want the note to stay minimal:
+
+```
+Fixed: rare sign-in failure for correct logins. Improved Admin payment and ad settings. Your plan, saved jobs and applications are unaffected.
+```
+
+**Internal/admin-facing wording (175 chars)** — never paste this into Play, it names internals:
+
+```
+Login race fixed (no_profile false negative after sign-in). AdMob unit IDs and Razorpay key are now editable from Admin without an app update. Ads self-test wording clarified.
+```
+
+Rules that keep these notes safe for review:
+
+  • No version codes, SDK names, AdMob unit IDs or key IDs in tester-visible notes.
+  • Never promise "no ads" for paying users in one release and show ads in the next — the
+    Starter/Pro ad-free promise is on the store listing and in the plan features.
+  • Don't write "Google Play payments are now working" while the app is still in closed
+    testing; Play reviewers read notes as claims about behaviour.
+
+**Release name field:** leave Play's auto-filled `1022 (1.2.8)` — it is internal-only.
+**Language:** add the note for **English (India)**; every other language listed needs one too
+before the rollout button unlocks (or set the same English text for them).
+
+---
+
+
 ## 2. Graphic assets
 
 | Asset | Requirement | Status |
@@ -219,7 +257,8 @@ Then publish `public/.well-known/assetlinks.json` with the **upload keystore SHA
    - Upload the **.aab** (not the apk) → the row must read **`1022 (1.2.8)`**, and the file
      must be **54,516,479 B** (attempt 2). CI also warns that no `app-mapping.txt` is embedded,
      so Play will still show the cosmetic deobfuscation notice on 1022 — expected while R8 is off.
-   - **Release notes:** paste the block from §1 / the notes field
+   - **Release notes:** paste the **1022 block from §1 "Release notes — paste-ready"**
+     (295 chars, inside Play's 500-character limit). Do not paste the store description.
    - ✅ **Scratch the per-product "Releases" step.** In this Console layout a
      subscription has **no separate track release**: the product becomes purchasable
      when (a) it has an **Active base plan** and (b) the **app** release is rolled out to
