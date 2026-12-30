@@ -370,6 +370,48 @@ no-op — the same class of bug as PR #96). Run **1026** with `enable_r8=on` is 
 stays a measurement until its APK is side-load tested. 1025 must not be uploaded: an R8-shrunk build is side-load tested on a device first —
 that is the entire build-1010 lesson.
 
+## 1027 ANSWERED IT: the AAB does carry the mapping, and Play's warning goes away
+
+Run **52713936634** — `main = 7570413`, dispatch `version_code=1027 enable_r8=on`, success in
+19m. With the corrected probe:
+
+    AAB deobfuscation entries: ['BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map']
+    deobfuscation file embedded: …/proguard.map (41,948,534 bytes)
+    Play will NOT show the deobfuscation warning for this bundle
+    gradle ran minifyReleaseWithR8 1 time(s)
+    expo-release-bundle.aab ready (49,942,548 bytes)
+    expo-release.apk ready (69,250,765 bytes)
+
+Everything the afterEvaluate path was suspected of missing was in fact embedded all along —
+1023, 1025 and 1026 almost certainly were too, and the probe simply could not see the AGP 8 entry
+name. The `afterEvaluate` → pre-build stamp change (#107) is still the right hardening: it makes
+`:app` minify at variant creation instead of relying on a late DSL write, and it keeps libraries
+out of the shrinker (1023's original death was `:react-native-svg:minifyReleaseWithR8`).
+
+The bundle also now proves what else rides in there: `BUNDLE-METADATA/com.android.tools/r8.json`
+and `com.android.tools.build.profiles/baseline.prof` — and shrinking saved **4,576,780 B** versus
+the R8-off 1024 build (49,942,548 B vs 54,519,328 B).
+
+### Which build to upload
+
+| | 1024 | 1027 |
+| --- | --- | --- |
+| login dead-end fix | ✅ | ✅ |
+| `p_expected_uid` probe + session `iss` filter | ✅ | ✅ |
+| one-sided issuer rule (`*.supabase.co` only) | ❌ | ✅ |
+| compiled rewarded unit `…/5019287070` | ✅ | ✅ |
+| R8 shrinking | off | on, `-dontobfuscate` |
+| Play deobfuscation warning | shows | **does not show** |
+| bundle size | 54,519,328 B | 49,942,548 B |
+| device-tested | the pipeline is the one every previous release used | **not yet — side-load first** |
+
+1027 is the better release **if** its APK passes the device check that build 1010 taught us:
+install `expo-release.apk` from run 52713936634 (artifact 18226259202) and walk launch → sign-in →
+job detail → post a vacancy → raise a ticket, watching `adb logcat` for
+`ClassNotFoundException` / `NoSuchMethodError` / `Failed to create an instance of`. Anything
+wrong and the answer is simply to upload 1024 instead: same fixes, no shrinking, warning shown but
+cosmetic (nothing is renamed, so stacks are already readable).
+
 ## Play's "no deobfuscation file associated with this App Bundle" warning (1021)
 
 **It is a warning, not an error.** It does not block rollout, review or payments, and
