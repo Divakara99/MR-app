@@ -519,8 +519,9 @@ the claim. One new smoke guard pins the ordering (397 total).
 
 ### 1030 was rebuilt (same versionCode — nothing uploaded yet)
 
-Final build = run **`52807788707`** from `e4d1a39` (entry-dedupe included): bundle artifact
-**18267015558** (upload), apk artifact **18267045015** (side-load), mapping 18266641614;
+Final build = run **`52814839204`** (gate-free, merged as PR #122): bundle artifact
+**18268274792** (upload), apk **18267773784** (side-load), mapping 18268294521; the
+entry-dedupe build `52807788707` (18267015558/18267045015/18266641614) is superseded;
 the second build (`52794189130`: 18260072307 / 18258699927 / 18259822703) is superseded. CI prints
 "Play will NOT show the deobfuscation warning for this bundle". The earlier 1030 run
 `52783130337` (bundle 18256142098) is superseded — its APK is the one the member side-loaded at
