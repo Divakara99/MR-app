@@ -157,6 +157,14 @@ before the rollout button unlocks (or set the same English text for them).
 
 ### 🔴 1027 is live and the login dead-end is STILL happening — root cause found, fixed in 1029
 
+**1029 is built and ready — run `52749768688` (success, built from `7368c99`, `enable_r8=on`):**
+· `expo-release-bundle` artifact **18242436032** (zip 49,254,334 B · `.aab` 49,942,909 B) → **upload this**
+· `expo-release-apk` artifact 18242750249 (side-load only, never upload)
+· `r8-mapping` artifact 18241737006
+· CI confirms both things that matter: `versionCode=1029`, and `deobfuscation file embedded:
+  BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map` → **"Play will NOT show the
+  deobfuscation warning for this bundle"**, so the warning stays cleared exactly as it was on 1027.
+
 The screenshots answered it. 1027 printed `Signed in as mglover961994@gmail.com (id 787a4ab9…)` and
 `Signed in as divakar.reddy@nutrova.com (id 24370c19…)` on the dead-end — and both uids are
 **confirmed, linked, working accounts**: forging their exact tokens against the live RPC returns
