@@ -351,6 +351,20 @@ every report received since 1.2.7, and it explains why waiting longer (1.2.8) ch
 Smoke **387 passed / 0 failed** (+7 guards that reproduce each half of the race), `tsc --noEmit`
 clean.
 
+**Built:** run `52749768688` — success, `versionCode=1029`, `enable_r8=on`, built from `7368c99`.
+`expo-release-bundle` artifact **18242436032** (`.aab` 49,942,909 B), `expo-release-apk` artifact
+18242750249, `r8-mapping` artifact 18241737006. CI: `deobfuscation file embedded:
+BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map` → **"Play will NOT show the
+deobfuscation warning for this bundle"**, so the win from 1027 is preserved.
+
+**The registration question, answered from live data** (asked because the first prompt collects an
+email *and* a mobile number): 16 `app_accounts` rows, **0 unlinked**, 0 without email, **0 members
+holding two rows**; 17 `auth.users`, **0 without a profile row**, 0 unconfirmed. The server therefore
+cannot answer `no_profile` for anyone today — independent confirmation that the dead-end was purely
+client-side. A follow-up commit also removed the last settled-without-a-session state (`signOut`),
+so no path in the provider can report a settled answer while nobody is signed in.
+Smoke **388 passed / 0 failed** (+8 total), `tsc --noEmit` clean.
+
 ### What 1027 already proved about R8, from the same screenshots
 
 The admin card shows `Native ads module — Loaded ✓`, the live banner unit, the source label
