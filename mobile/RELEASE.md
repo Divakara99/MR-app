@@ -338,9 +338,20 @@ than 1024's. But the AAB still carries no `app-mapping.txt`, so uploading it wou
 Play's notice. AGP decides whether the bundle embeds the mapping while **creating the variant**;
 `ci-signing.gradle` flips `minifyEnabled` in `afterEvaluate`, which is after that decision. The
 fix is either to move the switch before variant creation, or to insert the mapping entry into the
-finished AAB and re-sign it with the CI keystore (`apksigner verify` mandatory). Both belong to a
-future update; nothing about 1024 depends on them, and the notice stays cosmetic while nothing is
-renamed. 1025 must not be uploaded: an R8-shrunk build is side-load tested on a device first —
+finished AAB and re-sign it with the CI keystore (`apksigner verify` mandatory). Nothing about 1024
+depends on either, and the notice stays cosmetic while nothing is renamed.
+
+**Done — the first option, in CI.** When `enable_r8=on`, the stamping step now patches the freshly
+generated `mobile/android/app/build.gradle` *before Gradle starts*: `minifyEnabled true // CI
+enable_r8=on`, plus `new File(rootDir.parentFile, 'ci-r8-keep.pro').absolutePath` appended to `:app`'s
+own `proguardFiles`. Only `:app` is edited, so libraries stay out of the shrinker. The
+`afterEvaluate` block remains the R8-off enforcer and a fallback if the template changes shape, and
+the `enable_r8=off` output is unchanged. Verified offline: extracted the block from the parsed YAML,
+ran it against the real generated `build.gradle` — both needles matched, result is valid Groovy. Two
+guards now sit in smoke: the stamp strings exist, and the stamp step declares `ENABLE_R8` (the first
+draft read a variable that step never had, which would have made the whole experiment a silent
+no-op — the same class of bug as PR #96). Run **1026** with `enable_r8=on` is the measurement; it
+stays a measurement until its APK is side-load tested. 1025 must not be uploaded: an R8-shrunk build is side-load tested on a device first —
 that is the entire build-1010 lesson.
 
 ## Play's "no deobfuscation file associated with this App Bundle" warning (1021)
