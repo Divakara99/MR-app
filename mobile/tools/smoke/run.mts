@@ -714,6 +714,9 @@ ok('ci: enable_r8 still defaults to off and the versionCode override survives', 
 ok('ci: R8 is requested for the :app module only, never for library subprojects', ciWorkflowSrc.includes("proj.path == ':app'") && ciWorkflowSrc.includes('-PciEnableR8=${R8_FLAG}'));
 ok('ci: android.enableMinifyInReleaseBuilds stays false so RN does not shrink react-native-svg', /-Pandroid\.enableMinifyInReleaseBuilds=false/.test(ciWorkflowSrc) && !/-Pandroid\.enableMinifyInReleaseBuilds=\$\{R8_FLAG\}/.test(ciWorkflowSrc));
 
+ok('ads: the orphaned AdMob-error prefix is stripped so the readout prints it once', adsSrc.includes(".replace(/^\\s*admob\\s+error\\s*[:\\-–]?\\s*/i, '')"));
+ok('ci: the AAB mapping probe opens the bundle itself, so a missing entry is proven not assumed', ciWorkflowSrc.includes("zipfile.ZipFile('../../expo-release-bundle.aab')") && ciWorkflowSrc.includes("AAB entries matching 'mapping'") && ciWorkflowSrc.includes('minifyReleaseWithR8'));
+
 // — the .web twin of an ads module must export everything screens import —
 const adsWebSrc = readFileSync(resolve(libDir, 'ads.web.ts'), 'utf8');
 const jobDetailSrc = readFileSync(resolve(here, '../../src/app/job/[id].tsx'), 'utf8');

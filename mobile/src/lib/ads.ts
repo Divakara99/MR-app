@@ -99,6 +99,10 @@ export function explainAdError(code: string, message = ''): string {
   // Google embeds the code inside the message too: strip it so it is not shown twice.
   const clean = String(message ?? '')
     .replace(/\[?googleMobileAds\/error-code-[a-z-]+\]?/g, '')
+    // The SDK prefixes its own message with "AdMob error <code>:", which the line above
+    // empties out — drop the orphaned prefix too, or the readout ends up reading
+    // "Google: AdMob error : The ad request was successful…".
+    .replace(/^\s*admob\s+error\s*[:\-–]?\s*/i, '')
     .replace(/^\s*[:\-–]\s*/, '')
     .replace(/\s+/g, ' ')
     .trim();

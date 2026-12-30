@@ -197,6 +197,28 @@ imports from `@/lib/ads`.
 Smoke **352 passed / 0 failed**, `tsc --noEmit` clean, web export verified with zero
 `react-native-google-mobile-ads` leaks.
 
+### 1022 field result: `invalid-request` became `no-fill`
+
+After 1021 was installed, the self-test on the phone changed class:
+
+    Blocked — code googleMobileAds/error-code-no-fill: The ad request was successful,
+    but no ad was returned due to lack of ad inventory.
+
+That is **not** a regression — it is the promotion. `error-code-invalid-request` meant
+Google refused to consider the request at all; `error-code-no-fill` means the request was
+**accepted and answered**, with no inventory to sell. From the app's side the integration is
+now proven end-to-end: manifest app id, module, unit id, gate, retry and readout all working.
+
+What is left is entirely on Google's side and time-based: the app must clear AdMob's
+confirmation/approval (`Apps to confirm`), and a fresh unit in India genuinely returns no fill
+for a while. Re-run the self-test later, and remember the Admin result is a `force` request —
+a Job Seeker on a live Starter/Pro plan sees no banner by design.
+
+1021 still printed the raw code twice because the decoder shipped after that build. 1022 reads
+`BLOCKED — NO FILL` followed by one sentence; `explainAdError` now also strips the SDK's
+orphaned `AdMob error <code>:` prefix, which otherwise surfaced as
+"Google: AdMob error : The ad request was successful…".
+
 ## Play's "no deobfuscation file associated with this App Bundle" warning (1021)
 
 **It is a warning, not an error.** It does not block rollout, review or payments, and
