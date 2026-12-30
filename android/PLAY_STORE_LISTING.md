@@ -163,12 +163,22 @@ Then publish `public/.well-known/assetlinks.json` with the **upload keystore SHA
 ## 5. Publish sequence (ordered)
 
 1. ~~Buy domain / attach to Netlify~~ ✅ done — `pharmajobssales.in` serves the site, the policy and `app-ads.txt`
-2. 🔄 **BUILD 1022 IS READY TO UPLOAD** — run **52551806856** (`1.2.8`, `enable_r8=off`,
-   completed/success on `main`). Download artifact **`expo-release-bundle`** (zip
-   53,831,701 B), unzip, keep **`expo-release-bundle.aab` = 54,516,468 bytes**; the companion
-   `expo-release-apk` (zip 37,720,117 B) holds `expo-release.apk` = 76,940,853 bytes for
-   side-loading. Size ladder so far: **1022 = 54,516,468** · 1021 = 54,510,715 ·
+2. 🔄 **BUILD 1022 IS READY TO UPLOAD** — run **52551806856**, `1.2.8`, `enable_r8=off`,
+   built from `main = 86c5c47` (contains #94 login fix and #95 live ad-unit config).
+
+   **The run was re-executed, so it has TWO attempts and the artifacts are DIFFERENT FILES
+   with DIFFERENT IDs. Always take the newest (attempt 2), and always confirm the byte size:**
+
+   | Attempt | artifact id `expo-release-bundle` | zip | **.aab inside** | artifact id `expo-release-apk` | .apk |
+   |---|---|---|---|---|---|
+   | 1 (29 Dec) | 18159370741 | 53,831,701 B | 54,516,468 B | 18158652787 | 76,940,853 B |
+   | **2 (30 Dec) ← use this** | **18205804431** | 53,831,607 B | **54,516,479 B** | 18206926789 | 76,940,853 B |
+
+   Download URL form: `https://github.com/Divakara99/MR-app/actions/runs/52551806856/artifacts/<artifact-id>`
+   Size ladder so far: **1022 a2 = 54,516,479** · 1022 a1 = 54,516,468 · 1021 = 54,510,715 ·
    1020 = 54,508,291 · first-1020 attempt = 54,505,866 · 1019 = 54,504,545.
+   A re-run rebuilds the SAME commit — both attempts are functionally identical (11 bytes
+   apart, from build timestamps), so re-running never picks up later merges.
    It carries the login dead-end fix (every correct login hit "couldn't find a member profile";
    Retry worked) and moves the AdMob unit ids into Admin → Payment Settings, so correcting an ad
    unit never needs a build again. **1021 stays rolled out** — 1022 only adds those two things.
@@ -206,7 +216,9 @@ Then publish `public/.well-known/assetlinks.json` with the **upload keystore SHA
    without side-loading its APK first (build 1010 lesson).
 3. Play Console → **Test and release → Release → Testing → Closed testing → Create new
    release** (older layout: *Grow → Release → Testing*)
-   - Upload the **.aab** (not the apk) → the row must read **`1022 (1.2.8)`**
+   - Upload the **.aab** (not the apk) → the row must read **`1022 (1.2.8)`**, and the file
+     must be **54,516,479 B** (attempt 2). CI also warns that no `app-mapping.txt` is embedded,
+     so Play will still show the cosmetic deobfuscation notice on 1022 — expected while R8 is off.
    - **Release notes:** paste the block from §1 / the notes field
    - ✅ **Scratch the per-product "Releases" step.** In this Console layout a
      subscription has **no separate track release**: the product becomes purchasable
