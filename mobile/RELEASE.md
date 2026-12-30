@@ -221,6 +221,10 @@ orphaned `AdMob error <code>:` prefix, which otherwise surfaced as
 
 ## 1.2.9 / versionCode 1024 — the login dead-end was never a race
 
+> **⚠️ Superseded by 1.2.10 below:** the foreign-token layers in this section are
+> real hardening and stay shipped, but they were NOT the cause of the reported dead-end.
+> The cause was a null-session auth event settling the gate — see `## 1.2.10`.
+
 **1.2.8 shipped the double-`no_profile` theory and it did not fix the phone.** The screenshot
 came back from a device running `v1.2.8`: same ⚠️ screen, same "Retry works" behaviour. The
 350 ms between the two probes was simply not a wait at all — `supabase.auth.getSession()`
@@ -285,6 +289,75 @@ already in Play.
 per origin, so the poisoned entry cannot reach the phone. `mobile/src/lib/supabase.ts` is the only
 client that persists a session into device storage — and it is also the one that fixes the exported
 web build (async-storage falls back to localStorage there).
+
+## 1.2.10 / versionCode 1029 — the screenshots proved my theory wrong
+
+The member line did its job. Two screenshots from 1027 came back showing **the new copy and the
+new uid line**, which turned a guess into a fact:
+
+```
+No member record is attached to this sign-in yet. …
+Signed in as mglover961994@gmail.com   (id 787a4ab9…)
+Signed in as divakar.reddy@nutrova.com (id 24370c19…)
+```
+
+Those uids are **not** foreign tokens. Queried live, both are email-confirmed `auth.users` rows,
+each with a linked profile row, and the RPC answers happily:
+
+| uid | row | forged-claims call result |
+| --- | --- | --- |
+| `787a4ab9-cf1a-4b6c-9996-c050e11aa503` | seeker, mobile 9573070385 | `{"status":"member","role":"seeker"}` |
+| `24370c19-ecf4-44a3-90e2-757e946ccc55` | recruiter, mobile 8073002207 | `{"status":"member","role":"recruiter"}` |
+
+So the backend was never the problem for these members, and my 1.2.9 conclusion ("a session
+restored from another Supabase project") was **wrong for the accounts actually reporting the
+bug**. The layers that shipped in 1.2.9 are still worth having — `unknown_identity`,
+`uid_mismatch`, the `iss` filter — but they were not the cause.
+
+### The actual bug: an auth event carrying no session, treated as authoritative
+
+`onAuthStateChange` fires events with a **null session** around initialisation on React Native —
+`INITIAL_SESSION` before AsyncStorage has been read, and sometimes a null `SIGNED_OUT` that the
+client cancels a moment later with the real session. The old handler did three things in one tick:
+
+```ts
+if (!next) {
+  resolveSeq.current += 1;   // 1. discarded the in-flight, CORRECT role lookup
+  setRole(null);             // 2. no role
+  setRoleSettled(true);      // 3. settled, with roleError left false
+  return;                    //    = exactly the condition the dead-end screen renders on
+}
+```
+
+Then the repair path was blocked by its own guard: `if (next !== roleFor.current)` compared
+sessions **by object identity**, and `roleFor.current` had already been assigned that same session
+object by the `getSession()` bootstrap — so the refetch that would have fixed the gate was
+skipped. Result: a permanently locked screen for a valid member, and **Retry working every time**
+because `refreshRole` calls `resolveRole` directly, bypassing the identity check. That matches
+every report received since 1.2.7, and it explains why waiting longer (1.2.8) changed nothing.
+
+### Four layers of fix, so no single ordering can reproduce it
+
+1. `fetchRole(session)` with no uid returns `unknown: true`. Nothing was asked ⇒ nothing is
+   settled. (It used to return `unknown: false` — the "definitive, no profile" answer.)
+2. `resolveRole(null)` sets `roleSettled(false)`, never `true`.
+3. The listener special-cases `INITIAL_SESSION`; a null event that contradicts a session already
+   in hand re-reads `supabase.auth.getSession()` **before** it may bump `resolveSeq`; a genuine
+   sign-out clears the gate to *unsettled*, not to a settled null.
+4. Refetch is decided by `sameMember || !gateAnswered` (uid + whether the gate holds an answer)
+   instead of object identity, and every settled answer records `roleUid`, which `sign-in.tsx`
+   now requires to equal `session.user.id` before it will render the dead-end at all.
+
+Smoke **387 passed / 0 failed** (+7 guards that reproduce each half of the race), `tsc --noEmit`
+clean.
+
+### What 1027 already proved about R8, from the same screenshots
+
+The admin card shows `Native ads module — Loaded ✓`, the live banner unit, the source label
+(`compiled default`) and a self-test returning **no-fill** rather than `invalid-request`. On an
+R8-shrunk build. So shrinking did not break the ad bridge, the storage layer, the settings fetch
+or the gate rendering — the build-1010 class of failure did not recur. The remaining dead-end was
+this client race, which 1029 fixes.
 
 ## AdMob: the exact console clicks, and why no build is needed any more
 

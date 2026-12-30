@@ -97,7 +97,23 @@ Fixed: rare sign-in failure for correct logins. Improved Admin payment and ad se
 Login race fixed (no_profile false negative after sign-in). AdMob unit IDs and Razorpay key are now editable from Admin without an app update. Ads self-test wording clarified.
 ```
 
-**1027 / 1.2.9 — USE THIS ONE (uploaded; 403 chars):**
+**1029 / 1.2.10 — USE THIS ONE:**
+
+```
+Sign-in fixed properly: a small number of members were shown "no member record is attached to this
+sign-in" even though their account was correct. The app now re-checks your account instead of
+stopping, and rewards for unlocking contact details load correctly. If a login ever needs
+attention, the screen shows which account you are signed in as. Your plan, saved jobs and
+applications are unaffected.
+```
+
+**1029 / 1.2.10 — short variant:**
+
+```
+Fixed: some members were wrongly shown "no member record for this sign-in". The app now re-checks your account instead of stopping. Plans, saved jobs and applications are unaffected.
+```
+
+**1027 / 1.2.9 (uploaded 30 Dec; 403 chars):**
 
 ```
 Sign-in is now dependable: in a rare case a correct login was rejected and the screen would not
@@ -138,6 +154,26 @@ before the rollout button unlocks (or set the same English text for them).
 
 ---
 
+
+### 🔴 1027 is live and the login dead-end is STILL happening — root cause found, fixed in 1029
+
+The screenshots answered it. 1027 printed `Signed in as mglover961994@gmail.com (id 787a4ab9…)` and
+`Signed in as divakar.reddy@nutrova.com (id 24370c19…)` on the dead-end — and both uids are
+**confirmed, linked, working accounts**: forging their exact tokens against the live RPC returns
+`member/seeker` and `member/recruiter`. So the backend is innocent, my "foreign session" theory was
+wrong for these members, and the bug is a **client race in my own auth provider**: a null-session
+`onAuthStateChange` event discarded the in-flight role lookup, set `role=null`, `roleSettled=true`,
+`roleError=false` — the exact state the dead-end renders on — and an object-identity guard then
+blocked the refetch that would have repaired it. That is also why **Retry always worked**.
+
+1029 fixes it in four layers (unsettled-not-definitive on no session, `INITIAL_SESSION` ignored, a
+null event re-verified with `getSession()` before it can discard a lookup, `roleUid` required to
+match the signed-in uid) and 7 new smoke guards reproduce the race. Same R8 configuration as 1027,
+so the deobfuscation warning stays cleared. **Upload 1029.**
+
+Good news the same screenshots carry: on this R8-shrunk build the native ads module loaded, the
+settings card rendered live values, and the banner self-test returned **no-fill** instead of
+`invalid-request` — the build-1010 class of breakage did not recur.
 
 ### ⚠️ 1027 was uploaded without the side-load test — do this 3-minute check today
 
@@ -384,7 +420,7 @@ from probing the AGP 7 filename, which AGP 8.11 no longer uses. So the warning i
 ClassNotFound/NoSuchMethod), then upload 1027.** If that test misbehaves, upload **1024** instead:
 identical fixes, no shrinking, and the warning is cosmetic because nothing is renamed.
 
-Upload **1024** (safe default). 1023, 1025 and 1026 stay un-uploaded (the build-1010 lesson: a shrunk build is
+Upload **1029** (`1.2.10`) — see the block below. 1023/1025/1026 stay un-uploaded (the build-1010 lesson: a shrunk build is
    side-load tested first, and here it would not even remove the warning). The notice itself is
    cosmetic in every one of these builds — nothing is renamed (`minifyEnabled=false` on 1024,
    `-dontobfuscate` on 1023/1025), so crash stacks arrive readable with no remapping.
