@@ -214,6 +214,19 @@ Then publish `public/.well-known/assetlinks.json` with the **upload keystore SHA
      inside is 54,519,328 B) → upload this
    · `expo-release-apk` = artifact 18221692288, zip 37,722,414 B (76,945,665 B) → optional, for
      direct testing; never upload it to Play
+
+   · 🏆 **BETTER IF IT PASSES THE DEVICE TEST — build 1027** (run **52713936634**, success 19m,
+     `enable_r8=on`, built from `7570413`): `expo-release-bundle` artifact **18227215617**
+     (zip 49,253,822 B, `.aab` 49,942,548 B — 4,576,780 B smaller than 1024), `expo-release-apk`
+     artifact **18226259202** (for the side-load test), `r8-mapping` artifact 18226108209.
+     CI now proves the bundle carries
+     `BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map` (41,948,534 B) and prints
+     **"Play will NOT show the deobfuscation warning for this bundle"** → this is the build that
+     closes the warning you asked about, and it also carries the one-sided `iss` rule.
+     Mandatory first step (the build-1010 lesson): side-load 1027's APK and confirm launch,
+     sign-in, job detail, post a vacancy and raise a ticket are crash-free with nothing like
+     `ClassNotFoundException` / `NoSuchMethodError` / `Failed to create an instance of` in
+     `adb logcat`. Clean → upload 1027. Anything wrong → upload 1024 and leave shrinking alone.
    · ✅ **PRODUCTION AD CONFIG IS ALREADY LIVE** (30 Dec 07:50 UTC, no build involved):
      `app_settings.commerce → payment.admob.rewardedUnitId` =
      `ca-app-pub-3694622521401615/5019287070`. Every installed build (1021, 1022) picks that up on
@@ -298,7 +311,17 @@ Then publish `public/.well-known/assetlinks.json` with the **upload keystore SHA
    keystore — deterministic, and works with the proven R8-off build, but touches a signed artifact
    so it must be verified with `apksigner verify` before upload.
 
-   Upload **1024**. 1023 and 1025 stay un-uploaded (the build-1010 lesson: a shrunk build is
+   **Decided by run 52713936634 (versionCode 1027, `enable_r8=on`): the AAB DOES carry
+`BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map` (41,948,534 B) and CI prints
+"Play will NOT show the deobfuscation warning for this bundle" — the earlier "none" verdicts came
+from probing the AGP 7 filename, which AGP 8.11 no longer uses. So the warning is fixable, and
+1027 is the build that fixes it (also 4.6 MB smaller, and it additionally carries the one-sided
+`iss` rule). **Recommended: side-load 1027's APK (artifact 18226259202), run the build-1010 checks
+(launch, sign-in, job detail, post a vacancy, raise a ticket, `adb logcat` free of
+ClassNotFound/NoSuchMethod), then upload 1027.** If that test misbehaves, upload **1024** instead:
+identical fixes, no shrinking, and the warning is cosmetic because nothing is renamed.
+
+Upload **1024** (safe default). 1023, 1025 and 1026 stay un-uploaded (the build-1010 lesson: a shrunk build is
    side-load tested first, and here it would not even remove the warning). The notice itself is
    cosmetic in every one of these builds — nothing is renamed (`minifyEnabled=false` on 1024,
    `-dontobfuscate` on 1023/1025), so crash stacks arrive readable with no remapping.
