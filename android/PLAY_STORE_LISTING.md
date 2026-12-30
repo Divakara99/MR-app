@@ -274,6 +274,18 @@ Then publish `public/.well-known/assetlinks.json` with the **upload keystore SHA
    | 1023 (run 52555119138) | on | 1× | 49,939,566 B | 41,948,534 B | ❌ **none** |
    | 1025 (run 52706611539) | on | 1× | 49,942,543 B | 41,948,534 B | ❌ **none** |
 
+   ⚠️ **Read that table as "the probe did not find the old filename", not "no mapping inside".**
+   The check looked for `app-mapping.txt`; AGP 8.11 embeds the mapping as
+   `BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map`, which the probe could not
+   match. 1023/1025/1026 were therefore never actually measured, so "enable_r8=on does not clear
+   the warning" is unproven. The probe now checks both exact paths and dumps every
+   `BUNDLE-METADATA/` entry; run **1027** (`enable_r8=on`) is the first honest measurement.
+
+   Also fixed: when `enable_r8=on`, CI now stamps `minifyEnabled true` + the keep file into the
+   generated `mobile/android/app/build.gradle` **before** Gradle configures (AGP decides on bundle
+   mapping embedding while creating the variant; the old `afterEvaluate` flip may have been too
+   late). Both changes are inert on the `enable_r8=off` path that produced 1024.
+
    So R8 *did* run — and only once, which also proves the `proj.path == ':app'` gate from PR #97
    works: no library subproject is shrunk any more (that was 1023's first death). It shrank the
    bundle by ~4.6 MB. But AGP still does not embed the mapping, because it decides whether the

@@ -331,7 +331,23 @@ the device ID printed in logcat. A test device is the only way to see fill on a 
     mapping.txt saved for manual upload (41,948,534 bytes)
     expo-release-bundle.aab ready (49,942,543 bytes)
 
-Two things learned, both worth having. `1 time(s)` is the PR #97 gate working: R8 runs exactly
+**⚠️ THAT CONCLUSION WAS A BROKEN PROBE, NOT A BUILD RESULT.** Every
+"no app-mapping.txt in the AAB" line above came from this check:
+
+    hits = [n for n in names if 'mapping' in n.lower()]
+    if any('app-mapping.txt' in n for n in hits): ...
+
+`base/META-INF/com/android/build/gradle/app-mapping.txt` is the **AGP 3–7** entry name. This
+project builds on AGP 8.11, which embeds the mapping as
+`BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map` — a name containing no
+substring "mapping" at all. So 1023, 1025 and 1026 printed `NONE` whether or not the mapping was
+inside, and "enable_r8=on does not clear Play's warning" was never actually observed. The probe
+now checks both exact paths, prints every `BUNDLE-METADATA/` entry with its size, and only warns
+"nothing embedded" when the archive genuinely has no known deobfuscation entry — so a future
+rename shows up as an unknown entry instead of hiding behind `NONE`.
+
+Two things learned, both worth having.
+ `1 time(s)` is the PR #97 gate working: R8 runs exactly
 once, for `:app`, and no library subproject is shrunk (1023's first death was
 `:react-native-svg:minifyReleaseWithR8`). And shrinking is real — the bundle is ~4.6 MB smaller
 than 1024's. But the AAB still carries no `app-mapping.txt`, so uploading it would not silence
