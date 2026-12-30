@@ -305,6 +305,13 @@ units.
 | 4 | Existing **Rewarded** `pharma-rewarded-contact-unlock` | `ca-app-pub-3694622521401615/**5019287070**` — already Standard. 1.2.8 shipped `…5019287023`, which has never existed in the console; that single wrong digit is why contact unlock could not fill. |
 | 5 | **Admin → Payment Settings → AdMob ad units** (🔒 → ✏️) → paste all three → Save | `app_settings.commerce.payment.admob` → every app applies it on next launch, and `BannerAd` remounts live when an admin is watching. **No AAB, no Play review.** |
 
+**APPLIED TO PRODUCTION 30 Dec 07:50 UTC** — `payment.admob.rewardedUnitId` is now
+`ca-app-pub-3694622521401615/5019287070` (verified live: the other 12 `payment` keys, the Razorpay
+key id and all four plans are untouched). Banner and interstitial were deliberately left empty so
+they keep the compiled fallback until the Standard units exist. **This took effect on every
+installed build (1021, 1022) on its next launch** — no upload, no review. Revert in-app:
+Admin → Payment Settings → 🔒 → ✏️ → clear → Save.
+
 Do **not** paste the `pharma-banner-anchor` / `pharma-interstitial-apply` ids from the **Partner
 bidding** tab — those are the objects that produced the invalid-request loop. They are still the
 compiled fallbacks on purpose: if the database is unreachable, an honest `error 2` that the app

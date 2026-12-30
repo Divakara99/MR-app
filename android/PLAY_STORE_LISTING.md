@@ -214,6 +214,13 @@ Then publish `public/.well-known/assetlinks.json` with the **upload keystore SHA
      inside is 54,519,328 B) → upload this
    · `expo-release-apk` = artifact 18221692288, zip 37,722,414 B (76,945,665 B) → optional, for
      direct testing; never upload it to Play
+   · ✅ **PRODUCTION AD CONFIG IS ALREADY LIVE** (30 Dec 07:50 UTC, no build involved):
+     `app_settings.commerce → payment.admob.rewardedUnitId` =
+     `ca-app-pub-3694622521401615/5019287070`. Every installed build (1021, 1022) picks that up on
+     its next launch, so contact-unlock rewards stop requesting `…5019287023`, a unit that has never
+     existed in the console. `bannerUnitId` / `interstitialUnitId` are intentionally left EMPTY =
+     compiled fallback, waiting for the two Standard units only you can create. Revert from the app:
+     Admin → Payment Settings → 🔒 → ✏️ → clear the field → Save.
    · CI annotations confirm it: `versionCode=1024`, and
      `gradle ran minifyReleaseWithR8 0 time(s)` → nothing was shrunk or obfuscated, so crash
      stacks are readable WITHOUT a mapping file. `no app-mapping.txt in the AAB` still prints,
