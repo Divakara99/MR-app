@@ -166,7 +166,7 @@ Also useful, 20 seconds: plug the phone in and run `adb logcat -v time | grep -i
 | Result | Action |
 | --- | --- |
 | All 7 clean | Done. Leave the rollout at 100%. |
-| Anything crashes, or the app won't launch | **Release setup → Halt rollout** (instant, and Play keeps the users already on 1027 — halt is not a rollback). Then upload the **1028 standby build** (`enable_r8=off`, same app code, no shrinking) as the next release. It is already built. |
+| Anything crashes, or the app won't launch | **Release setup → Halt rollout** (instant, and Play keeps the users already on 1027 — halt is not a rollback). Then upload the **1028 standby build** as the next release: **already built** — run `52737923143`, success, dispatch `version_code=1028 enable_r8=off`, built from `7151f01`; `expo-release-bundle` artifact **18235534330** (zip 53,834,551 B, `.aab` 54,519,463 B), `expo-release-apk` artifact 18235974938. CI confirms `gradle ran minifyReleaseWithR8 0 time(s)` → identical app code, zero shrinking. |
 | Ad-free paying users suddenly see ads, or rewards stop | That is the ad path, not R8 — screenshot the Admin → Payment Settings card and the ⚠️ text; do not halt. |
 
 Because 1027 is now the highest code in Play, a rollback to 1022/1024 is not something you can
