@@ -424,9 +424,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const leaving = session?.user.id ?? roleFor.current?.user.id;
     await supabase.auth.signOut();
     resolveSeq.current += 1;
+    // Settled=true here is the same trap that locked members onto the dead-end: it is a
+    // definitive "this login has no profile" answer, and there is no login to answer about.
+    // The next sign-in re-resolves from scratch either way.
     setRole(null);
-    setRoleSettled(true);
+    setRoleSettled(false);
     setRoleError(false);
+    setRoleUid(null);
+    gateAnswered.current = false;
     roleFor.current = null;
     // Never leave the next member on this device with someone else's cached
     // role, profile or dashboard numbers.
