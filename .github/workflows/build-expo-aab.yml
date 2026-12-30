@@ -198,7 +198,8 @@ jobs:
           print('versionCode stamped:', sys.argv[1])
           PY
           # R8-at-variant-creation: AGP decides whether the AAB carries
-          # base/META-INF/com/android/build/gradle/app-mapping.txt while it CREATES the
+          # BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map (AGP ≤7: base/
+          # META-INF/com/android/build/gradle/app-mapping.txt) while it CREATES the
           # variant. Runs 1023 and 1025 proved it: -PciEnableR8=true flipped minifyEnabled
           # inside afterEvaluate, so R8 DID run (mapping.txt on disk, ~4.6 MB off the bundle,
           # only for :app) yet bundleRelease never wired the mapping in — Play kept showing
@@ -259,7 +260,9 @@ jobs:
                       // because an unminified build has no mapping to upload.
                       // enable_r8=on opts into shrinking with -dontobfuscate
                       // (renaming was the crash cause) so the AAB carries
-                      // base/META-INF/com/android/build/gradle/app-mapping.txt
+                      // AGP 8 embeds the mapping as
+                      // BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map
+                      // (AGP ≤7 used base/META-INF/com/android/build/gradle/app-mapping.txt).
                       // and the warning disappears without re-risking 1010.
                       // SAFETY: this init script runs on EVERY release build, so a Groovy
                       // surprise here fails Gradle before anything is produced. That is what
@@ -361,26 +364,45 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk ../../expo-release.apk
           echo "::notice::expo-release.apk ready ($(wc -c < ../../expo-release.apk) bytes)"
           # Play reads the deobfuscation file from INSIDE the AAB, so the only
-          # question that matters is whether the bundle carries the entry. Ask the
-          # archive directly with python3 (always present) instead of `unzip -l`,
-          # and print what R8 actually did from the gradle log, because run
-          # 52555119138 (enable_r8=on) produced a 41 MB app/build/outputs/mapping
-          # while the bundle still had no app-mapping.txt — i.e. the APK pass
-          # minified and the BUNDLE pass did not, which the old probe could not
-          # distinguish from "unzip is missing".
+          # question that matters is whether the bundle carries the entry.
+          #
+          # ⚠️ The entry name changed under us. AGP 3–7 put it at
+          # base/META-INF/com/android/build/gradle/app-mapping.txt; AGP 8 writes
+          # BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map — which contains
+          # the substring "mapping" NOWHERE. Runs 1023, 1025 and 1026 were all reported as
+          # "AAB entries matching 'mapping': NONE" by a probe that only looked for the old name,
+          # so three builds were written off as failing to embed the mapping on a false negative.
+          # Look for both names, and dump BUNDLE-METADATA so the answer never depends on a
+          # substring guess again.
           python3 - <<'PYPROBE'
           import zipfile, sys
+          CANDIDATES = (
+              'BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map',  # AGP 8+
+              'base/META-INF/com/android/build/gradle/app-mapping.txt',            # AGP 3-7
+          )
           try:
-              names = zipfile.ZipFile('../../expo-release-bundle.aab').namelist()
+              zf = zipfile.ZipFile('../../expo-release-bundle.aab')
+              names = zf.namelist()
           except Exception as e:
               print(f"::warning::cannot open the AAB for inspection: {e}")
               sys.exit(0)
-          hits = [n for n in names if 'mapping' in n.lower()]
-          print(f"::notice::AAB entries matching 'mapping': {hits if hits else 'NONE'}")
-          if any('app-mapping.txt' in n for n in hits):
-              print("::notice::deobfuscation file embedded in AAB (Play warning will not appear)")
+          lowered = {n.lower(): n for n in names}
+          found = [lowered[c.lower()] for c in CANDIDATES if c.lower() in lowered]
+          extra = [n for n in names if 'mapping' in n.lower() or 'obfuscation' in n.lower()]
+          meta = [n for n in names if n.startswith('BUNDLE-METADATA/')]
+          print(f"::notice::AAB deobfuscation entries: {found if found else 'NONE'}")
+          print(f"::notice::AAB entries matching mapping/obfuscation: {extra if extra else 'NONE'}")
+          print(f"::notice::AAB BUNDLE-METADATA: {meta if meta else 'NONE'}")
+          if found:
+              for n in found:
+                  print(f"::notice::deobfuscation file embedded: {n} ({zf.getinfo(n).file_size} bytes)")
+              print("::notice::Play will NOT show the deobfuscation warning for this bundle")
+          elif meta:
+              print("::warning::BUNDLE-METADATA exists but holds no known deobfuscation entry — "
+                    "check the names above before concluding R8 did not embed the mapping")
           else:
-              print("::warning::no app-mapping.txt in the AAB — Play will show the deobfuscation warning. Cosmetic: stacks are readable because ci-r8-keep.pro passes -dontobfuscate.")
+              print("::warning::no deobfuscation entry in the AAB — Play will show the warning. "
+                    "Cosmetic while nothing is renamed (-dontobfuscate), stacks arrive readable.")
           PYPROBE
           R8TASKS=$(grep -c 'minifyReleaseWithR8' expo-build.log 2>/dev/null || true)
           echo "::notice::gradle ran minifyReleaseWithR8 ${R8TASKS} time(s) — non-zero means R8 executed, ${R8TASKS} also shows whether the bundle pass joined in"
