@@ -575,6 +575,13 @@ ok('auth: a probe has a wall-clock budget and reports unknown when spent', authC
 ok('auth: Retry bypasses the in-flight guard so it can never be ignored', authCtxSrc.includes('probeUid.current = null;\n    setRoleSettled(false);'));
 ok('auth: the spinner screen grows buttons after 12s so it is never a dead stop', signInGateSrc.includes("const [gateStuck, setGateStuck] = useState(false);") && signInGateSrc.includes('setTimeout(() => setGateStuck(true), 12000)') && signInGateSrc.includes('{gateStuck ? (') && signInGateSrc.indexOf('const staleGate') < signInGateSrc.indexOf('useEffect(() => {\n    const waiting'));
 ok('auth: an expired saved token is refreshed BEFORE the probe; a dead one lands on sign-in', authCtxSrc.includes("markProbeFailure('saved login token expired") && authCtxSrc.includes('result = await fetchRole(working);') && authCtxSrc.includes("signOut({ scope: 'local' });"));
+ok('auth: cold-start double probes are deduped at resolveRole entry, BEFORE the seq bump', (() => {
+  const enter = authCtxSrc.indexOf('if (next?.user.id && probeUid.current === next.user.id) return null;');
+  const bump = authCtxSrc.indexOf('const seq = (resolveSeq.current += 1);');
+  const claim = authCtxSrc.indexOf('probeUid.current = next.user.id;', bump);
+  const preflight = authCtxSrc.indexOf("markProbeFailure('saved login token expired");
+  return enter >= 0 && enter < bump && claim >= 0 && claim < preflight && authCtxSrc.includes('if (probeUid.current === next.user.id) probeUid.current = null;');
+})());
 ok('auth: every failure class is named, and the waiting screen shows the last one', authCtxSrc.includes("markProbeFailure(`server: ${") && authCtxSrc.includes('markProbeFailure(`network: ') && authCtxSrc.includes('markProbeFailure(status ? ') && authCtxSrc.includes('export const getRoleProbeReport'));
 ok('auth: the stuck-spinner and offline screens both print the probe reason', signInGateSrc.includes('function ProbeNote()') && signInGateSrc.includes('Last check: {note}') && signInGateSrc.includes('<ProbeNote />'));
 
