@@ -126,22 +126,64 @@ function refreshTokenRejected(error: unknown): boolean {
 }
 
 /**
+ * When healSession refreshed the token, in milliseconds since the epoch. supabase-js emits
+ * TOKEN_REFRESHED (and on RN sometimes SIGNED_IN) carrying a NEW Session object, so an auth
+ * event is expected to arrive right after we heal. The listener uses this timestamp to avoid
+ * treating our own repair as a reason to start a fresh role probe.
+ */
+let authHealAt = 0;
+
+/** True while a heal is awaiting the auth client, so its events are recognisable. */
+let authHealInProgress = false;
+
+/** A TOKEN_REFRESHED arriving within this window was produced by our own heal. */
+const HEAL_EVENT_WINDOW_MS = 1500;
+
+const isSelfHealEvent = (): boolean =>
+  authHealInProgress || (authHealAt > 0 && Date.now() - authHealAt < HEAL_EVENT_WINDOW_MS);
+
+/**
  * Repair the session the probe is about to re-use. Escalating, and deliberately mild at
  * first: re-read it, then refresh it, and only discard it once the server has told us the
  * identity in flight is NOT this member and our own auth server rejects the refresh token.
+ *
+ * `allowRefresh` exists because refreshSession() is not side-effect-free: it emits auth
+ * events. Without the guards in the provider, heal → TOKEN_REFRESHED → new probe → heal
+ * became a loop that kept roleSettled false forever, and the only screen without a button
+ * ("Checking your account…") was stuck on screen. That is what 1027 can do in the field.
  */
-async function healSession(step: number, foreignIdentity: boolean): Promise<void> {
+async function healSession(
+  step: number,
+  foreignIdentity: boolean,
+  allowRefresh: boolean,
+): Promise<void> {
   try {
     if (step <= 0) {
       await supabase.auth.getSession();
       return;
     }
+    if (!allowRefresh) return; // token churn is not making progress; stop poking the auth client
+    authHealInProgress = true;
+    authHealAt = Date.now();
     const { error } = await supabase.auth.refreshSession();
     if (error && foreignIdentity && refreshTokenRejected(error)) await supabase.auth.signOut();
   } catch {
     /* best effort — the loop retries with whatever state we have */
+  } finally {
+    authHealInProgress = false;
   }
 }
+
+/**
+ * Wall-clock ceiling for one role probe. The retry ladder below can burn ~9.3 s of waiting;
+ * a phone on a bad connection can stretch that further, and while it runs the gate is
+ * unsettled — which is the spinner screen. Past the budget we stop and report "unknown", so
+ * the member gets a screen with a Retry button instead of an endless wait.
+ */
+const PROBE_BUDGET_MS = 11000;
+
+/** At most one token refresh per probe; more churn has not been shown to help. */
+const MAX_HEAL_REFRESHES = 1;
 
 async function fetchRole(session: Session | null): Promise<RoleResult> {
   const uid = session?.user.id;
@@ -154,12 +196,18 @@ async function fetchRole(session: Session | null): Promise<RoleResult> {
   let last: RoleResult = { role: null, unknown: true };
   let confirmedMissingProfile = 0;
   let healStep = 0;
+  let refreshesUsed = 0;
   let sawForeignIdentity = false;
+  const startedAt = Date.now();
 
   // Widening window. A member whose profile row genuinely does not exist is answered on
   // the SECOND matching no_profile (about 0.3 s), so nothing is delayed for them; a
   // foreign/stale token keeps being retried and healed instead of dead-ending anyone.
   for (const delay of [0, 300, 800, 1600, 2600, 4000]) {
+    if (Date.now() - startedAt > PROBE_BUDGET_MS) {
+      // Budget spent. Report "unknown" so the caller shows Retry, never a bare spinner.
+      return { role: null, unknown: true };
+    }
     if (delay) await wait(delay);
 
     let result: RoleProbe | null = null;
@@ -167,13 +215,17 @@ async function fetchRole(session: Session | null): Promise<RoleResult> {
       const { data, error } = await supabase.rpc('resolve_current_member_role', { p_expected_uid: uid });
       if (error) {
         last = { role: null, unknown: true };
-        await healSession(healStep++, sawForeignIdentity);
+        const mayRefresh = refreshesUsed < MAX_HEAL_REFRESHES;
+        if (mayRefresh) refreshesUsed += 1;
+        await healSession(healStep++, sawForeignIdentity, mayRefresh);
         continue;
       }
       result = (data ?? null) as RoleProbe | null;
     } catch {
       last = { role: null, unknown: true };
-      await healSession(healStep++, sawForeignIdentity);
+      const mayRefresh = refreshesUsed < MAX_HEAL_REFRESHES;
+      if (mayRefresh) refreshesUsed += 1;
+      await healSession(healStep++, sawForeignIdentity, mayRefresh);
       continue;
     }
 
@@ -205,7 +257,9 @@ async function fetchRole(session: Session | null): Promise<RoleResult> {
     sawForeignIdentity =
       sawForeignIdentity || status !== 'member'; // the token in flight is not this member's answer
     last = { role: null, unknown: true };
-    await healSession(healStep++, sawForeignIdentity);
+    const mayRefresh = refreshesUsed < MAX_HEAL_REFRESHES;
+    if (mayRefresh) refreshesUsed += 1;
+    await healSession(healStep++, sawForeignIdentity, mayRefresh);
   }
 
   return last;
@@ -244,6 +298,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Does the gate currently hold an answer for the session in hand? Tracked in a ref
   // (not state) so the auth listener can read the value it had at event time.
   const gateAnswered = useRef(false);
+  // The member whose role probe is RUNNING right now. Without this, every token refresh
+  // (which healSession itself triggers) delivered a new Session object, restarted the probe
+  // and superseded the in-flight one — so roleSettled never turned true and members sat on
+  // "Checking your account…" with no button. 1027 in the field, screenshots at 8:27/8:28.
+  const probeUid = useRef<string | null>(null);
   // Guards against an older resolveRole() call overwriting a newer one.
   const resolveSeq = useRef(0);
 
@@ -267,7 +326,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return null;
     }
 
-    const result = await fetchRole(next);
+    probeUid.current = next.user.id;
+    let result: RoleResult;
+    try {
+      result = await fetchRole(next);
+    } finally {
+      if (probeUid.current === next.user.id) probeUid.current = null;
+    }
 
     if (seq !== resolveSeq.current) return result.role; // superseded
 
@@ -314,6 +379,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refreshRole = useCallback(async (): Promise<MemberRole | null> => {
+    // Retry from a screen must actually retry, even if a probe for this member is still
+    // running (it may be the one that is stuck).
+    probeUid.current = null;
     setRoleSettled(false);
     return resolveRole(session);
   }, [resolveRole, session]);
@@ -386,11 +454,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(next);
       setLoading(false);
 
+      const sameMember = roleFor.current?.user.id === next.user.id;
+      roleFor.current = next;
+
+      // A new Session object from OUR OWN token heal is not a new sign-in. Restarting the
+      // probe here is what made it loop: probe → heal → TOKEN_REFRESHED → probe → …
+      if (sameMember && isSelfHealEvent()) return;
+
+      // One probe per member at a time. Let the running one finish; restarting it would
+      // discard the answer it is about to deliver.
+      if (sameMember && probeUid.current === next.user.id) return;
+
       // Re-fetch whenever the member changed OR the gate has no answer yet. Comparing by
       // object identity alone (the old `next !== roleFor.current`) could silently skip
       // the refetch that would have repaired a gate clobbered by a null event.
-      const sameMember = roleFor.current?.user.id === next.user.id;
-      roleFor.current = next;
       if (!sameMember || !gateAnswered.current) {
         setRoleSettled(false);
         await resolveRole(next);

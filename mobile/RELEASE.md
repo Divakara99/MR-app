@@ -373,6 +373,64 @@ R8-shrunk build. So shrinking did not break the ad bridge, the storage layer, th
 or the gate rendering — the build-1010 class of failure did not recur. The remaining dead-end was
 this client race, which 1029 fixes.
 
+## 1.2.11 / versionCode 1030 — the spinner screenshots found a loop I had introduced
+
+The very next screenshots after the dead-end analysis showed a **different** symptom: the same
+member on `Checking your account…` at 8:27 and again at 8:28, no progress, and — the important
+part — **that screen has no button**. The dead-end at least had Retry.
+
+### Cause: my own 1.2.9 heal, fed back through the auth listener
+
+```
+fetchRole → healSession → supabase.auth.refreshSession()
+        ↓ emits TOKEN_REFRESHED with a NEW Session object
+onAuthStateChange → "the session object changed" → setRoleSettled(false) → resolveRole()
+        ↓ the previous probe is now superseded (resolveSeq bumped) and returns without settling
+fetchRole → healSession → refreshSession() → …
+```
+
+`refreshSession()` is not side-effect-free: it emits auth events. 1.2.8 only called
+`getSession()`, which does not — which is exactly why this did not appear before 1.2.9, and why
+**1029 still carries it**. `roleSettled` never becomes true, so the gate sits on the spinner and
+the member has no way out short of force-stopping the app.
+
+### Four closures, so the loop cannot re-open through any of them
+
+1. **Heal events are recognised and ignored.** `healSession` records `authHealAt` /
+   `authHealInProgress`; the listener returns (after storing the session) on any event inside a
+   1.5 s window — our own repair is not a new sign-in.
+2. **One probe per member.** `probeUid` holds the uid whose probe is running; a session change for
+   that same uid while it runs is absorbed instead of restarting it. `resolveRole` clears it in a
+   `finally`, and `refreshRole` (the Retry button) clears it first, so a deliberate retry can never
+   be ignored.
+3. **Token churn is capped.** `MAX_HEAL_REFRESHES = 1` per probe — a refresh that did not help will
+   not be repeated, and `healSession(step, foreign, allowRefresh)` will not call `refreshSession()`
+   at all when it is not allowed.
+4. **The probe has a deadline.** `PROBE_BUDGET_MS = 11000`: past it, `fetchRole` returns
+   `unknown`, which routes to the 📶 screen with Retry rather than an endless wait.
+
+And the belt that makes the whole class of bug unrecoverable-proof: **the spinner screen now
+renders `Retry` + `Sign out` after 12 s**, prints `Signed in as … (id …)` like the other two, so no
+possible provider state can leave a member staring at a spinner with no action. `tsc` also caught a
+TDZ hazard while wiring this (`staleGate` referenced by the effect's dependency array before its
+declaration) — the declaration now precedes the effect.
+
+Five new smoke guards reproduce each closure (heal-aware listener, single probe, budget+cap, Retry
+bypass, spinner buttons) — **393 passed / 0 failed**, `tsc --noEmit` clean, web export with 0
+native-ad leaks.
+
+### What this means for the builds you have
+
+| build | dead-end fixed | loop fixed | status |
+| --- | --- | --- | --- |
+| 1027 (live) | ❌ | ❌ | published; members can hit either screen |
+| 1029 | ✅ | ❌ | **built, must NOT be uploaded** |
+| **1030** | ✅ | ✅ | upload this one |
+
+Until 1030 reaches a phone, a member stuck on either screen gets in by **force-stopping the app and
+reopening it** — the role cache then routes them straight in (that is why the problem looked
+intermittent: anyone who had once been in is cached).
+
 ## AdMob: the exact console clicks, and why no build is needed any more
 
 **App:** Pharma Jobs Sales (Android) · app id `3240843484` · publisher `3694622521401615` ·

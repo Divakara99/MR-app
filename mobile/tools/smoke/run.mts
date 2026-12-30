@@ -430,7 +430,7 @@ const walkSheets = (dir) => {
   }
 };
 walkSheets(resolve(here, '../../src'));
-ok('build is identifiable in-app', readFileSync(resolve(here, '../../app.json'), 'utf8').includes('"version": "1.2.10"') && readFileSync(resolve(libDir, 'theme.ts'), 'utf8').includes("APP_VERSION = '1.2.10'") && readFileSync(resolve(here, '../../app.json'), 'utf8').includes('"versionCode": 1029'));
+ok('build is identifiable in-app', readFileSync(resolve(here, '../../app.json'), 'utf8').includes('"version": "1.2.11"') && readFileSync(resolve(libDir, 'theme.ts'), 'utf8').includes("APP_VERSION = '1.2.11'") && readFileSync(resolve(here, '../../app.json'), 'utf8').includes('"versionCode": 1030'));
 // ── the REAL cause of the covered footer: the list could not shrink ───────
 ok('filter list can shrink inside the capped sheet', /modalList: \{ flexGrow: 0, flexShrink: 1 \}/.test(feedSrc));
 ok('ticket list can shrink inside the capped sheet', /sheetScroll: \{ flexGrow: 0, flexShrink: 1 \}/.test(ticketsSrc));
@@ -568,12 +568,19 @@ ok('auth: no code path settles the gate while there is no session', (() => {
   const block = authCtxSrc.slice(i, authCtxSrc.indexOf('};', i));
   return block.includes('setRoleSettled(false)') && !block.includes('setRoleSettled(true)') && block.includes('setRoleUid(null);');
 })());
+// — the 1027 field loop: heal → TOKEN_REFRESHED → new probe → heal —
+ok('auth: healing the session cannot restart the role probe', authCtxSrc.includes('const isSelfHealEvent = (): boolean =>') && authCtxSrc.includes('if (sameMember && isSelfHealEvent()) return;') && authCtxSrc.includes('let authHealAt = 0;') && authCtxSrc.includes('authHealInProgress = false;'));
+ok('auth: only one role probe runs per member at a time', authCtxSrc.includes('const probeUid = useRef<string | null>(null);') && authCtxSrc.includes('if (sameMember && probeUid.current === next.user.id) return;') && authCtxSrc.includes('probeUid.current = next.user.id;') && authCtxSrc.includes('if (probeUid.current === next.user.id) probeUid.current = null;'));
+ok('auth: a probe has a wall-clock budget and reports unknown when spent', authCtxSrc.includes('const PROBE_BUDGET_MS = 11000;') && authCtxSrc.includes('if (Date.now() - startedAt > PROBE_BUDGET_MS) {') && authCtxSrc.includes('const MAX_HEAL_REFRESHES = 1;') && authCtxSrc.includes('if (!allowRefresh) return;'));
+ok('auth: Retry bypasses the in-flight guard so it can never be ignored', authCtxSrc.includes('probeUid.current = null;\n    setRoleSettled(false);'));
+ok('auth: the spinner screen grows buttons after 12s so it is never a dead stop', signInGateSrc.includes("const [gateStuck, setGateStuck] = useState(false);") && signInGateSrc.includes('setTimeout(() => setGateStuck(true), 12000)') && signInGateSrc.includes('{gateStuck ? (') && signInGateSrc.indexOf('const staleGate') < signInGateSrc.indexOf('useEffect(() => {\n    const waiting'));
+
 ok('auth: every settled answer records the uid it belongs to', authCtxSrc.includes('setRoleUid(next.user.id);') && authCtxSrc.includes('roleUid, refreshRole') && (authCtxSrc.match(/setRoleUid\(/g) || []).length >= 6);
 ok('auth: the sign-in gate refuses a settled answer from another uid', signInGateSrc.includes('const staleGate = roleSettled && !roleUid && Boolean(session?.user.id);') && signInGateSrc.includes('if ((!memberRole && !roleSettled) || staleGate) {') && signInGateSrc.includes('roleUid,'));
 
 ok('auth: the probe declares which uid it expects so a wrong token cannot answer', authCtxSrc.includes('{ p_expected_uid: uid }'));
 ok('auth: uid_mismatch and unknown_identity are transient, never a dead end', sqlSrc.includes("'status', 'uid_mismatch'") && sqlSrc.includes("'status', 'unknown_identity'") && authCtxSrc.includes("sawForeignIdentity || status !== 'member'"));
-ok('auth: a foreign session is healed by re-reading then refreshing the session', authCtxSrc.includes('async function healSession(step: number, foreignIdentity: boolean)') && authCtxSrc.includes('await supabase.auth.getSession();') && authCtxSrc.includes('await supabase.auth.refreshSession();'));
+ok('auth: a foreign session is healed by re-reading then refreshing the session', authCtxSrc.includes('async function healSession(') && authCtxSrc.includes('allowRefresh: boolean,') && authCtxSrc.includes('await supabase.auth.getSession();') && authCtxSrc.includes('await supabase.auth.refreshSession();'));
 ok('auth: signOut only on a genuine rejection — an offline phone is never logged out', authCtxSrc.includes("if (name === 'AuthRetryableFetchError' || name === 'AuthUnknownError') return false;") && authCtxSrc.includes('if (error && foreignIdentity && refreshTokenRejected(error)) await supabase.auth.signOut();'));
 ok('auth: the retry window is widened so a slow token cannot lose', authCtxSrc.includes('for (const delay of [0, 300, 800, 1600, 2600, 4000])'));
 ok('supabase: a session restored from another project is refused and deleted, not replayed', supaClientSrc.includes('function sessionMatchesProject(raw: string): boolean') && supaClientSrc.includes('storage,') && supaClientSrc.includes('AsyncStorage.removeItem(key).catch('));
@@ -589,11 +596,11 @@ ok('sql: schema.sql and the applied migration define the identical function', ((
 })());
 ok('sql: the old 0-argument function is dropped before the new signature is created', migSrc.includes('drop function if exists public.resolve_current_member_role();') && migSrc.includes('resolve_current_member_role(p_expected_uid uuid default null)') && migSrc.includes('grant execute on function public.resolve_current_member_role(uuid) to authenticated;'));
 ok('sql: no stale 0-arg grant survives in schema.sql', !sqlSrc.includes('grant execute on function public.resolve_current_member_role() to authenticated'));
-ok('sign-in: the recovery screens name the account the app is holding', signInSrc.includes('function SignInAccountLine()') && (signInSrc.match(/<SignInAccountLine \/>/g) || []).length === 2);
+ok('sign-in: all three recovery screens (dead-end, offline, stuck spinner) name the account', signInSrc.includes('function SignInAccountLine()') && (signInSrc.match(/<SignInAccountLine \/>/g) || []).length === 3);
 ok('ads: the compiled rewarded fallback is the unit that exists under Standard serving', adUnitsSrc.includes("rewarded: 'ca-app-pub-3694622521401615/5019287070'") && !/rewarded: 'ca-app-pub-3694622521401615\/5019287023'/.test(adUnitsSrc));
 const playListingSrc = readFileSync(resolve(here, '../../../android/PLAY_STORE_LISTING.md'), 'utf8');
 ok('docs: the current release note fits Play\u2019s 500-char limit and names no internals', (() => {
-  const i = playListingSrc.indexOf('1029 / 1.2.10 \u2014 USE THIS ONE');
+  const i = playListingSrc.indexOf('1030 / 1.2.11 \u2014 USE THIS ONE');
   const j = playListingSrc.indexOf('```', i);                        // opening fence
   const k = playListingSrc.indexOf('```', j + 3);                    // closing fence
   if (i < 0 || j < 0 || k < 0) return false;
@@ -603,7 +610,7 @@ ok('docs: the current release note fits Play\u2019s 500-char limit and names no 
 })());
 const standby1028 = readFileSync(resolve(here, '../../../android/PLAY_STORE_LISTING.md'), 'utf8');
 ok('docs: because 1027 shipped untested on-device, a higher R8-off fallback is documented', standby1028.includes('the **1028 standby build**') && standby1028.includes('Halt rollout') && standby1028.includes('a **higher** version code'));
-ok('docs: 1029 is the build to upload, and both early R8-on builds are marked do-not-upload', playListingSrc.includes('Upload **1029**') && playListingSrc.includes('1023 must never be uploaded') && /1025 \(run 52706611539\) \| on \| 1× \| 49,942,543 B \| 41,948,534 B \| ❌ \*\*none\*\*/.test(playListingSrc));
+ok('docs: 1030 is the build to upload, and both early R8-on builds are marked do-not-upload', playListingSrc.includes('Upload **1030**') && playListingSrc.includes('1023 must never be uploaded') && /1025 \(run 52706611539\) \| on \| 1× \| 49,942,543 B \| 41,948,534 B \| ❌ \*\*none\*\*/.test(playListingSrc));
 ok('sign-in: the dead-end copy no longer tells members to re-register first', !/sign out and register again here with the same number/.test(signInSrc) && /No member record is attached to this sign-in yet/.test(signInSrc));
 ok('auth: stale-token no_profile retries instead of dead-ending, so correct logins open', /last = \{ role: null, unknown: true \};\n      continue;/.test(authCtxSrc));
 ok('ads: googleMobileAds/error-code-* strings are decoded, not echoed raw', /const AD_CODE_HELP: Record<string, string> = \{/.test(adsSrc) && /'invalid-request':/.test(adsSrc) && /'app-id-missing':/.test(adsSrc) && /'request-id-mismatch':/.test(adsSrc));
