@@ -253,8 +253,10 @@ The fix is layered, because each layer alone leaves a hole:
     recoverable "your connection dropped" screen instead of the dead end.
   • **`mobile/src/lib/supabase.ts`.** A storage adapter refuses to hand the auth client a
     session whose JWT `iss` host is not the configured project — it deletes that entry instead.
-    Unparsable and issuer-less payloads are left untouched, so nothing unrelated is destroyed.
-    Deliberately not a storageKey change: that would log every member out.
+    The comparison is **one-sided**: only a host that is *provably* another `*.supabase.co`
+    project is deleted, so a project serving auth through a custom domain can never be
+    mass-logged-out. Unparsable and issuer-less payloads are left untouched, so nothing
+    unrelated is destroyed. Deliberately not a storageKey change: that would log everyone out.
   • **`mobile/src/context/auth.tsx`.** The probe sends `p_expected_uid: session.user.id`,
     accepts `no_profile` only when the server echoes the *same* uid (twice), treats
     `uid_mismatch` / `unknown_identity` / `unauthenticated` / errors as transient, and escalates
@@ -265,7 +267,10 @@ The fix is layered, because each layer alone leaves a hole:
     "Signed in as <email/phone> (id a1b2c3d4…)", which is the one line that would have made
     this diagnosis a screenshot instead of three build cycles.
 
-Smoke **374 passed / 0 failed** (+14), `tsc --noEmit` clean, web export verified.
+Smoke **375 passed / 0 failed** (+15), `tsc --noEmit` clean, web export verified.
+(The one-sided issuer rule was committed after 1024 was dispatched; `iss` for this project is
+exactly `zrkkjgxgykpnzeginbpq.supabase.co`, so it is a no-op for that build and rides into the
+next one.)
 
 **Verified in production** (setting `request.jwt.claims` directly, then clearing it): empty
 claims → `unauthenticated`; `sub = 00000000-0000-0000-0000-000000000000` — a token that is not a
