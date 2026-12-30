@@ -173,21 +173,26 @@ before the rollout button unlocks (or set the same English text for them).
 
 ### 🔴 1027 is live and the login dead-end is STILL happening — root cause found, fixed in 1029
 
-### ✅ 1030 (`1.2.11`) IS THE BUILD TO UPLOAD — run `52807788707` (THIRD, definitive build)
+### ✅ 1030 (`1.2.11`) IS THE BUILD TO UPLOAD — run `52814839204` (GATE-FREE build)
 
 Success, `enable_r8=on`, built from `e4d1a39` (all of the second build **plus** the resolveRole
 entry-dedupe — the tripwire proved cold start fired two identical role RPCs 78 µs apart and
 discarded both correct answers, which is the real "stuck until Retry" mechanism).
 Same versionCode 1030 — never uploaded, bumped only for side-load per instruction:
 
-- **`expo-release-bundle` artifact 18267015558** ← upload THIS aab
-- `expo-release-apk` artifact **18267045015** (side-load check only, never upload)
-- `r8-mapping` artifact 18266641614
+- **`expo-release-bundle` artifact 18268274792** ← upload THIS aab
+- `expo-release-apk` artifact **18267773784** (side-load check only, never upload)
+- `r8-mapping` artifact 18268294521
 - CI annotations: `versionCode=1030`, `minifyReleaseWithR8 1 time(s)`,
   `deobfuscation file embedded … proguard.map` → **Play warning stays cleared**
 
-Superseded (reference only): second build run `52794189130` — bundle 18260072307,
-apk 18258699927, mapping 18259822703.
+This build removes the waiting-gate system entirely (owner directive): role resolves inside
+`signIn()`, cold start opens cache-first, no "Checking your account…"/Retry/dead-end screen
+exists for seeker or recruiter.
+
+Superseded (reference only): run `52807788707` (bundle 18267015558, apk 18267045015,
+mapping 18266641614) and run `52794189130` (bundle 18260072307, apk 18258699927,
+mapping 18259822703).
 - CI annotations: `versionCode=1030`, `gradle ran minifyReleaseWithR8 1 time(s)`,
   `deobfuscation file embedded: BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map`
   → **"Play will NOT show the deobfuscation warning for this bundle"**
