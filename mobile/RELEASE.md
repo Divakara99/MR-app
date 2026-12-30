@@ -495,8 +495,9 @@ the claim. One new smoke guard pins the ordering (397 total).
 
 ### 1030 was rebuilt (same versionCode — nothing uploaded yet)
 
-Final build = run **`52794189130`** from `5b3ce31`: bundle artifact **18260072307** (upload),
-apk artifact **18258699927** (side-load), mapping artifact 18259822703; CI again prints
+Final build = run **`52807788707`** from `e4d1a39` (entry-dedupe included): bundle artifact
+**18267015558** (upload), apk artifact **18267045015** (side-load), mapping 18266641614;
+the second build (`52794189130`: 18260072307 / 18258699927 / 18259822703) is superseded. CI prints
 "Play will NOT show the deobfuscation warning for this bundle". The earlier 1030 run
 `52783130337` (bundle 18256142098) is superseded — its APK is the one the member side-loaded at
 9:55, which is what proved the spinner fallback works; only the server-side cache reload was
