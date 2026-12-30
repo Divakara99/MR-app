@@ -22,6 +22,10 @@ type AuthContextValue = {
   /** True when the role could NOT be confirmed (server unreachable, nothing cached).
    *  Screens offer Retry instead of spinning forever or guessing a dashboard. */
   roleError: boolean;
+  /** The auth uid that `role`/`roleSettled` describe. A screen must refuse a settled
+   *  "no profile" answer that belongs to a DIFFERENT uid than the session in hand —
+   *  that mix-up is how a valid account got locked onto the recovery screen. */
+  roleUid: string | null;
   /** Re-fetches the role from the database (after sign-in / profile changes). */
   refreshRole: () => Promise<MemberRole | null>;
   /** Email + password sign in. Throws Error(message) on failure. */
@@ -141,7 +145,11 @@ async function healSession(step: number, foreignIdentity: boolean): Promise<void
 
 async function fetchRole(session: Session | null): Promise<RoleResult> {
   const uid = session?.user.id;
-  if (!uid) return { role: null, unknown: false };
+  // No session is NOT an answer about anybody. Reporting it as definitive is what
+  // produced the "no member record is attached to this sign-in" screen for accounts
+  // that exist and are linked (proved live: resolve_current_member_role answers
+  // member/seeker for the very uid that dead-ended). `unknown` keeps it recoverable.
+  if (!uid) return { role: null, unknown: true };
 
   let last: RoleResult = { role: null, unknown: true };
   let confirmedMissingProfile = 0;
@@ -231,7 +239,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [role, setRole] = useState<MemberRole | null>(null);
   const [roleSettled, setRoleSettled] = useState(false);
   const [roleError, setRoleError] = useState(false);
+  const [roleUid, setRoleUid] = useState<string | null>(null);
   const roleFor = useRef<Session | null>(null);
+  // Does the gate currently hold an answer for the session in hand? Tracked in a ref
+  // (not state) so the auth listener can read the value it had at event time.
+  const gateAnswered = useRef(false);
   // Guards against an older resolveRole() call overwriting a newer one.
   const resolveSeq = useRef(0);
 
@@ -245,8 +257,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setRoleError(false);
 
     if (!next?.user.id) {
+      // Nothing was asked, so nothing is settled. The role gate only renders while a
+      // session exists; settling to null here is precisely how a real member ended up on
+      // the "no member record" dead-end while a session was in hand.
       setRole(null);
-      setRoleSettled(true);
+      setRoleSettled(false);
+      setRoleUid(null);
+      gateAnswered.current = false;
       return null;
     }
 
@@ -257,6 +274,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (result.role) {
       setRole(result.role);
       setRoleSettled(true);
+      setRoleUid(next.user.id);
+      gateAnswered.current = true;
       void cacheRole(next.user.id, result.role);
       return result.role;
     }
@@ -272,18 +291,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setRole(cached);
         setRoleSettled(true);
         setRoleError(false);
+        setRoleUid(next.user.id);
+        gateAnswered.current = true;
         return cached;
       }
       setRole(null);
       setRoleSettled(false);
       setRoleError(true);
+      setRoleUid(null);
+      gateAnswered.current = false;
       return null;
     }
 
-    // Definitive: authenticated account with no profile row.
+    // Definitive: the server named THIS uid and found no profile row for it.
     setRole(null);
     setRoleSettled(true);
     setRoleError(false);
+    setRoleUid(next.user.id);
+    gateAnswered.current = true;
     void cacheRole(next.user.id, null);
     return null;
   }, []);
@@ -309,24 +334,64 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       })
       .catch(() => {
         if (mounted) setLoading(false);
-        if (mounted) setRoleSettled(true);
+        // A failed session read is "unknown", never a settled no-role: settled+null is
+        // the exact state the dead-end screen renders on.
+        if (mounted) setRoleError(true);
       });
 
-    const { data: subscription } = supabase.auth.onAuthStateChange(async (_event, next) => {
+    const { data: subscription } = supabase.auth.onAuthStateChange(async (event, next) => {
       if (!mounted) return;
-      setSession(next ?? null);
-      setLoading(false);
+      const name = String(event ?? '');
+
       if (!next) {
+        // ⚠️ THE DEAD-END'S ACTUAL CAUSE. supabase-js emits events carrying a null
+        // session around initialisation — INITIAL_SESSION before AsyncStorage has been
+        // read, and on React Native sometimes a null SIGNED_OUT that the client itself
+        // cancels a moment later with the real session. Treating that placeholder as a
+        // logout used to do three things at once: bump resolveSeq (discarding the
+        // in-flight, correct role lookup), null the role, and settle the gate with no
+        // error — which is precisely the state the "no member record is attached to this
+        // sign-in" screen renders on. The members then saw a permanent dead-end for an
+        // account the database answers happily (verified: member/seeker for uid
+        // 787a4ab9…, member/recruiter for uid 24370c19…), and Retry "magically" worked.
+        if (name === 'INITIAL_SESSION') {
+          setLoading(false);
+          return; // wait for the authoritative getSession() above
+        }
+        if (roleFor.current) {
+          // A null event that contradicts a session we already resolved for: ask the
+          // auth client who it actually has instead of trusting the event.
+          const { data } = await supabase.auth.getSession();
+          if (mounted && data.session) {
+            setSession(data.session);
+            roleFor.current = data.session;
+            setLoading(false);
+            if (!gateAnswered.current) await resolveRole(data.session);
+            return;
+          }
+        }
+        setSession(null);
+        setLoading(false);
         resolveSeq.current += 1;
         setRole(null);
-        setRoleSettled(true);
+        setRoleSettled(false); // not settled: there is no session to answer about
+        setRoleError(false);
+        setRoleUid(null);
+        gateAnswered.current = false;
+        roleFor.current = null;
         void AsyncStorage.removeItem(ROLE_CACHE_KEY).catch(() => undefined);
         return;
       }
-      // Re-fetch the role from the database on every session change —
-      // never route on a stale or guessed role.
-      if (next !== roleFor.current) {
-        roleFor.current = next ?? null;
+
+      setSession(next);
+      setLoading(false);
+
+      // Re-fetch whenever the member changed OR the gate has no answer yet. Comparing by
+      // object identity alone (the old `next !== roleFor.current`) could silently skip
+      // the refetch that would have repaired a gate clobbered by a null event.
+      const sameMember = roleFor.current?.user.id === next.user.id;
+      roleFor.current = next;
+      if (!sameMember || !gateAnswered.current) {
         setRoleSettled(false);
         await resolveRole(next);
       }
@@ -371,7 +436,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ session, loading, role, roleSettled, roleError, refreshRole, signIn, signUp, signOut }}
+      value={{ session, loading, role, roleSettled, roleError, roleUid, refreshRole, signIn, signUp, signOut }}
     >
       {children}
     </AuthContext.Provider>

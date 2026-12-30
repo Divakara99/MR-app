@@ -52,6 +52,7 @@ export default function SignInScreen() {
     role: memberRole,
     roleSettled,
     roleError,
+    roleUid,
     refreshRole,
     signIn,
     signUp,
@@ -72,8 +73,12 @@ export default function SignInScreen() {
   // launch/session restore). A member whose DB role does not match this
   // page is blocked with a clear alert, never routed into the wrong
   // dashboard.
+  // A settled answer only counts if it was computed for THIS uid. Without this, a gate
+  // left over from a previous session (or from a null-session event that used to settle it)
+  // could paint the dead-end screen onto a perfectly valid member.
+  const staleGate = roleSettled && !roleUid && Boolean(session?.user.id);
   if (!loading && session) {
-    if (!memberRole && !roleSettled) {
+    if ((!memberRole && !roleSettled) || staleGate) {
       // Role still being fetched from Supabase — never guess.
       return (
         <SafeAreaView style={[styles.safe, { backgroundColor: colors.primaryDark }]} edges={['top', 'bottom']}>
