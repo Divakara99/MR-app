@@ -168,6 +168,7 @@ jobs:
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/android.keystore
           KEYSTORE_PASSWORD: ${{ steps.keystore.outputs.password }}
+          ENABLE_R8: ${{ inputs.enable_r8 }}
         run: |
           set -euo pipefail
           OVERRIDE='${{ github.event.inputs.version_code }}'
@@ -196,6 +197,36 @@ jobs:
           open(p, 'w').write(new)
           print('versionCode stamped:', sys.argv[1])
           PY
+          # R8-at-variant-creation: AGP decides whether the AAB carries
+          # base/META-INF/com/android/build/gradle/app-mapping.txt while it CREATES the
+          # variant. Runs 1023 and 1025 proved it: -PciEnableR8=true flipped minifyEnabled
+          # inside afterEvaluate, so R8 DID run (mapping.txt on disk, ~4.6 MB off the bundle,
+          # only for :app) yet bundleRelease never wired the mapping in — Play kept showing
+          # "no deobfuscation file associated with this App Bundle". So when the experiment is
+          # on, the flag is written into the generated app module itself, before Gradle
+          # configures anything. Only :app is edited, which is what keeps react-native-svg and
+          # the other libraries out of the shrinker (the 1023 failure mode).
+          if [ "${ENABLE_R8:-off}" = "on" ]; then
+            python3 <<'PYP'
+          import io
+          path = 'mobile/android/app/build.gradle'
+          s = io.open(path, encoding='utf-8').read()
+          needle = 'minifyEnabled enableMinifyInReleaseBuilds'
+          if needle not in s:
+              raise SystemExit('expected React Native release block not found in ' + path)
+          s = s.replace(needle, 'minifyEnabled true // CI enable_r8=on', 1)
+          marker = 'proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"'
+          added = ('proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), '
+                   '"proguard-rules.pro", '
+                   "new File(rootDir.parentFile, 'ci-r8-keep.pro').absolutePath")
+          if marker in s:
+              s = s.replace(marker, added, 1)
+          else:
+              print('WARN: proguardFiles line not recognised; relying on ci-signing.gradle alone')
+          io.open(path, 'w', encoding='utf-8').write(s)
+          print('stamped minifyEnabled=true + the non-obfuscating keep file into', path)
+          PYP
+          fi
           # Init script: sign release with the shell's keystore (alias
           # "android") regardless of what the generated template defaults to.
           cat > ci-signing.gradle <<'GROOVY'
