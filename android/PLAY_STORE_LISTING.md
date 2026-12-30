@@ -172,6 +172,19 @@ before the rollout button unlocks (or set the same English text for them).
 
 ### 🔴 1027 is live and the login dead-end is STILL happening — root cause found, fixed in 1029
 
+### ✅ 1030 (`1.2.11`) IS THE BUILD TO UPLOAD — run `52783130337`
+
+Success, `enable_r8=on`, built from `852fe59` (dead-end fix + self-heal loop fix + spinner buttons):
+
+- **`expo-release-bundle` artifact 18256142098** — zip 49,255,259 B, `.aab` **49,943,765 B** ← upload this
+- `expo-release-apk` artifact **18256002404** — 69,253,309 B (side-load check only, never upload)
+- `r8-mapping` artifact 18256153865
+- CI annotations: `versionCode=1030`, `gradle ran minifyReleaseWithR8 1 time(s)`,
+  `deobfuscation file embedded: BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map`
+  → **"Play will NOT show the deobfuscation warning for this bundle"**
+
+Release notes: paste the **1030 / 1.2.11** block from §1 (360 chars, short variant 186).
+
 ### 🔴 1029 is built but DO NOT UPLOAD IT — it still has the self-restarting role probe
 
 **1029 — run `52749768688` (success, built from `7368c99`, `enable_r8=on`)** fixed the dead-end, but the
