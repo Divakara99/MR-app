@@ -469,6 +469,15 @@ invisible:**
 
 Smoke suite: 396 assertions (three new ones pin all of the above).
 
+### 1030 was rebuilt (same versionCode — nothing uploaded yet)
+
+Final build = run **`52794189130`** from `5b3ce31`: bundle artifact **18260072307** (upload),
+apk artifact **18258699927** (side-load), mapping artifact 18259822703; CI again prints
+"Play will NOT show the deobfuscation warning for this bundle". The earlier 1030 run
+`52783130337` (bundle 18256142098) is superseded — its APK is the one the member side-loaded at
+9:55, which is what proved the spinner fallback works; only the server-side cache reload was
+missing. Retry after that reload opened the app, closing the field investigation.
+
 ## AdMob: the exact console clicks, and why no build is needed any more
 
 **App:** Pharma Jobs Sales (Android) · app id `3240843484` · publisher `3694622521401615` ·

@@ -172,16 +172,28 @@ before the rollout button unlocks (or set the same English text for them).
 
 ### 🔴 1027 is live and the login dead-end is STILL happening — root cause found, fixed in 1029
 
-### ✅ 1030 (`1.2.11`) IS THE BUILD TO UPLOAD — run `52783130337`
+### ✅ 1030 (`1.2.11`) IS THE BUILD TO UPLOAD — run `52794189130` (second, final build)
 
-Success, `enable_r8=on`, built from `852fe59` (dead-end fix + self-heal loop fix + spinner buttons):
+Success, `enable_r8=on`, built from `5b3ce31` (dead-end fix + self-heal loop fix + spinner buttons
+**plus** probe-reason line, expired-token pre-refresh, unconditional local sign-out on dead token).
+Same versionCode 1030 — never uploaded, bumped only for side-load per instruction:
 
-- **`expo-release-bundle` artifact 18256142098** — zip 49,255,259 B, `.aab` **49,943,765 B** ← upload this
-- `expo-release-apk` artifact **18256002404** — 69,253,309 B (side-load check only, never upload)
-- `r8-mapping` artifact 18256153865
+- **`expo-release-bundle` artifact 18260072307** — zip 49,256,002 B ← upload THIS aab
+- `expo-release-apk` artifact **18258699927** — zip 30,068,625 B (side-load check only, never upload)
+- `r8-mapping` artifact 18259822703
 - CI annotations: `versionCode=1030`, `gradle ran minifyReleaseWithR8 1 time(s)`,
   `deobfuscation file embedded: BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map`
   → **"Play will NOT show the deobfuscation warning for this bundle"**
+
+**Superseded (reference only):** first 1030 — run `52783130337`, bundle artifact 18256142098,
+apk artifact 18256002404, mapping artifact 18256153865. Its APK WAS side-load tested on the
+member device (the 9:55 screenshot proves the spinner buttons + identity line work); the rebuild
+adds only the diagnostics/token preflight on top. Side-load the NEW apk before uploading the NEW aab.
+
+Context for the ledger: the field "stuck on Checking" reports of 30 Dec were NOT app bugs at all —
+the 30 Dec `resolve_current_member_role` signature migration did not refresh PostgREST's schema
+cache, so the gateway answered PGRST202 to every role probe. Cleared server-side
+(`pg_notify('pgrst','reload schema')`); Retry opened the app on the member device, confirming it.
 
 Release notes: paste the **1030 / 1.2.11** block from §1 (360 chars, short variant 186).
 
