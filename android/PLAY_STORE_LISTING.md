@@ -97,6 +97,33 @@ Fixed: rare sign-in failure for correct logins. Improved Admin payment and ad se
 Login race fixed (no_profile false negative after sign-in). AdMob unit IDs and Razorpay key are now editable from Admin without an app update. Ads self-test wording clarified.
 ```
 
+**1027 / 1.2.9 — USE THIS ONE (uploaded; 403 chars):**
+
+```
+Sign-in is now dependable: in a rare case a correct login was rejected and the screen would not
+clear — the app now repairs that session by itself and opens your feed. Rewards for unlocking
+contact details now load properly. If a login ever needs attention, the screen shows which account
+you are signed in as, so support can fix it in one message. Your plan, saved jobs and applications
+are unaffected.
+```
+
+**1027 / 1.2.9 — short variant (148 chars):**
+
+```
+Fixed: a rare sign-in lock-out after a correct login, and contact-unlock rewards not loading. Your plan, saved jobs and applications are unaffected.
+```
+
+Trim to the character count Play shows under the box; both fit. Do not add version numbers,
+AdMob ids, Supabase, R8 or keystore words.
+
+**Internal/admin-facing wording (284 chars)** — never paste into Play, it names internals:
+
+```
+Login dead-end root-caused to a session token restored from a different Supabase project; the RPC
+now answers uid_mismatch / unknown_identity and the client heals the session. Rewarded unit id
+corrected. This release is R8-shrunk (-dontobfuscate) with the mapping embedded in the AAB.
+```
+
 Rules that keep these notes safe for review:
 
   • No version codes, SDK names, AdMob unit IDs or key IDs in tester-visible notes.
@@ -111,6 +138,42 @@ before the rollout button unlocks (or set the same English text for them).
 
 ---
 
+
+### ⚠️ 1027 was uploaded without the side-load test — do this 3-minute check today
+
+1027 is the first build since 1010 where **R8 actually shrank the app**. 1010 did not crash at
+upload time; it crashed on launch on a real device (`Failed to create an instance of
+androidx.work.impl.WorkDatabase`), and no CI test can see that. The keep file makes it much safer
+than 1010 (`-dontobfuscate`, `-dontoptimize`, keeps for WorkManager/Room/startup/RN/AdMob/Razorpay),
+and the bundle is 4,576,780 B smaller, which proves shrinking really happened — so this is exactly
+the build that needs one human run-through.
+
+Install it from the closed track on any Android phone and click, in this order (each step covers a
+different reflection surface):
+
+1. **Launch cold** (kill the app, reopen) → WorkManager / Room / `androidx.startup` — 1010 died here
+2. **Sign in** → the auth fix; it must land on the right dashboard, no ⚠️ screen
+3. **Open a job detail** → the banner ad view (`BannerAd`) inflates
+4. **Unlock a contact** → rewarded ad loads and pays out the reward
+5. **Post a vacancy** (recruiter) → form state + image upload + RN serialization
+6. **Buy/verify your plan** → Razorpay checkout opens. Do **not** pay again — open it and back out
+7. **Raise a support ticket** → the ticket write path
+
+Also useful, 20 seconds: plug the phone in and run `adb logcat -v time | grep -iE "ClassNotFound|NoSuchMethod|Failed to create an instance"`.
+
+**Decision rule**
+
+| Result | Action |
+| --- | --- |
+| All 7 clean | Done. Leave the rollout at 100%. |
+| Anything crashes, or the app won't launch | **Release setup → Halt rollout** (instant, and Play keeps the users already on 1027 — halt is not a rollback). Then upload the **1028 standby build** (`enable_r8=off`, same app code, no shrinking) as the next release. It is already built. |
+| Ad-free paying users suddenly see ads, or rewards stop | That is the ad path, not R8 — screenshot the Admin → Payment Settings card and the ⚠️ text; do not halt. |
+
+Because 1027 is now the highest code in Play, a rollback to 1022/1024 is not something you can
+"upload" — the fallback is a **higher** version code, which is why 1028 was built before you needed
+it. Never rebuild-and-hope: dispatch `enable_r8=off`.
+
+---
 
 ## 2. Graphic assets
 
