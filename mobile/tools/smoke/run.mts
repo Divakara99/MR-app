@@ -587,7 +587,7 @@ ok('CI: the stamp step can actually see the enable_r8 input', (() => {
   const stepEnv = ciStampSrc.slice(i, i + 400);
   return i >= 0 && j > i && stepEnv.includes('ENABLE_R8: \${{ inputs.enable_r8 }}');
 })());
-ok('CI: the mapping file is reported and archived so the Play warning is predictable', /app-mapping\.txt/.test(wfSrc) && /name: r8-mapping/.test(wfSrc) && /no app-mapping\.txt in the AAB/.test(wfSrc) && /-PciEnableR8=\$\{R8_FLAG\}/.test(wfSrc));
+ok('CI: the mapping probe knows AGP 8 renamed the entry, and dumps BUNDLE-METADATA', wfSrc.includes('BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map') && wfSrc.includes("'base/META-INF/com/android/build/gradle/app-mapping.txt'") && wfSrc.includes("n.startswith('BUNDLE-METADATA/')") && /name: r8-mapping/.test(wfSrc) && /-PciEnableR8=\$\{R8_FLAG\}/.test(wfSrc));
 
 // — job-role "Others" —
 const jobRolesSrc = readFileSync(resolve(libDir, 'jobRoles.ts'), 'utf8');
