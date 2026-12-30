@@ -265,8 +265,32 @@ Then publish `public/.well-known/assetlinks.json` with the **upload keystore SHA
      diagnostics — those are why 1021 exists.
    - If a bundle is already in the library, reach it with **Add from library**, never
      **Upload**.
-2b. ⚖️ **Optional, and NOT a fix for the deobfuscation warning: build 1023
-   (`enable_r8=on`)** — run **52555119138** succeeded →
+2b. ⚖️ **`enable_r8=on` measured twice (1023 and 1025): it does NOT clear the warning as
+   configured. Do not upload either.** Refined probe (Python `zipfile`, not `unzip`):
+
+   | Build | R8 | minifyReleaseWithR8 ran | `.aab` | mapping.txt | `app-mapping.txt` in AAB |
+   | --- | --- | --- | --- | --- | --- |
+   | 1022 (run 52551806856) | off | 0× | 54,519,328 B | — | ❌ none |
+   | 1023 (run 52555119138) | on | 1× | 49,939,566 B | 41,948,534 B | ❌ **none** |
+   | 1025 (run 52706611539) | on | 1× | 49,942,543 B | 41,948,534 B | ❌ **none** |
+
+   So R8 *did* run — and only once, which also proves the `proj.path == ':app'` gate from PR #97
+   works: no library subproject is shrunk any more (that was 1023's first death). It shrank the
+   bundle by ~4.6 MB. But AGP still does not embed the mapping, because it decides whether the
+   bundle carries `base/META-INF/com/android/build/gradle/app-mapping.txt` when the **variant is
+   created**, while our init script flips `minifyEnabled` in `afterEvaluate` — after that decision.
+   Two candidate fixes for a future update, neither of them urgent:
+   (a) set `minifyEnabled` before variant creation (needs the keep file path resolved at that
+   point, and `expo prebuild` regenerates `android/app/build.gradle` every run);
+   (b) add the mapping entry to the finished AAB and **re-sign it** with `apksigner` using the CI
+   keystore — deterministic, and works with the proven R8-off build, but touches a signed artifact
+   so it must be verified with `apksigner verify` before upload.
+
+   Upload **1024**. 1023 and 1025 stay un-uploaded (the build-1010 lesson: a shrunk build is
+   side-load tested first, and here it would not even remove the warning). The notice itself is
+   cosmetic in every one of these builds — nothing is renamed (`minifyEnabled=false` on 1024,
+   `-dontobfuscate` on 1023/1025), so crash stacks arrive readable with no remapping.
+   1023 succeeded →
    `expo-release-bundle.aab` = **49,939,566 B** (4,576,902 B smaller than 1022) and
    `expo-release.apk` = 69,245,853 B, plus artifact **`r8-mapping`** (`mapping.txt`
    41,948,534 B). **But CI reports `no app-mapping.txt in the AAB` for BOTH 1022 and 1023**,

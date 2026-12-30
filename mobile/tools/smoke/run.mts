@@ -565,6 +565,8 @@ ok('sql: the old 0-argument function is dropped before the new signature is crea
 ok('sql: no stale 0-arg grant survives in schema.sql', !sqlSrc.includes('grant execute on function public.resolve_current_member_role() to authenticated'));
 ok('sign-in: the recovery screens name the account the app is holding', signInSrc.includes('function SignInAccountLine()') && (signInSrc.match(/<SignInAccountLine \/>/g) || []).length === 2);
 ok('ads: the compiled rewarded fallback is the unit that exists under Standard serving', adUnitsSrc.includes("rewarded: 'ca-app-pub-3694622521401615/5019287070'") && !/rewarded: 'ca-app-pub-3694622521401615\/5019287023'/.test(adUnitsSrc));
+const playListingSrc = readFileSync(resolve(here, '../../../android/PLAY_STORE_LISTING.md'), 'utf8');
+ok('docs: 1024 is the build to upload, and both R8-on builds are marked do-not-upload', playListingSrc.includes('Upload **1024**') && playListingSrc.includes('1023 must never be uploaded') && /1025 \(run 52706611539\) \| on \| 1× \| 49,942,543 B \| 41,948,534 B \| ❌ \*\*none\*\*/.test(playListingSrc));
 ok('sign-in: the dead-end copy no longer tells members to re-register first', !/sign out and register again here with the same number/.test(signInSrc) && /No member record is attached to this sign-in yet/.test(signInSrc));
 ok('auth: stale-token no_profile retries instead of dead-ending, so correct logins open', /last = \{ role: null, unknown: true \};\n      continue;/.test(authCtxSrc));
 ok('ads: googleMobileAds/error-code-* strings are decoded, not echoed raw', /const AD_CODE_HELP: Record<string, string> = \{/.test(adsSrc) && /'invalid-request':/.test(adsSrc) && /'app-id-missing':/.test(adsSrc) && /'request-id-mismatch':/.test(adsSrc));
