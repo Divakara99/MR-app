@@ -17,47 +17,12 @@ import {
 const brandLogo = require('@/assets/images/icon.png');
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { getRoleProbeReport, useAuth } from '@/context/auth';
+import { useAuth } from '@/context/auth';
 import { colors, radius } from '@/lib/theme';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { supabase } from '@/lib/supabase';
 
 type Mode = 'in' | 'up';
-
-/**
- * Names the identity the app is actually holding. Until this line existed, every report of
- * "login says no member profile" was undiagnosable from a screenshot: the message looked
- * identical whether the member had no profile row, the phone was offline, or — the real cause
- * in 1.2.8 — a session restored from a build pointed at a different Supabase backend was being
- * sent with every request. One line turns that into a five-second diagnosis.
- */
-/**
- * One line naming WHY the last role check failed (e.g. "server: PGRST202 …" vs "network:
- * fetch failed" vs "server said: unauthenticated"). The 1027→1030 hunt went blind three
- * times because the waiting screen could only say "still checking"; a screenshot of this
- * line is now a diagnosis. Kept off the settled dead-end screen, which has a real answer.
- */
-function ProbeNote() {
-  const note = getRoleProbeReport();
-  if (!note) return null;
-  return (
-    <Text style={[styles.roleWaitText, { color: 'rgba(255,255,255,0.55)', fontSize: 11, marginTop: 8, textAlign: 'center' }]}>
-      Last check: {note}
-    </Text>
-  );
-}
-
-function SignInAccountLine() {
-  const { session } = useAuth();
-  const account = session?.user?.email || session?.user?.phone || 'unknown account';
-  const uid = session?.user?.id ?? '';
-  return (
-    <Text style={[styles.roleWaitText, { color: 'rgba(255,255,255,0.72)', fontSize: 12, marginTop: 10, textAlign: 'center' }]}>
-      Signed in as {account}
-      {uid ? `\n(id ${uid.slice(0, 8)}…)` : ''}
-    </Text>
-  );
-}
 
 export default function SignInScreen() {
   const router = useRouter();
@@ -66,13 +31,9 @@ export default function SignInScreen() {
     session,
     loading,
     role: memberRole,
-    roleSettled,
-    roleError,
-    roleUid,
     refreshRole,
     signIn,
     signUp,
-    signOut,
   } = useAuth();
   const entryRole = role === 'recruiter' ? 'Recruiter' : 'Job Seeker';
   const [mode, setMode] = useState<Mode>('in');
@@ -83,100 +44,16 @@ export default function SignInScreen() {
   const [mobile, setMobile] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // "Checking your account…" used to be the only gate screen with no way out: if the role
-  // probe never settled, a member just stared at a spinner. After 12 s the recovery buttons
-  // appear, so no state in the provider can strand anyone again.
-  const [gateStuck, setGateStuck] = useState(false);
-
-  // STRICT ROLE ROUTING — the role always comes from the database
-  // (AuthProvider re-fetches it on every session change, including app
-  // launch/session restore). A member whose DB role does not match this
-  // page is blocked with a clear alert, never routed into the wrong
-  // dashboard.
-  // A settled answer only counts if it was computed for THIS uid. Without this, a gate
-  // left over from a previous session (or from a null-session event that used to settle it)
-  // could paint the dead-end screen onto a perfectly valid member.
-  const staleGate = roleSettled && !roleUid && Boolean(session?.user.id);
-
-  useEffect(() => {
-    const waiting = Boolean(session) && !memberRole && (!roleSettled || staleGate);
-    if (!waiting) {
-      setGateStuck(false);
-      return;
-    }
-    const t = setTimeout(() => setGateStuck(true), 12000);
-    return () => clearTimeout(t);
-  }, [session, memberRole, roleSettled, staleGate]);
-
-  if (!loading && session) {
-    if ((!memberRole && !roleSettled) || staleGate) {
-      // Role still being fetched from Supabase — never guess.
-      return (
-        <SafeAreaView style={[styles.safe, { backgroundColor: colors.primaryDark }]} edges={['top', 'bottom']}>
-          <View style={styles.roleWait}>
-            <ActivityIndicator color="#fff" size="large" />
-            <Text style={[styles.roleWaitText, { color: '#fff' }]}>Checking your account…</Text>
-            {gateStuck ? (
-              <>
-                <Text style={[styles.roleWaitText, { color: 'rgba(255,255,255,0.78)', fontSize: 13, marginTop: 12, textAlign: 'center' }]}>
-                  Still checking — your connection or the server may be slow. Your login is safe.
-                </Text>
-                <SignInAccountLine />
-                <ProbeNote />
-                <RoleRecoveryButtons onSignOut={() => void signOut()} onRetry={() => void refreshRole()} />
-              </>
-            ) : null}
-          </View>
-        </SafeAreaView>
-      );
-    }
-    if (roleError && !memberRole) {
-      // Server unreachable and nothing cached: retry rather than dead-end.
-      return (
-        <SafeAreaView style={[styles.safe, { backgroundColor: colors.primaryDark }]} edges={['top', 'bottom']}>
-          <View style={styles.roleWait}>
-            <Text style={styles.roleWaitIcon}>📶</Text>
-            <Text style={[styles.roleWaitText, { color: '#fff', textAlign: 'center' }]}>
-              Could not confirm your account role — your connection dropped. Your login is safe, just
-              retry.
-            </Text>
-            <SignInAccountLine />
-            <ProbeNote />
-            <RoleRecoveryButtons onSignOut={() => void signOut()} onRetry={() => void refreshRole()} />
-          </View>
-        </SafeAreaView>
-      );
-    }
-    if (!memberRole && roleSettled) {
-      // No auth-linked profile row (e.g. confirmed by email but never linked).
-      // Show a clear recovery screen instead of hanging forever.
-      return (
-        <SafeAreaView style={[styles.safe, { backgroundColor: colors.primaryDark }]} edges={['top', 'bottom']}>
-          <View style={styles.roleWait}>
-            <Text style={styles.roleWaitIcon}>⚠️</Text>
-            <Text style={[styles.roleWaitText, { color: '#fff', textAlign: 'center' }]}>
-              No member record is attached to this sign-in yet. Retry once — the app re-checks the
-              account before showing this. If you registered on the website with your mobile number,
-              sign out and sign in again with the same number or email.
-            </Text>
-            <SignInAccountLine />
-            <RoleRecoveryButtons onSignOut={() => void signOut()} onRetry={() => void refreshRole()} />
-          </View>
-        </SafeAreaView>
-      );
-    }
-    // Role always wins over the page the member typed their password into:
-    // every case is an instant <Redirect>, so the correct home screen is the
-    // FIRST screen rendered — no interim dashboard, no "wrong page" dead end.
+  // GATE REMOVED (owner directive, 31 Dec): there is deliberately NO "Checking your
+  // account…" waiting screen any more. The role is resolved BEFORE this screen could ever
+  // strand anyone — signIn() resolves it as part of the button press, and a restored
+  // session opens instantly from the cached role (verified in the background). If a
+  // session can't be confirmed it is dropped locally and the member simply sees this
+  // form again, with the reason in hand. Strict routing still holds: this redirect only
+  // fires with a CONFIRMED role, so no one ever sees another role's dashboard.
+  if (!loading && session && memberRole) {
     if (memberRole === 'admin') return <Redirect href="/admin" />;
-    if (entryRole === 'Recruiter') {
-      if (memberRole === 'recruiter') return <Redirect href="/recruiters" />;
-      // Job Seeker used the Recruiter login page → seeker home.
-      return <Redirect href="/" />;
-    }
-    if (memberRole === 'seeker') return <Redirect href="/" />;
-    // Recruiter used the Job Seeker login page → recruiter dashboard.
-    return <Redirect href="/recruiters" />;
+    return memberRole === 'recruiter' ? <Redirect href="/recruiters" /> : <Redirect href="/" />;
   }
 
   const switchMode = (next: Mode) => {
@@ -229,10 +106,10 @@ export default function SignInScreen() {
     setBusy(true);
     try {
       if (mode === 'in') {
+        // signIn() resolved the role inline before returning — on success the render-level
+        // redirect below routes immediately; on failure it throws here and the form shows
+        // the reason. There is no waiting screen and no second probe.
         await signIn(email, password);
-        // Role comes from the database, never the page — the render-level
-        // guard above routes (or blocks) as soon as it lands.
-        void refreshRole();
         // Link any registration details captured before email confirmation.
         try {
           const raw = await AsyncStorage.getItem('pjs_pending_profile');
@@ -254,7 +131,6 @@ export default function SignInScreen() {
               await AsyncStorage.removeItem('pjs_pending_profile');
             }
           }
-          void refreshRole();
         } catch {
           // Best effort — Profile completion can retry later.
         }
@@ -318,7 +194,18 @@ export default function SignInScreen() {
           );
         } else {
           await AsyncStorage.removeItem('pjs_pending_profile');
-          void refreshRole();
+          // Account + profile row exist — resolve the role NOW. On any failure the member
+          // lands back on this form with a clear message instead of a stuck gate.
+          const resolved = await refreshRole();
+          if (!resolved) {
+            Alert.alert(
+              'Almost done',
+              'Your account was created, but your role could not be confirmed just now. ' +
+                'Sign in once more and it will open normally.',
+            );
+            setMode('in');
+            return;
+          }
         }
       }
     } catch (caught) {
@@ -645,16 +532,3 @@ const styles = StyleSheet.create({
   },
 });
 
-
-function RoleRecoveryButtons({ onSignOut, onRetry }: { onSignOut: () => void; onRetry: () => void }) {
-  return (
-    <>
-      <TouchableOpacity style={styles.recoveryBtn} onPress={onRetry} activeOpacity={0.85}>
-        <Text style={styles.recoveryBtnText}>↻ Retry</Text>
-      </TouchableOpacity>
-      <TouchableOpacity style={styles.recoveryGhost} onPress={onSignOut} activeOpacity={0.85}>
-        <Text style={styles.recoveryGhostText}>Sign out</Text>
-      </TouchableOpacity>
-    </>
-  );
-}
