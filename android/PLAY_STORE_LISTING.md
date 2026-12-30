@@ -97,7 +97,22 @@ Fixed: rare sign-in failure for correct logins. Improved Admin payment and ad se
 Login race fixed (no_profile false negative after sign-in). AdMob unit IDs and Razorpay key are now editable from Admin without an app update. Ads self-test wording clarified.
 ```
 
-**1029 / 1.2.10 — USE THIS ONE:**
+**1030 / 1.2.11 — USE THIS ONE:**
+
+```
+Sign-in reliability finished: in rare cases the app stayed on "Checking your account…" and never
+opened, even though the account was correct. That waiting screen now always offers Retry and Sign
+out, and the check behind it can no longer restart itself. Login dead-end from the last release is
+also fixed. Your plan, saved jobs and applications are unaffected.
+```
+
+**1030 / 1.2.11 — short variant:**
+
+```
+Fixed: in rare cases the app stayed on "Checking your account…" and never opened. That screen now always offers Retry and Sign out. Your plan, saved jobs and applications are unaffected.
+```
+
+**1029 / 1.2.10 — SUPERSEDED (built, never uploaded):**
 
 ```
 Sign-in fixed properly: a small number of members were shown "no member record is attached to this
@@ -157,8 +172,16 @@ before the rollout button unlocks (or set the same English text for them).
 
 ### 🔴 1027 is live and the login dead-end is STILL happening — root cause found, fixed in 1029
 
-**1029 is built and ready — run `52749768688` (success, built from `7368c99`, `enable_r8=on`):**
-· `expo-release-bundle` artifact **18242436032** (zip 49,254,334 B · `.aab` 49,942,909 B) → **upload this**
+### 🔴 1029 is built but DO NOT UPLOAD IT — it still has the self-restarting role probe
+
+**1029 — run `52749768688` (success, built from `7368c99`, `enable_r8=on`)** fixed the dead-end, but the
+same screenshots exposed a second bug that 1029 carries: `healSession()` calls
+`supabase.auth.refreshSession()`, which emits `TOKEN_REFRESHED` with a *new* Session object; the
+auth listener treated that as a new sign-in and restarted the probe, which healed again → loop.
+`roleSettled` never turns true, and the only gate screen without a button —
+"Checking your account…" — is where members stall (two screenshots, 8:27 and 8:28, one minute
+apart, no progress). 1030 closes it. Keep the 1029 artifacts for reference only:
+· `expo-release-bundle` artifact 18242436032 (`.aab` 49,942,909 B) → **do not upload**
 · `expo-release-apk` artifact 18242750249 (side-load only, never upload)
 · `r8-mapping` artifact 18241737006
 · CI confirms both things that matter: `versionCode=1029`, and `deobfuscation file embedded:
@@ -428,7 +451,7 @@ from probing the AGP 7 filename, which AGP 8.11 no longer uses. So the warning i
 ClassNotFound/NoSuchMethod), then upload 1027.** If that test misbehaves, upload **1024** instead:
 identical fixes, no shrinking, and the warning is cosmetic because nothing is renamed.
 
-Upload **1029** (`1.2.10`) — see the block below. 1023/1025/1026 stay un-uploaded (the build-1010 lesson: a shrunk build is
+Upload **1030** (`1.2.11`). 1023/1025/1026 stay un-uploaded, and **1029 must not be uploaded either** (see below) (the build-1010 lesson: a shrunk build is
    side-load tested first, and here it would not even remove the warning). The notice itself is
    cosmetic in every one of these builds — nothing is renamed (`minifyEnabled=false` on 1024,
    `-dontobfuscate` on 1023/1025), so crash stacks arrive readable with no remapping.

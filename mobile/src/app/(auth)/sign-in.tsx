@@ -67,6 +67,10 @@ export default function SignInScreen() {
   const [mobile, setMobile] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // "Checking your account…" used to be the only gate screen with no way out: if the role
+  // probe never settled, a member just stared at a spinner. After 12 s the recovery buttons
+  // appear, so no state in the provider can strand anyone again.
+  const [gateStuck, setGateStuck] = useState(false);
 
   // STRICT ROLE ROUTING — the role always comes from the database
   // (AuthProvider re-fetches it on every session change, including app
@@ -77,6 +81,17 @@ export default function SignInScreen() {
   // left over from a previous session (or from a null-session event that used to settle it)
   // could paint the dead-end screen onto a perfectly valid member.
   const staleGate = roleSettled && !roleUid && Boolean(session?.user.id);
+
+  useEffect(() => {
+    const waiting = Boolean(session) && !memberRole && (!roleSettled || staleGate);
+    if (!waiting) {
+      setGateStuck(false);
+      return;
+    }
+    const t = setTimeout(() => setGateStuck(true), 12000);
+    return () => clearTimeout(t);
+  }, [session, memberRole, roleSettled, staleGate]);
+
   if (!loading && session) {
     if ((!memberRole && !roleSettled) || staleGate) {
       // Role still being fetched from Supabase — never guess.
@@ -85,6 +100,15 @@ export default function SignInScreen() {
           <View style={styles.roleWait}>
             <ActivityIndicator color="#fff" size="large" />
             <Text style={[styles.roleWaitText, { color: '#fff' }]}>Checking your account…</Text>
+            {gateStuck ? (
+              <>
+                <Text style={[styles.roleWaitText, { color: 'rgba(255,255,255,0.78)', fontSize: 13, marginTop: 12, textAlign: 'center' }]}>
+                  Still checking — your connection or the server may be slow. Your login is safe.
+                </Text>
+                <SignInAccountLine />
+                <RoleRecoveryButtons onSignOut={() => void signOut()} onRetry={() => void refreshRole()} />
+              </>
+            ) : null}
           </View>
         </SafeAreaView>
       );
