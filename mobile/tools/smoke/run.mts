@@ -579,6 +579,14 @@ const r8Keep = readFileSync(resolve(here, '../../ci-r8-keep.pro'), 'utf8');
 ok('CI: R8 is opt-in and defaults to off so today\u2019s proven build is unchanged', /enable_r8:/.test(wfSrc) && /default: 'off'/.test(wfSrc) && /R8_FLAG=false/.test(wfSrc));
 ok('CI: enabling R8 forbids renaming, which is what crashed build 1010', r8Keep.includes('-dontobfuscate') && /-keep class androidx\.\w+\.\*\* \{ \*; \}/.test(r8Keep) && /-keep class \* extends androidx\.room\.RoomDatabase/.test(r8Keep) && /-keep class androidx\.startup\.\*\*/.test(r8Keep));
 ok('CI: resource shrinking stays off either way (resource-id reflection risk)', /shrinkResources = false/.test(wfSrc) && /enableShrinkResourcesInReleaseBuilds=false/.test(wfSrc));
+const ciStampSrc = readFileSync(resolve(here, '../../../.github/workflows/build-expo-aab.yml'), 'utf8');
+ok('CI: enable_r8=on stamps minification into the generated app module, not just afterEvaluate', ciStampSrc.includes("'minifyEnabled enableMinifyInReleaseBuilds'") && ciStampSrc.includes("'minifyEnabled true // CI enable_r8=on'") && ciStampSrc.includes("new File(rootDir.parentFile, 'ci-r8-keep.pro').absolutePath"));
+ok('CI: the stamp step can actually see the enable_r8 input', (() => {
+  const i = ciStampSrc.indexOf('name: Stamp versionCode');
+  const j = ciStampSrc.indexOf('ENABLE_R8:-off');
+  const stepEnv = ciStampSrc.slice(i, i + 400);
+  return i >= 0 && j > i && stepEnv.includes('ENABLE_R8: \${{ inputs.enable_r8 }}');
+})());
 ok('CI: the mapping file is reported and archived so the Play warning is predictable', /app-mapping\.txt/.test(wfSrc) && /name: r8-mapping/.test(wfSrc) && /no app-mapping\.txt in the AAB/.test(wfSrc) && /-PciEnableR8=\$\{R8_FLAG\}/.test(wfSrc));
 
 // — job-role "Others" —
@@ -734,7 +742,12 @@ ok('banner: a repointed unit id is retried instead of inheriting the old verdict
 
 // — the CI init script must not be able to brick a release build —
 const ciWorkflowSrc = readFileSync(resolve(here, '../../../.github/workflows/build-expo-aab.yml'), 'utf8');
-ok('ci: the R8 block reads rootDir from the project, never from the AGP extension', !/File\(a\.rootDir|new File\(a\.rootDir|getDefaultProguardFile\(/.test(ciWorkflowSrc) && ciWorkflowSrc.includes('new File(proj.rootDir.parentFile') && ciWorkflowSrc.includes('proj.findProperty(') && !/\(project\.findProperty\(/.test(ciWorkflowSrc));
+const groovyBlock = (() => {
+  const s = ciWorkflowSrc.indexOf("cat > ci-signing.gradle <<'GROOVY'");
+  const e = ciWorkflowSrc.indexOf('GROOVY', s + 34);
+  return s < 0 ? ciWorkflowSrc : ciWorkflowSrc.slice(s, e);
+})();
+ok('ci: the R8 block reads rootDir from the project, never from the AGP extension', !/File\(a\.rootDir|new File\(a\.rootDir|a\.getDefaultProguardFile|proj\.getDefaultProguardFile/.test(groovyBlock) && groovyBlock.includes('new File(proj.rootDir.parentFile') && groovyBlock.includes('proj.findProperty(') && !/\(project\.findProperty\(/.test(groovyBlock));
 ok('ci: R8 setup is wrapped so a failure still produces the proven unminified build', ciWorkflowSrc.includes('} catch (Throwable t) {') && /catch \(Throwable t\)[\s\S]{0,260}minifyEnabled = false/.test(ciWorkflowSrc));
 ok('ci: keep file is resolved next to the gradle root, where mobile/ci-r8-keep.pro lives', ciWorkflowSrc.includes("'ci-r8-keep.pro'") && readFileSync(resolve(here, '../../ci-r8-keep.pro'), 'utf8').includes('-dontobfuscate'));
 ok('ci: enable_r8 still defaults to off and the versionCode override survives', /default: 'off'/.test(ciWorkflowSrc) && ciWorkflowSrc.includes('version_code:') && ciWorkflowSrc.includes('-PciEnableR8=${R8_FLAG}'));
