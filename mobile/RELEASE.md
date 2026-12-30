@@ -469,6 +469,30 @@ invisible:**
 
 Smoke suite: 396 assertions (three new ones pin all of the above).
 
+### Proof at last, from the database tripwire — and the double-probe dedupe (third 1030 build)
+
+A temporary logging wrapper was placed around `resolve_current_member_role` in production
+(table `public.diag_role_probe`, added 30 Dec, REMOVE AFTER DIAGNOSIS:
+`drop function public.resolve_current_member_role(uuid); alter function public.resolve_current_member_role_inner(uuid) rename to resolve_current_member_role; drop table public.diag_role_probe;`).
+It captured the member device's own requests:
+
+* 17:50:54.737764 → member/seeker
+* 17:50:54.737842 → member/seeker   ← the SAME request twice, **78 microseconds apart**
+* 17:51:35 → member/seeker
+* 17:52:12 → member/seeker
+
+Every answer correct, every answer instant, every uid matched — **so the stuck screen was the
+app discarding a right answer, not the server failing to give one.** The double 78 µs call is
+the smoking gun: cold start fires `resolveRole` from BOTH the bootstrap `getSession()` path and
+the auth-event path; the one-probe guard lived only in the listener, so both probes ran,
+superseded each other via `resolveSeq`, and both correct results were dropped. Retry succeeded
+because it is the only path that runs exactly one probe.
+
+Fix in `resolveRole` (still versionCode 1030): the dedupe check moved to the function ENTRY,
+BEFORE the `resolveSeq` bump (superseding-without-replacing is the poison), the `probeUid` claim
+happens before any `await` (including the token pre-refresh), and every early return releases
+the claim. One new smoke guard pins the ordering (397 total).
+
 ### 1030 was rebuilt (same versionCode — nothing uploaded yet)
 
 Final build = run **`52794189130`** from `5b3ce31`: bundle artifact **18260072307** (upload),

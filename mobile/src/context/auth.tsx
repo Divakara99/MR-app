@@ -339,6 +339,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
    * that is what stops a Recruiter/Admin from ever flashing the Job Seeker feed.
    */
   const resolveRole = useCallback(async (next: Session | null): Promise<MemberRole | null> => {
+    // One probe per member — enforced HERE, not only in the listener. Proven in production
+    // on 30 Dec: cold start ran bootstrap's getSession() AND the auth-event path, and the
+    // database logged two identical role RPCs 78 microseconds apart. Two in-flight probes
+    // supersede each other through resolveSeq, so both correct answers can be thrown away —
+    // the member waits on the spinner for an answer that already arrived, and Retry works
+    // because it is the only caller that ever runs exactly one probe. This check MUST stay
+    // above the seq bump: superseding the live probe and then returning without replacing
+    // it is precisely how the gate strands. refreshRole (Retry) clears probeUid first,
+    // so a deliberate retry can never be blocked by this guard.
+    if (next?.user.id && probeUid.current === next.user.id) return null;
     const seq = (resolveSeq.current += 1);
     setRoleError(false);
 
@@ -358,6 +368,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // same failure (the server proved it on 30 Dec: mglover's session had never refreshed
     // once since sign-in, 11 hours before the screenshot). Refresh first, absorb the event
     // it emits, and probe with the token that comes back.
+    probeUid.current = next.user.id; // claim before any await so a parallel caller dedupes
     const expiresAt = Number(next.expires_at ?? 0);
     let working: Session | null = next;
     if (expiresAt > 0 && expiresAt * 1000 <= Date.now() + 30000) {
@@ -368,8 +379,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const { data, error } = await supabase.auth.refreshSession();
         authHealInProgress = false;
         authHealAt = Date.now();
-        if (seq !== resolveSeq.current) return null; // a sign-in happened while we waited
+        if (seq !== resolveSeq.current) {
+          if (probeUid.current === next.user.id) probeUid.current = null;
+          return null; // a sign-in happened while we waited
+        }
         if (error && refreshTokenRejected(error)) {
+          if (probeUid.current === next.user.id) probeUid.current = null;
           await supabase.auth.signOut({ scope: 'local' });
           markProbeFailure('saved login is no longer valid — sign in again');
           return null; // the listener routes to the sign-in form
@@ -381,7 +396,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     }
 
-    probeUid.current = next.user.id;
     let result: RoleResult;
     try {
       result = await fetchRole(working);
