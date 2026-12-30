@@ -469,6 +469,30 @@ invisible:**
 
 Smoke suite: 396 assertions (three new ones pin all of the above).
 
+### THE GATE IS REMOVED (owner directive 31 Dec): sign-in resolves, cache opens
+
+After the tripwire proved the app was *discarding correct answers*, the owner asked for the
+waiting system to be removed outright — so it is gone, for seekers and recruiters alike:
+
+* `signIn()` now performs the role check **as part of the button press** (the one-probe path
+  that was always the reliable "Retry"), and returns the confirmed role. Failure throws a
+  concrete message onto the still-visible form (`Could not confirm your role (server: …)` /
+  `no member record yet`) — never a screen that waits.
+* Cold start is **cache-first**: a restored session opens instantly with the last confirmed
+  role (every successful sign-in caches it), then `reconcile()` re-verifies against the
+  server in the background — repointing the dashboard if the role genuinely changed and
+  dropping a login whose profile row has since been deleted. Strict routing survives: the
+  one-frame BootView only ever shows *before* a confirmed answer exists, and the app's
+  contract is now "settle or drop the session locally" — a stuck screen is not a reachable
+  state.
+* Auto drops always use `signOut({ scope: 'local' })`: the **server session is never killed**
+  by a flaky network; only this device's stale copy is cleared, so the next sign-in is clean.
+* Deleted UI: "Checking your account…" + 12 s Retry/Sign-out pair, the 📶 offline screen,
+  the ⚠️ "No member record" dead-end, `SignInAccountLine`, `ProbeNote`, `RoleRecoveryButtons`,
+  and the `roleError` branch in `(tabs)/_layout.tsx`.
+* Smoke suite rewritten: 5 gate-era guards replaced, 4 gate-free contract guards added
+  (401 total) — including "no file may contain 'Checking your account'" again.
+
 ### Proof at last, from the database tripwire — and the double-probe dedupe (third 1030 build)
 
 A temporary logging wrapper was placed around `resolve_current_member_role` in production

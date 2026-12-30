@@ -28,8 +28,10 @@ type AuthContextValue = {
   roleUid: string | null;
   /** Re-fetches the role from the database (after sign-in / profile changes). */
   refreshRole: () => Promise<MemberRole | null>;
-  /** Email + password sign in. Throws Error(message) on failure. */
-  signIn: (email: string, password: string) => Promise<void>;
+  /** Email + password sign in AND the role check in one action. Throws Error(message)
+   *  with a human reason when either fails — the sign-in form stays visible, so there is
+   *  no waiting gate anywhere after this call (owner directive, 31 Dec). */
+  signIn: (email: string, password: string) => Promise<MemberRole>;
   /** Returns 'pending' when email confirmation is required first. */
   signUp: (email: string, password: string) => Promise<'confirmed' | 'pending'>;
   signOut: () => Promise<void>;
@@ -330,6 +332,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // and superseded the in-flight one — so roleSettled never turned true and members sat on
   // "Checking your account…" with no button. 1027 in the field, screenshots at 8:27/8:28.
   const probeUid = useRef<string | null>(null);
+  // The role currently APPLIED to the UI (cache or server). Unverifiable-ROLE only drops the
+  // session when NOTHING has ever been applied for this member — an in-app refresh failing
+  // while the member already sits in their dashboard must never log them out.
+  const appliedRole = useRef<MemberRole | null>(null);
   // Guards against an older resolveRole() call overwriting a newer one.
   const resolveSeq = useRef(0);
 
@@ -406,6 +412,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (seq !== resolveSeq.current) return result.role; // superseded
 
     if (result.role) {
+      appliedRole.current = result.role;
       setRole(result.role);
       setRoleSettled(true);
       setRoleUid(next.user.id);
@@ -422,6 +429,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const cached = await readCachedRole(next.user.id);
       if (seq !== resolveSeq.current) return cached;
       if (cached) {
+        appliedRole.current = cached;
         setRole(cached);
         setRoleSettled(true);
         setRoleError(false);
@@ -429,23 +437,77 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         gateAnswered.current = true;
         return cached;
       }
+      // GATE REMOVED: no answer, no cache — do NOT park anyone on a spinner or a Retry
+      // screen. Clear the (unverifiable) session locally; the member lands on the sign-in
+      // form where the reason is visible and credentials work again. The server-side
+      // session stays untouched (scope local), nothing about the account changes.
       setRole(null);
       setRoleSettled(false);
       setRoleError(true);
       setRoleUid(null);
       gateAnswered.current = false;
+      if (appliedRole.current === null) {
+        try {
+          await supabase.auth.signOut({ scope: 'local' });
+        } catch {
+          /* storage was already unreachable */
+        }
+        setSession(null);
+        roleFor.current = null;
+      }
       return null;
     }
 
-    // Definitive: the server named THIS uid and found no profile row for it.
+    // Definitive: the server named THIS uid and found no profile row for it. Same rule as
+    // above — no dead-end screen exists any more; this login goes back to the form.
     setRole(null);
-    setRoleSettled(true);
+    setRoleSettled(false); // NOT settled with null: that state WAS the dead-end screen
     setRoleError(false);
-    setRoleUid(next.user.id);
-    gateAnswered.current = true;
-    void cacheRole(next.user.id, null);
+    setRoleUid(null);
+    gateAnswered.current = false;
+    appliedRole.current = null;
+    try {
+      await supabase.auth.signOut({ scope: 'local' });
+    } catch {
+      /* best effort */
+    }
+    setSession(null);
+    roleFor.current = null;
     return null;
   }, []);
+
+  /**
+   * Background truth-check after a cache-first open. Silent while the server agrees (the
+   * normal case); repoints the dashboard if the role genuinely changed; drops a login whose
+   * profile row has since been deleted. Never shows a blocking screen, never logs out on a
+   * mere network miss (the cache stays applied — offline-safe by design).
+   */
+  const reconcile = async (next: Session, applied: MemberRole): Promise<void> => {
+    const r = await fetchRole(next);
+    if (r.role) {
+      if (r.role !== applied) {
+        appliedRole.current = r.role;
+        setRole(r.role);
+        setRoleSettled(true);
+        setRoleUid(next.user.id);
+        gateAnswered.current = true;
+        void cacheRole(next.user.id, r.role);
+      }
+      return;
+    }
+    if (!r.unknown) {
+      // The server knows this uid and says the profile is GONE. Do not keep a member inside
+      // a dashboard that no longer exists; the form explains itself, so no dead screen.
+      appliedRole.current = null;
+      try {
+        await supabase.auth.signOut({ scope: 'local' });
+      } catch {
+        /* best effort */
+      }
+      return;
+    }
+    // unknown + cache applied: keep the cache. There is no spinner on this path.
+  };
 
   const refreshRole = useCallback(async (): Promise<MemberRole | null> => {
     // Retry from a screen must actually retry, even if a probe for this member is still
@@ -462,11 +524,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .getSession()
       .then(async ({ data }) => {
         if (!mounted) return;
-        setSession(data.session ?? null);
-        roleFor.current = data.session ?? null;
-        // Hold the splash until the role is known, so the very first render
-        // after a cold start is already the correct role's home screen.
-        await resolveRole(data.session ?? null);
+        const s = data.session ?? null;
+        setSession(s);
+        roleFor.current = s;
+        if (s) {
+          // CACHE-FIRST (the gate replacement): every sign-in resolves and caches the role
+          // BEFORE entering the app, so a restored session ALWAYS has an answer — open the
+          // right dashboard instantly, then let reconcile() verify with the server in the
+          // background. Strict routing holds: the cached role is this uid's last confirmed one.
+          const cached = await readCachedRole(s.user.id);
+          if (cached) {
+            appliedRole.current = cached;
+            setRole(cached);
+            setRoleSettled(true);
+            setRoleError(false);
+            setRoleUid(s.user.id);
+            gateAnswered.current = true;
+            if (mounted) setLoading(false);
+            void reconcile(s, cached);
+            return;
+          }
+          // Rare: session without a cache (killed during a very first sign-in). One bounded
+          // probe; on failure resolveRole drops the session back to the form — no spinner.
+          await resolveRole(s);
+        }
         if (mounted) setLoading(false);
       })
       .catch(() => {
@@ -549,12 +630,54 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [resolveRole]);
 
-  const signIn = async (email: string, password: string) => {
+  const signIn = async (email: string, password: string): Promise<MemberRole> => {
     const { error } = await supabase.auth.signInWithPassword({
       email: email.trim(),
       password,
     });
     if (error) throw new Error(friendlyAuthError(error.message));
+
+    // The role check is now PART of signing in — same single, clean probe Retry always
+    // succeeded with, but automatic. The form shows its busy state while this runs; the
+    // member either lands in the correct dashboard or gets a clear message on the form.
+    const { data } = await supabase.auth.getSession();
+    const s = data.session;
+    const r = await fetchRole(s);
+    if (s && r.role) {
+      resolveSeq.current += 1; // retire any boot-era probe so it cannot overwrite this
+      appliedRole.current = r.role;
+      probeUid.current = null;
+      setSession(s);
+      roleFor.current = s;
+      setRole(r.role);
+      setRoleSettled(true);
+      setRoleError(false);
+      setRoleUid(s.user.id);
+      gateAnswered.current = true;
+      void cacheRole(s.user.id, r.role);
+      return r.role;
+    }
+    const why = getRoleProbeReport();
+    try {
+      await supabase.auth.signOut({ scope: 'local' }); // server session kept; local state dropped
+    } catch {
+      /* best effort */
+    }
+    resolveSeq.current += 1;
+    appliedRole.current = null;
+    probeUid.current = null;
+    setSession(null);
+    roleFor.current = null;
+    setRole(null);
+    setRoleSettled(false);
+    setRoleError(false);
+    setRoleUid(null);
+    gateAnswered.current = false;
+    throw new Error(
+      r.unknown
+        ? `Could not confirm your role${why ? ` (${why})` : ''} — check your connection and sign in again.`
+        : 'This login has no member record yet — use Create Account, or contact support.',
+    );
   };
 
   const signUp = async (email: string, password: string) => {
@@ -570,6 +693,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const leaving = session?.user.id ?? roleFor.current?.user.id;
     await supabase.auth.signOut();
     resolveSeq.current += 1;
+    appliedRole.current = null;
     // Settled=true here is the same trap that locked members onto the dead-end: it is a
     // definitive "this login has no profile" answer, and there is no login to answer about.
     // The next sign-in re-resolves from scratch either way.

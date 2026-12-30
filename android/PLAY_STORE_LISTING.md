@@ -100,16 +100,17 @@ Login race fixed (no_profile false negative after sign-in). AdMob unit IDs and R
 **1030 / 1.2.11 — USE THIS ONE:**
 
 ```
-Sign-in reliability finished: in rare cases the app stayed on "Checking your account…" and never
-opened, even though the account was correct. That waiting screen now always offers Retry and Sign
-out, and the check behind it can no longer restart itself. Login dead-end from the last release is
-also fixed. Your plan, saved jobs and applications are unaffected.
+Sign-in rebuilt end to end: the "Checking your account…" wait screen is gone. After signing in the
+app opens straight to your dashboard, Job Seeker or Recruiter; reopening uses your saved role
+instantly and re-verifies quietly in the background. If a check ever cannot be confirmed, the
+sign-in form now tells you why instead of spinning. Your plan, saved jobs and applications are
+unaffected.
 ```
 
 **1030 / 1.2.11 — short variant:**
 
 ```
-Fixed: in rare cases the app stayed on "Checking your account…" and never opened. That screen now always offers Retry and Sign out. Your plan, saved jobs and applications are unaffected.
+Fixed: the "Checking your account…" wait is gone — you land straight on your dashboard, and reopening the app is instant because your role is remembered. If a check fails, you see why. Plan, saved jobs and applications unaffected.
 ```
 
 **1029 / 1.2.10 — SUPERSEDED (built, never uploaded):**
