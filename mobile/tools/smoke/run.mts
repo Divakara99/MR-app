@@ -566,6 +566,17 @@ ok('sql: no stale 0-arg grant survives in schema.sql', !sqlSrc.includes('grant e
 ok('sign-in: the recovery screens name the account the app is holding', signInSrc.includes('function SignInAccountLine()') && (signInSrc.match(/<SignInAccountLine \/>/g) || []).length === 2);
 ok('ads: the compiled rewarded fallback is the unit that exists under Standard serving', adUnitsSrc.includes("rewarded: 'ca-app-pub-3694622521401615/5019287070'") && !/rewarded: 'ca-app-pub-3694622521401615\/5019287023'/.test(adUnitsSrc));
 const playListingSrc = readFileSync(resolve(here, '../../../android/PLAY_STORE_LISTING.md'), 'utf8');
+ok('docs: the 1027 release note fits Play\u2019s 500-char limit and names no internals', (() => {
+  const i = playListingSrc.indexOf('1027 / 1.2.9 \u2014 USE THIS ONE');
+  const j = playListingSrc.indexOf('```', i);                        // opening fence
+  const k = playListingSrc.indexOf('```', j + 3);                    // closing fence
+  if (i < 0 || j < 0 || k < 0) return false;
+  const note = playListingSrc.slice(j + 3, k).trim().replace(/\s+/g, ' ');
+  const forbidden = ['Supabase', 'R8', 'ca-app-pub', 'versionCode', 'AdMob', 'JWT', 'keystore', 'mapping'];
+  return note.length > 80 && note.length <= 500 && !forbidden.some((w) => note.includes(w));
+})());
+const standby1028 = readFileSync(resolve(here, '../../../android/PLAY_STORE_LISTING.md'), 'utf8');
+ok('docs: because 1027 shipped untested on-device, a higher R8-off fallback is documented', standby1028.includes('the **1028 standby build**') && standby1028.includes('Halt rollout') && standby1028.includes('a **higher** version code'));
 ok('docs: 1024 is the build to upload, and both R8-on builds are marked do-not-upload', playListingSrc.includes('Upload **1024**') && playListingSrc.includes('1023 must never be uploaded') && /1025 \(run 52706611539\) \| on \| 1× \| 49,942,543 B \| 41,948,534 B \| ❌ \*\*none\*\*/.test(playListingSrc));
 ok('sign-in: the dead-end copy no longer tells members to re-register first', !/sign out and register again here with the same number/.test(signInSrc) && /No member record is attached to this sign-in yet/.test(signInSrc));
 ok('auth: stale-token no_profile retries instead of dead-ending, so correct logins open', /last = \{ role: null, unknown: true \};\n      continue;/.test(authCtxSrc));
