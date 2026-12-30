@@ -267,6 +267,14 @@ The fix is layered, because each layer alone leaves a hole:
 
 Smoke **374 passed / 0 failed** (+14), `tsc --noEmit` clean, web export verified.
 
+**Verified in production** (setting `request.jwt.claims` directly, then clearing it): empty
+claims → `unauthenticated`; `sub = 00000000-0000-0000-0000-000000000000` — a token that is not a
+user of this project, i.e. the exact input that dead-ended the phone — → `unknown_identity` with
+that uid echoed; seeker token asked about an admin uid → `uid_mismatch` naming both sides; seeker
+token asked about itself → `member/seeker`; and the **0-argument call an installed 1.2.7/1.2.8
+device still makes → `member/seeker`**, so the migration is backward compatible with the builds
+already in Play.
+
 **Checked, no change needed:** the Vite marketing/admin surface (`src/supabase.ts`) never calls
 `resolve_current_member_role`, so it has no equivalent dead-end, and browsers scope localStorage
 per origin, so the poisoned entry cannot reach the phone. `mobile/src/lib/supabase.ts` is the only
