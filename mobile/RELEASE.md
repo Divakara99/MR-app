@@ -478,6 +478,35 @@ apk artifact **18258699927** (side-load), mapping artifact 18259822703; CI again
 9:55, which is what proved the spinner fallback works; only the server-side cache reload was
 missing. Retry after that reload opened the app, closing the field investigation.
 
+### Correction (same day): the schema-cache story was incomplete — the backend cause was the 1-hour token
+
+The `pgrst_ddl_watch` event trigger exists on this project, so PostgREST **auto-reloads** its
+schema cache on DDL. That means my `PGRST202`-stale-cache explanation was probably wrong: the
+function was almost always visible to the gateway. The `pg_notify` reload did no harm, but the
+reason "Retry opened it" was almost certainly that by the time the member tapped Retry,
+supabase-js had finished refreshing the token in the background — i.e. a **transient expired-token
+race**, not a dead gateway.
+
+Evidence from the auth schema on 30 Dec:
+* `jwt_exp` was **3600 s (1 h)** with refresh-token rotation ON and `security_refresh_token_reuse_interval` = **10 s**.
+* A member whose saved access token is past 1 h opens the app → the FIRST auto role probe fires while
+  the token is still dead → `auth.uid()` is null → `unauthenticated` → the probe returns `unknown` →
+  the waiting screen. A moment later supabase-js refreshes, so Retry (or the second attempt) works.
+  That is exactly the "correct account, stuck screen" the user kept seeing.
+* The recruiter `divakar.reddy@nutrova.com` had **0 live refresh tokens** — a rotation/reuse race can
+  silently revoke a session, and a client with a 10 s reuse grace is more likely to trip it.
+
+**Backend fix applied (no build required):** `jwt_exp` 3600 → **86400 (24 h)** and
+`security_refresh_token_reuse_interval` 10 → **120 s**. Fewer cold starts hit an expired token, and a
+legitimate background refresh is no longer mistaken for token reuse. The rebuilt 1030 ALSO refreshes an
+expired token before the first probe and prints `Last check: …`, so a correct login opens on the first
+try instead of needing a manual Retry.
+
+The SQL/RLS is confirmed sound and is NOT the cause: `resolve_current_member_role` is a single
+`SECURITY DEFINER` overload owned by `postgres`, so it bypasses the (enabled, zero-policy) RLS on
+`app_accounts`/`app_admins` entirely; direct execution as `authenticated` with the member's real JWT
+claims returns `member/seeker` every time.
+
 ## AdMob: the exact console clicks, and why no build is needed any more
 
 **App:** Pharma Jobs Sales (Android) · app id `3240843484` · publisher `3694622521401615` ·
