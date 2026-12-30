@@ -280,7 +280,13 @@ revoke all on function public.list_recruiter_contact_requests() from public, ano
 -- "We could not load your account role" screen on perfectly valid logins.
 -- Also self-heals website/mobile-registered rows that were never linked.
 -- ─────────────────────────────────────────────────────────────────────────────
-create or replace function public.resolve_current_member_role()
+-- ⚠️ Kept identical to supabase/migrations/20261230_resolve_member_role_identity_statuses.sql
+--    (applied to production 30 Dec). The function gained p_expected_uid plus the
+--    uid_mismatch / unknown_identity statuses so a stale token from another workspace
+--    can never be reported as 'no member profile' — see mobile/src/context/auth.tsx.
+drop function if exists public.resolve_current_member_role();
+
+create or replace function public.resolve_current_member_role(p_expected_uid uuid default null)
  returns jsonb
  language plpgsql
  volatile
@@ -296,6 +302,24 @@ declare
 begin
   if v_uid is null then
     return jsonb_build_object('status', 'unauthenticated');
+  end if;
+
+  -- The caller knows who it signed in as. If the token it sent belongs to somebody
+  -- else, nothing in this function can answer a question about the caller — say so
+  -- instead of reporting "no profile", which is what locked members out.
+  if p_expected_uid is not null and v_uid <> p_expected_uid then
+    return jsonb_build_object(
+      'status', 'uid_mismatch',
+      'auth_user_id', v_uid,
+      'expected_user_id', p_expected_uid
+    );
+  end if;
+
+  -- A well-formed sub with no auth.users row means the token was minted by another
+  -- workspace (or for a deleted user). Transient by definition: this project has
+  -- never heard of the identity, so it cannot possibly know about their profile.
+  if not exists (select 1 from auth.users u where u.id = v_uid) then
+    return jsonb_build_object('status', 'unknown_identity', 'auth_user_id', v_uid);
   end if;
 
   -- Admin allowlist, matched by link first then by email (links on success).
@@ -353,8 +377,13 @@ begin
 end;
 $$;
 
-grant execute on function public.resolve_current_member_role() to authenticated;
-revoke all on function public.resolve_current_member_role() from public, anon;
+revoke all on function public.resolve_current_member_role(uuid) from public, anon;
+grant execute on function public.resolve_current_member_role(uuid) to authenticated;
+
+comment on function public.resolve_current_member_role(uuid) is
+  'Resolves the signed-in member role. Distinguishes unauthenticated / uid_mismatch / unknown_identity (all transient, client must heal the session) from no_profile (definitive). p_expected_uid lets the caller prove the token it sent is the member it is asking about.';
+
+-- (the 0-argument revoke above was removed with the 0-argument function itself)
 
 
 -- ---------------------------------------------------------------------------

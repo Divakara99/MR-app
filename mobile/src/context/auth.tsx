@@ -82,71 +82,122 @@ const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, 
  *   member          → definitive role (admin allowlist, or the profile row;
  *                     the RPC also self-heals an unlinked profile row by
  *                     matching this Auth user's email / mobile)
- *   no_profile      → definitive "authenticated, but no profile row exists"
+ *   no_profile      → definitive "authenticated as THIS uid, no profile row exists"
+ *   uid_mismatch    → the token in flight belongs to another member → heal the session,
+ *                     never an answer about the member being asked about
+ *   unknown_identity→ the token's sub is not an auth user in this project (a session
+ *                     restored from a build pointed at another backend) → heal, retry
  *   unauthenticated → the request carried no usable identity (token still
  *                     refreshing) → retry, never a dead end
  */
+type RoleProbe = {
+  status?: string;
+  role?: string;
+  /** The uid the server actually read out of the JWT. */
+  auth_user_id?: string;
+  expected_user_id?: string;
+};
+
+const sameUid = (left?: string, right?: string): boolean =>
+  String(left ?? '').toLowerCase() === String(right ?? '').toLowerCase();
+
+/**
+ * Was this refresh rejected by OUR auth server, as opposed to the network being down?
+ * Only a genuine rejection justifies clearing the stored session: an offline phone must
+ * never be logged out because a retryable fetch failure looked like a bad token.
+ */
+function refreshTokenRejected(error: unknown): boolean {
+  const err = error as { name?: string; status?: number } | null;
+  if (!err) return false;
+  const name = String(err.name ?? '');
+  if (name === 'AuthRetryableFetchError' || name === 'AuthUnknownError') return false;
+  const status = Number(err.status ?? 0);
+  return (
+    name === 'AuthSessionMissingError' ||
+    name === 'AuthInvalidTokenResponseError' ||
+    name === 'AuthInvalidCredentialsError' ||
+    status === 400 ||
+    status === 401
+  );
+}
+
+/**
+ * Repair the session the probe is about to re-use. Escalating, and deliberately mild at
+ * first: re-read it, then refresh it, and only discard it once the server has told us the
+ * identity in flight is NOT this member and our own auth server rejects the refresh token.
+ */
+async function healSession(step: number, foreignIdentity: boolean): Promise<void> {
+  try {
+    if (step <= 0) {
+      await supabase.auth.getSession();
+      return;
+    }
+    const { error } = await supabase.auth.refreshSession();
+    if (error && foreignIdentity && refreshTokenRejected(error)) await supabase.auth.signOut();
+  } catch {
+    /* best effort — the loop retries with whatever state we have */
+  }
+}
+
 async function fetchRole(session: Session | null): Promise<RoleResult> {
-  if (!session?.user.id) return { role: null, unknown: false };
+  const uid = session?.user.id;
+  if (!uid) return { role: null, unknown: false };
 
   let last: RoleResult = { role: null, unknown: true };
-  let noProfileHits = 0;
+  let confirmedMissingProfile = 0;
+  let healStep = 0;
+  let sawForeignIdentity = false;
 
-  // A profile row / token can lag the auth event by a moment, so retry with a
-  // short backoff before concluding anything.
-  for (const delay of [0, 350, 900, 1800]) {
+  // Widening window. A member whose profile row genuinely does not exist is answered on
+  // the SECOND matching no_profile (about 0.3 s), so nothing is delayed for them; a
+  // foreign/stale token keeps being retried and healed instead of dead-ending anyone.
+  for (const delay of [0, 300, 800, 1600, 2600, 4000]) {
     if (delay) await wait(delay);
 
-    let result: { status?: string; role?: string } | null = null;
+    let result: RoleProbe | null = null;
     try {
-      const { data, error } = await supabase.rpc('resolve_current_member_role');
+      const { data, error } = await supabase.rpc('resolve_current_member_role', { p_expected_uid: uid });
       if (error) {
         last = { role: null, unknown: true };
+        await healSession(healStep++, sawForeignIdentity);
         continue;
       }
-      result = (data ?? null) as { status?: string; role?: string } | null;
+      result = (data ?? null) as RoleProbe | null;
     } catch {
       last = { role: null, unknown: true };
+      await healSession(healStep++, sawForeignIdentity);
       continue;
     }
 
-    if (result?.status === 'member') {
-      const role = result.role;
+    const status = String(result?.status ?? '');
+
+    if (status === 'member') {
+      const role = result?.role;
       if (role === 'admin' || role === 'recruiter' || role === 'seeker') {
         return { role, unknown: false };
       }
       last = { role: null, unknown: true };
       continue;
     }
-    if (result?.status === 'no_profile') {
-      // A real answer — but only once we are sure the server was looking at THIS
-      // session. The first PostgREST call right after sign-in can still carry the
-      // previous session's JWT, or reach the server before the RN client finished
-      // reading its stored session. auth.uid() is then a valid-but-wrong user, so the
-      // RPC correctly returns no_profile for an account that does exist. That is
-      // exactly the reported bug: every correct login lands on "We couldn't find a
-      // member profile" and the Retry button then works. Let the client finish
-      // initialising its session and demand a second identical answer before
-      // dead-ending anyone.
-      noProfileHits += 1;
-      if (noProfileHits >= 2) return { role: null, unknown: false };
-      try {
-        await supabase.auth.getSession();
-      } catch {
-        // best-effort: the loop re-queries with a fresh token anyway
-      }
+
+    // The ONLY status that may end the session in the recovery screen: the server read
+    // this exact uid, knows the identity, and found no profile row for it. Demanding it
+    // twice keeps a one-off race from ever locking a member out.
+    if (status === 'no_profile' && sameUid(result?.auth_user_id, uid)) {
+      confirmedMissingProfile += 1;
+      if (confirmedMissingProfile >= 2) return { role: null, unknown: false };
       last = { role: null, unknown: true };
       continue;
     }
-    if (result?.status === 'unauthenticated') {
-      // The server never saw this member's token (expired / mid-refresh).
-      // This is NOT "the account has no role" — retry instead of dead-ending,
-      // which is exactly what produced the reported login error.
-      last = { role: null, unknown: true };
-      continue;
-    }
-    // Anything unexpected → keep retrying rather than guessing.
+
+    // Everything below is not an answer about this member. The token in flight belongs to
+    // another identity, so it must never be reported as "you have no profile":
+    //   no_profile under a different uid · uid_mismatch · unknown_identity ·
+    //   unauthenticated · malformed payload
+    sawForeignIdentity =
+      sawForeignIdentity || status !== 'member'; // the token in flight is not this member's answer
     last = { role: null, unknown: true };
+    await healSession(healStep++, sawForeignIdentity);
   }
 
   return last;

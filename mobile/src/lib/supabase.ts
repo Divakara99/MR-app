@@ -49,12 +49,105 @@ function makeConfigErrorStub(): SupabaseClient {
 
 const UNCONFIGURED_STUB = makeConfigErrorStub();
 
+/**
+ * A restored session must belong to THIS project.
+ *
+ * supabase-js v2 persists under exports.STORAGE_KEY = 'supabase.auth.token', which is
+ * NOT namespaced by project. Any build once compiled against a different Supabase
+ * workspace therefore leaves a session that every later build restores and starts
+ * sending — and PostgREST does not validate a JWT `sub` against auth.users, so the
+ * backend simply sees an identity that does not exist here. That is the real cause of
+ * the "We couldn't find a member profile for this login" dead-end: the login worked, but
+ * the request that resolved the role carried a foreign token. Survives app updates,
+ * which is why reinstalling the APK did not clear it.
+ *
+ * Rather than change the storage key (which would log every existing member out), the
+ * adapter below refuses to hand back a session whose token was minted by another host.
+ * Anything it cannot parse is left alone — it must never destroy unrelated storage.
+ */
+const B64URL = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+
+/** Decode one base64url segment without relying on Buffer/atob being polyfilled. */
+function decodeBase64Url(input: string): string {
+  let bits = '';
+  for (const ch of input) {
+    const idx = B64URL.indexOf(ch);
+    if (idx < 0) continue;
+    bits += idx.toString(2).padStart(6, '0');
+  }
+  let out = '';
+  for (let i = 0; i + 8 <= bits.length; i += 8) {
+    out += String.fromCharCode(parseInt(bits.slice(i, i + 8), 2));
+  }
+  return out;
+}
+
+function tokenIssuer(token: unknown): string {
+  if (typeof token !== 'string') return '';
+  const parts = token.split('.');
+  if (parts.length < 2) return '';
+  try {
+    const claims = JSON.parse(decodeBase64Url(parts[1])) as { iss?: unknown };
+    return String(claims?.iss ?? '');
+  } catch {
+    return '';
+  }
+}
+
+function hostOf(url: string): string {
+  const value = String(url ?? '').trim().toLowerCase();
+  try {
+    return new URL(value).host;
+  } catch {
+    return value.replace(/^https?:\/\//, '').split('/')[0];
+  }
+}
+
+const THIS_PROJECT_HOST = supabaseUrl ? hostOf(supabaseUrl) : '';
+
+/** True when the stored payload may be handed back to the auth client. */
+function sessionMatchesProject(raw: string): boolean {
+  if (!THIS_PROJECT_HOST) return true;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return true; // not JSON we own (code verifier, v1 blob…) — never touch it
+  }
+  const record = parsed as Record<string, unknown>;
+  const candidates = [
+    (record?.currentSession as Record<string, unknown> | null | undefined)?.access_token,
+    record?.access_token,
+  ];
+  const seen = candidates.some((t) => typeof t === 'string' && t.split('.').length === 3);
+  if (!seen) return true; // signed-out marker / nothing to judge
+  for (const token of candidates) {
+    const iss = tokenIssuer(token);
+    if (!iss) continue; // an old token without `iss` is not evidence of anything
+    if (hostOf(iss) === THIS_PROJECT_HOST) return true;
+  }
+  return false;
+}
+
+const storage = {
+  getItem: async (key: string): Promise<string | null> => {
+    const raw = await AsyncStorage.getItem(key);
+    if (raw === null) return null;
+    if (sessionMatchesProject(raw)) return raw;
+    // Drop it for real, so the poisoned entry cannot be re-read on the next launch.
+    AsyncStorage.removeItem(key).catch(() => { /* cleanup is best effort */ });
+    return null;
+  },
+  setItem: (key: string, value: string) => AsyncStorage.setItem(key, value),
+  removeItem: (key: string) => AsyncStorage.removeItem(key),
+};
+
 const getClient = (): SupabaseClient => {
   if (!isSupabaseConfigured) return UNCONFIGURED_STUB;
   if (!client) {
     client = createClient(supabaseUrl as string, supabaseAnonKey as string, {
       auth: {
-        storage: AsyncStorage,
+        storage,
         autoRefreshToken: true,
         persistSession: true,
         detectSessionInUrl: false,

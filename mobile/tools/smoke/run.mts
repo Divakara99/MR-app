@@ -430,7 +430,7 @@ const walkSheets = (dir) => {
   }
 };
 walkSheets(resolve(here, '../../src'));
-ok('build is identifiable in-app', readFileSync(resolve(here, '../../app.json'), 'utf8').includes('"version": "1.2.8"') && readFileSync(resolve(libDir, 'theme.ts'), 'utf8').includes("APP_VERSION = '1.2.8'") && readFileSync(resolve(here, '../../app.json'), 'utf8').includes('"versionCode": 1022'));
+ok('build is identifiable in-app', readFileSync(resolve(here, '../../app.json'), 'utf8').includes('"version": "1.2.9"') && readFileSync(resolve(libDir, 'theme.ts'), 'utf8').includes("APP_VERSION = '1.2.9'") && readFileSync(resolve(here, '../../app.json'), 'utf8').includes('"versionCode": 1024'));
 // ── the REAL cause of the covered footer: the list could not shrink ───────
 ok('filter list can shrink inside the capped sheet', /modalList: \{ flexGrow: 0, flexShrink: 1 \}/.test(feedSrc));
 ok('ticket list can shrink inside the capped sheet', /sheetScroll: \{ flexGrow: 0, flexShrink: 1 \}/.test(ticketsSrc));
@@ -539,7 +539,31 @@ ok('razorpay: a bare numeric wrapper from a dismissed sheet reads as a cancel, n
 
 // — login race + AdMob code decoding —
 const authCtxSrc = readFileSync(resolve(here, '../../src/context/auth.tsx'), 'utf8');
-ok('auth: a no_profile answer is never trusted on first sight (the reported login error)', /let noProfileHits = 0;/.test(authCtxSrc) && /if \(noProfileHits >= 2\) return \{ role: null, unknown: false \};/.test(authCtxSrc) && /await supabase\.auth\.getSession\(\);/.test(authCtxSrc) && !/\/\/ A real answer: this login has no profile row yet\.\n      return \{ role: null, unknown: false \};/.test(authCtxSrc));
+ok('auth: no_profile is only trusted when the server echoed THIS uid, twice', authCtxSrc.includes('let confirmedMissingProfile = 0;') && authCtxSrc.includes("if (status === 'no_profile' && sameUid(result?.auth_user_id, uid))") && authCtxSrc.includes('if (confirmedMissingProfile >= 2) return { role: null, unknown: false };') && !authCtxSrc.includes('noProfileHits'));
+
+// — the 1.2.8 login dead-end: foreign/stale session token —
+const signInSrc = readFileSync(resolve(here, '../../src/app/(auth)/sign-in.tsx'), 'utf8');
+const migSrc = readFileSync(resolve(here, '../../../supabase/migrations/20261230_resolve_member_role_identity_statuses.sql'), 'utf8');
+const supaClientSrc = readFileSync(resolve(libDir, 'supabase.ts'), 'utf8');
+ok('auth: the probe declares which uid it expects so a wrong token cannot answer', authCtxSrc.includes('{ p_expected_uid: uid }'));
+ok('auth: uid_mismatch and unknown_identity are transient, never a dead end', sqlSrc.includes("'status', 'uid_mismatch'") && sqlSrc.includes("'status', 'unknown_identity'") && authCtxSrc.includes("sawForeignIdentity || status !== 'member'"));
+ok('auth: a foreign session is healed by re-reading then refreshing the session', authCtxSrc.includes('async function healSession(step: number, foreignIdentity: boolean)') && authCtxSrc.includes('await supabase.auth.getSession();') && authCtxSrc.includes('await supabase.auth.refreshSession();'));
+ok('auth: signOut only on a genuine rejection — an offline phone is never logged out', authCtxSrc.includes("if (name === 'AuthRetryableFetchError' || name === 'AuthUnknownError') return false;") && authCtxSrc.includes('if (error && foreignIdentity && refreshTokenRejected(error)) await supabase.auth.signOut();'));
+ok('auth: the retry window is widened so a slow token cannot lose', authCtxSrc.includes('for (const delay of [0, 300, 800, 1600, 2600, 4000])'));
+ok('supabase: a session restored from another project is refused and deleted, not replayed', supaClientSrc.includes('function sessionMatchesProject(raw: string): boolean') && supaClientSrc.includes('storage,') && supaClientSrc.includes('AsyncStorage.removeItem(key).catch('));
+ok('supabase: unparsable or issuer-less payloads are never destroyed', supaClientSrc.includes('return true; // not JSON we own') && supaClientSrc.includes('if (!iss) continue;'));
+ok('supabase: base64url decoding needs no Buffer/atob polyfill', supaClientSrc.includes("const B64URL = 'ABCDEFGHIJKLM") && supaClientSrc.includes('function decodeBase64Url(input: string): string'));
+ok('sql: schema.sql and the applied migration define the identical function', (() => {
+  const fn = (t: string) => {
+    const s = t.indexOf('create or replace function public.resolve_current_member_role(');
+    return s < 0 ? '' : t.slice(s, t.indexOf('$$;', s) + 3);
+  };
+  return fn(sqlSrc) === fn(migSrc) && fn(sqlSrc).length > 1500;
+})());
+ok('sql: the old 0-argument function is dropped before the new signature is created', migSrc.includes('drop function if exists public.resolve_current_member_role();') && migSrc.includes('resolve_current_member_role(p_expected_uid uuid default null)') && migSrc.includes('grant execute on function public.resolve_current_member_role(uuid) to authenticated;'));
+ok('sql: no stale 0-arg grant survives in schema.sql', !sqlSrc.includes('grant execute on function public.resolve_current_member_role() to authenticated'));
+ok('sign-in: the recovery screens name the account the app is holding', signInSrc.includes('function SignInAccountLine()') && (signInSrc.match(/<SignInAccountLine \/>/g) || []).length === 2);
+ok('sign-in: the dead-end copy no longer tells members to re-register first', !/sign out and register again here with the same number/.test(signInSrc) && /No member record is attached to this sign-in yet/.test(signInSrc));
 ok('auth: stale-token no_profile retries instead of dead-ending, so correct logins open', /last = \{ role: null, unknown: true \};\n      continue;/.test(authCtxSrc));
 ok('ads: googleMobileAds/error-code-* strings are decoded, not echoed raw', /const AD_CODE_HELP: Record<string, string> = \{/.test(adsSrc) && /'invalid-request':/.test(adsSrc) && /'app-id-missing':/.test(adsSrc) && /'request-id-mismatch':/.test(adsSrc));
 ok('ads: the code is stripped from Google message text so it never prints twice', adsSrc.includes('error-code-[a-z-]') && adsSrc.includes('Google: ${clean}'));
