@@ -563,6 +563,11 @@ ok('auth: a null event is verified against the auth client BEFORE it discards th
   return i >= 0 && recheck >= 0 && bump > recheck && settled > bump;
 })());
 ok('auth: refetch is decided by uid plus gate state, not object identity', authCtxSrc.includes('const sameMember = roleFor.current?.user.id === next.user.id;') && authCtxSrc.includes('if (!sameMember || !gateAnswered.current) {') && !authCtxSrc.includes('if (next !== roleFor.current) {'));
+ok('auth: no code path settles the gate while there is no session', (() => {
+  const i = authCtxSrc.indexOf('const signOut = async () => {');
+  const block = authCtxSrc.slice(i, authCtxSrc.indexOf('};', i));
+  return block.includes('setRoleSettled(false)') && !block.includes('setRoleSettled(true)') && block.includes('setRoleUid(null);');
+})());
 ok('auth: every settled answer records the uid it belongs to', authCtxSrc.includes('setRoleUid(next.user.id);') && authCtxSrc.includes('roleUid, refreshRole') && (authCtxSrc.match(/setRoleUid\(/g) || []).length >= 6);
 ok('auth: the sign-in gate refuses a settled answer from another uid', signInGateSrc.includes('const staleGate = roleSettled && !roleUid && Boolean(session?.user.id);') && signInGateSrc.includes('if ((!memberRole && !roleSettled) || staleGate) {') && signInGateSrc.includes('roleUid,'));
 
