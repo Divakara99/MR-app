@@ -201,7 +201,16 @@ Then publish `public/.well-known/assetlinks.json` with the **upload keystore SHA
 ## 5. Publish sequence (ordered)
 
 1. ~~Buy domain / attach to Netlify~~ ✅ done — `pharmajobssales.in` serves the site, the policy and `app-ads.txt`
-2. 🔄 **BUILD 1022 IS READY TO UPLOAD** — run **52551806856**, `1.2.8`, `enable_r8=off`,
+2. 🔴 **SUPERSEDED — build 1024 (`1.2.9`) is the login-dead-end fix.** 1022 shipped the wrong
+   theory (a 350 ms "double check" that was not a wait at all), and the ⚠️ screen came back from a
+   phone running `v1.2.8`. 1024 fixes it in three layers: the production RPC now answers
+   `uid_mismatch` / `unknown_identity` instead of `no_profile` for a foreign token (already
+   applied — it helps installed 1.2.8 immediately), `supabase.ts` refuses to restore a session
+   whose JWT `iss` belongs to another Supabase project, and the role probe sends
+   `p_expected_uid` + heals with `getSession → refreshSession → signOut`. Dispatch:
+   `gh workflow run build-expo-aab.yml --repo Divakara99/MR-app --ref main -f version_code=1024 -f enable_r8=off`
+   (1023 was never uploaded, so `1024` is the next free code.)
+2. 🔄 **BUILD 1022 (installed — still shows the login dead-end)** — run **52551806856**, `1.2.8`, `enable_r8=off`,
    built from `main = 86c5c47` (contains #94 login fix and #95 live ad-unit config).
 
    **The run was re-executed, so it has TWO attempts and the artifacts are DIFFERENT FILES

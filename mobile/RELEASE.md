@@ -219,6 +219,60 @@ a Job Seeker on a live Starter/Pro plan sees no banner by design.
 orphaned `AdMob error <code>:` prefix, which otherwise surfaced as
 "Google: AdMob error : The ad request was successful…".
 
+## 1.2.9 / versionCode 1024 — the login dead-end was never a race
+
+**1.2.8 shipped the double-`no_profile` theory and it did not fix the phone.** The screenshot
+came back from a device running `v1.2.8`: same ⚠️ screen, same "Retry works" behaviour. The
+350 ms between the two probes was simply not a wait at all — `supabase.auth.getSession()`
+resolves from memory. So the theory was wrong, and production data proved it:
+
+  • `select … from auth.users u where not exists (app_admins.auth_user_id = u.id) and not
+    exists (app_accounts.auth_user_id = u.id)` → **0 rows**.
+
+**No identity in this project can legitimately produce `no_profile` right now.** Every auth
+user is linked to an admin row or an account row. Therefore the server was not looking at one
+of those users: it was looking at a `sub` that does not exist in `auth.users`. PostgREST never
+validates a JWT's `sub` — `auth.uid()` returns whatever the token claims — so the RPC walked
+past every lookup (empty email, empty phone, no match) and answered `no_profile`, which the
+client treated as final.
+
+Where does a token for a non-existent identity come from? **`supabase-js` persists the session
+under `STORAGE_KEY = 'supabase.auth.token'`, which is not namespaced by project.** Any build
+once compiled against another Supabase workspace leaves a session in AsyncStorage that every
+later build restores and starts sending — surviving app updates, which is exactly why
+reinstalling never cleared it.
+
+The fix is layered, because each layer alone leaves a hole:
+
+  • **Backend (applied to production 30 Dec, migration
+    `20261230_resolve_member_role_identity_statuses.sql`).** The RPC now takes
+    `p_expected_uid` and answers `uid_mismatch` when the token is somebody else's and
+    `unknown_identity` when the `sub` is not an `auth.users` row here. `no_profile` is now
+    emitted only for an identity this project actually knows. This alone already improves
+    installed 1.2.8 devices: an unexpected status falls into the retry path and the
+    recoverable "your connection dropped" screen instead of the dead end.
+  • **`mobile/src/lib/supabase.ts`.** A storage adapter refuses to hand the auth client a
+    session whose JWT `iss` host is not the configured project — it deletes that entry instead.
+    Unparsable and issuer-less payloads are left untouched, so nothing unrelated is destroyed.
+    Deliberately not a storageKey change: that would log every member out.
+  • **`mobile/src/context/auth.tsx`.** The probe sends `p_expected_uid: session.user.id`,
+    accepts `no_profile` only when the server echoes the *same* uid (twice), treats
+    `uid_mismatch` / `unknown_identity` / `unauthenticated` / errors as transient, and escalates
+    `getSession()` → `refreshSession()` → `signOut()`. `signOut()` fires **only** when the
+    server proved the identity is foreign *and* our own auth server rejected the refresh token
+    (`AuthRetryableFetchError` never counts) — an offline phone is never logged out.
+  • **`mobile/src/app/(auth)/sign-in.tsx`.** Both recovery screens now print
+    "Signed in as <email/phone> (id a1b2c3d4…)", which is the one line that would have made
+    this diagnosis a screenshot instead of three build cycles.
+
+Smoke **373 passed / 0 failed** (+13), `tsc --noEmit` clean, web export verified.
+
+**Checked, no change needed:** the Vite marketing/admin surface (`src/supabase.ts`) never calls
+`resolve_current_member_role`, so it has no equivalent dead-end, and browsers scope localStorage
+per origin, so the poisoned entry cannot reach the phone. `mobile/src/lib/supabase.ts` is the only
+client that persists a session into device storage — and it is also the one that fixes the exported
+web build (async-storage falls back to localStorage there).
+
 ## Play's "no deobfuscation file associated with this App Bundle" warning (1021)
 
 **It is a warning, not an error.** It does not block rollout, review or payments, and

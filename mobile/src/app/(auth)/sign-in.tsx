@@ -24,6 +24,25 @@ import { supabase } from '@/lib/supabase';
 
 type Mode = 'in' | 'up';
 
+/**
+ * Names the identity the app is actually holding. Until this line existed, every report of
+ * "login says no member profile" was undiagnosable from a screenshot: the message looked
+ * identical whether the member had no profile row, the phone was offline, or — the real cause
+ * in 1.2.8 — a session restored from a build pointed at a different Supabase backend was being
+ * sent with every request. One line turns that into a five-second diagnosis.
+ */
+function SignInAccountLine() {
+  const { session } = useAuth();
+  const account = session?.user?.email || session?.user?.phone || 'unknown account';
+  const uid = session?.user?.id ?? '';
+  return (
+    <Text style={[styles.roleWaitText, { color: 'rgba(255,255,255,0.72)', fontSize: 12, marginTop: 10, textAlign: 'center' }]}>
+      Signed in as {account}
+      {uid ? `\n(id ${uid.slice(0, 8)}…)` : ''}
+    </Text>
+  );
+}
+
 export default function SignInScreen() {
   const router = useRouter();
   const { role } = useLocalSearchParams<{ role?: string }>();
@@ -75,6 +94,7 @@ export default function SignInScreen() {
               Could not confirm your account role — your connection dropped. Your login is safe, just
               retry.
             </Text>
+            <SignInAccountLine />
             <RoleRecoveryButtons onSignOut={() => void signOut()} onRetry={() => void refreshRole()} />
           </View>
         </SafeAreaView>
@@ -88,10 +108,11 @@ export default function SignInScreen() {
           <View style={styles.roleWait}>
             <Text style={styles.roleWaitIcon}>⚠️</Text>
             <Text style={[styles.roleWaitText, { color: '#fff', textAlign: 'center' }]}>
-              We couldn't find a member profile for this login. If you registered with your mobile
-              number on the website, sign out and register again here with the same number — or retry
-              if you just created the account.
+              No member record is attached to this sign-in yet. Retry once — the app re-checks the
+              account before showing this. If you registered on the website with your mobile number,
+              sign out and sign in again with the same number or email.
             </Text>
+            <SignInAccountLine />
             <RoleRecoveryButtons onSignOut={() => void signOut()} onRetry={() => void refreshRole()} />
           </View>
         </SafeAreaView>
