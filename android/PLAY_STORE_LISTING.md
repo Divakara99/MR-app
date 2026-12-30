@@ -190,10 +190,14 @@ apk artifact 18256002404, mapping artifact 18256153865. Its APK WAS side-load te
 member device (the 9:55 screenshot proves the spinner buttons + identity line work); the rebuild
 adds only the diagnostics/token preflight on top. Side-load the NEW apk before uploading the NEW aab.
 
-Context for the ledger: the field "stuck on Checking" reports of 30 Dec were NOT app bugs at all —
-the 30 Dec `resolve_current_member_role` signature migration did not refresh PostgREST's schema
-cache, so the gateway answered PGRST202 to every role probe. Cleared server-side
-(`pg_notify('pgrst','reload schema')`); Retry opened the app on the member device, confirming it.
+Context for the ledger (corrected same day): the field "stuck on Checking" reports were NOT a
+gateway problem — `pgrst_ddl_watch` auto-reloads PostgREST on DDL, so the PGRST202 theory is out.
+The real backend fragility was **auth session config**: `jwt_exp` was 3600 s (1 h) with rotation on
+and a 10 s refresh-token reuse grace, so any cold start after an hour probed the role with a dead
+token → `unknown` → waiting screen; the background refresh that finished moments later is why
+Retry worked. Applied server-side (no build): `jwt_exp` → 86400 s (24 h), reuse grace → 120 s.
+The `pg_notify('pgrst','reload schema')` reload was harmless. SQL/RLS confirmed sound: single
+`SECURITY DEFINER` overload (postgres-owned) bypasses RLS and answers `member/seeker` live.
 
 Release notes: paste the **1030 / 1.2.11** block from §1 (360 chars, short variant 186).
 
