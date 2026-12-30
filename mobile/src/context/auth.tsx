@@ -143,9 +143,24 @@ const isSelfHealEvent = (): boolean =>
   authHealInProgress || (authHealAt > 0 && Date.now() - authHealAt < HEAL_EVENT_WINDOW_MS);
 
 /**
+ * WHY the last role check failed, as one short human string. Field reports of the stuck
+ * gate were unfixable across three releases because the screen said only "still checking":
+ * offline, dead token, and a stale PostgREST schema cache (the actual 30 Dec cause) look
+ * identical from the outside, and the audit log is disabled server-side. One API error code
+ * turns the next screenshot into a five-second diagnosis.
+ */
+let lastProbeFailure = '';
+export const getRoleProbeReport = (): string => lastProbeFailure;
+const markProbeFailure = (cause: string): void => {
+  lastProbeFailure = cause.slice(0, 140);
+};
+
+/**
  * Repair the session the probe is about to re-use. Escalating, and deliberately mild at
- * first: re-read it, then refresh it, and only discard it once the server has told us the
- * identity in flight is NOT this member and our own auth server rejects the refresh token.
+ * first: re-read it, then refresh it, and discard the stored session as soon as our own
+ * auth server rejects the refresh token — a rejected token is worthless for ANY member,
+ * and 1.2.9 only cleared it for foreign identities, which left the owner of a dead token
+ * on a Retry screen that could never succeed.
  *
  * `allowRefresh` exists because refreshSession() is not side-effect-free: it emits auth
  * events. Without the guards in the provider, heal → TOKEN_REFRESHED → new probe → heal
@@ -166,7 +181,10 @@ async function healSession(
     authHealInProgress = true;
     authHealAt = Date.now();
     const { error } = await supabase.auth.refreshSession();
-    if (error && foreignIdentity && refreshTokenRejected(error)) await supabase.auth.signOut();
+    // scope 'local' clears AsyncStorage and fires SIGNED_OUT without needing the network —
+    // the member lands on a clean sign-in form instead of a Retry that can only ever fail.
+    void foreignIdentity; // still escalated by the ladder below; no longer a precondition
+    if (error && refreshTokenRejected(error)) await supabase.auth.signOut({ scope: 'local' });
   } catch {
     /* best effort — the loop retries with whatever state we have */
   } finally {
@@ -205,7 +223,9 @@ async function fetchRole(session: Session | null): Promise<RoleResult> {
   // foreign/stale token keeps being retried and healed instead of dead-ending anyone.
   for (const delay of [0, 300, 800, 1600, 2600, 4000]) {
     if (Date.now() - startedAt > PROBE_BUDGET_MS) {
-      // Budget spent. Report "unknown" so the caller shows Retry, never a bare spinner.
+      // Budget spent. Report "unknown" so the caller shows Retry, never a bare spinner —
+      // and say so on the screen, over whatever the last attempt's reason was.
+      markProbeFailure(`check timed out after ${Math.round((Date.now() - startedAt) / 1000)}s (${lastProbeFailure || 'no answer from the server'})`);
       return { role: null, unknown: true };
     }
     if (delay) await wait(delay);
@@ -215,14 +235,18 @@ async function fetchRole(session: Session | null): Promise<RoleResult> {
       const { data, error } = await supabase.rpc('resolve_current_member_role', { p_expected_uid: uid });
       if (error) {
         last = { role: null, unknown: true };
+        // PGRST202 here means the API gateway does not know the function signature — an
+        // ops problem no build can fix; the reload fix for it shipped on 30 Dec.
+        markProbeFailure(`server: ${String((error as { code?: string }).code ?? 'rpc-error')} ${String(error.message ?? '').slice(0, 84)}`);
         const mayRefresh = refreshesUsed < MAX_HEAL_REFRESHES;
         if (mayRefresh) refreshesUsed += 1;
         await healSession(healStep++, sawForeignIdentity, mayRefresh);
         continue;
       }
       result = (data ?? null) as RoleProbe | null;
-    } catch {
+    } catch (e) {
       last = { role: null, unknown: true };
+      markProbeFailure(`network: ${String((e as { message?: string })?.message ?? e).slice(0, 84)}`);
       const mayRefresh = refreshesUsed < MAX_HEAL_REFRESHES;
       if (mayRefresh) refreshesUsed += 1;
       await healSession(healStep++, sawForeignIdentity, mayRefresh);
@@ -237,6 +261,7 @@ async function fetchRole(session: Session | null): Promise<RoleResult> {
         return { role, unknown: false };
       }
       last = { role: null, unknown: true };
+      markProbeFailure(`server: member role unreadable (${String(role ?? 'missing').slice(0, 40)})`);
       continue;
     }
 
@@ -247,6 +272,7 @@ async function fetchRole(session: Session | null): Promise<RoleResult> {
       confirmedMissingProfile += 1;
       if (confirmedMissingProfile >= 2) return { role: null, unknown: false };
       last = { role: null, unknown: true };
+      markProbeFailure(`server: no profile row for this id yet (look ${confirmedMissingProfile} of 2)`);
       continue;
     }
 
@@ -254,6 +280,7 @@ async function fetchRole(session: Session | null): Promise<RoleResult> {
     // another identity, so it must never be reported as "you have no profile":
     //   no_profile under a different uid · uid_mismatch · unknown_identity ·
     //   unauthenticated · malformed payload
+    markProbeFailure(status ? `server said: ${status.slice(0, 60)}` : 'server: malformed answer');
     sawForeignIdentity =
       sawForeignIdentity || status !== 'member'; // the token in flight is not this member's answer
     last = { role: null, unknown: true };
@@ -326,10 +353,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return null;
     }
 
+    // An access token that is ALREADY past expiry can never resolve anything: the API
+    // rejects every call, so the probe burns its budget for nothing and Retry repeats the
+    // same failure (the server proved it on 30 Dec: mglover's session had never refreshed
+    // once since sign-in, 11 hours before the screenshot). Refresh first, absorb the event
+    // it emits, and probe with the token that comes back.
+    const expiresAt = Number(next.expires_at ?? 0);
+    let working: Session | null = next;
+    if (expiresAt > 0 && expiresAt * 1000 <= Date.now() + 30000) {
+      markProbeFailure('saved login token expired — refreshing it before checking');
+      try {
+        authHealInProgress = true;
+        authHealAt = Date.now();
+        const { data, error } = await supabase.auth.refreshSession();
+        authHealInProgress = false;
+        authHealAt = Date.now();
+        if (seq !== resolveSeq.current) return null; // a sign-in happened while we waited
+        if (error && refreshTokenRejected(error)) {
+          await supabase.auth.signOut({ scope: 'local' });
+          markProbeFailure('saved login is no longer valid — sign in again');
+          return null; // the listener routes to the sign-in form
+        }
+        if (data?.session) working = data.session;
+      } catch (e) {
+        authHealInProgress = false;
+        markProbeFailure(`expired-token refresh failed: ${String((e as { message?: string })?.message ?? e).slice(0, 70)}`);
+      }
+    }
+
     probeUid.current = next.user.id;
     let result: RoleResult;
     try {
-      result = await fetchRole(next);
+      result = await fetchRole(working);
     } finally {
       if (probeUid.current === next.user.id) probeUid.current = null;
     }

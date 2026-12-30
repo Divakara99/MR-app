@@ -431,6 +431,44 @@ Until 1030 reaches a phone, a member stuck on either screen gets in by **force-s
 reopening it** — the role cache then routes them straight in (that is why the problem looked
 intermittent: anyone who had once been in is cached).
 
+### The 9:55 screenshot: the app did its job — the API gateway did not (root cause)
+
+The side-loaded 1030 reached the member: the stuck screen showed **Retry + Sign out** and
+`Signed in as mglover961994@gmail.com (id 787a4ab9…)`. The safety net worked — the probe could not
+resolve. Probing production with the app's own exact call:
+
+* `auth.users` has the member, confirmed, with a recent sign-in; `app_accounts` links them as
+  **seeker**. (The `787a4ab9-552c-…` "proof" uid in earlier notes was a misread of the screen's
+  truncated `787a4ab9…` — the real uid is `787a4ab9-cf1a-4b6c-9996-c050e11aa503`. Verified.)
+* Running `resolve_current_member_role(p_expected_uid => <real uid>)` **as the `authenticated`
+  role with the member's own JWT claims** returns `member/seeker`.
+* `app_accounts` has RLS enabled with ZERO policies — the SECURITY DEFINER RPC is the only path
+  through which the gate can ever answer. One callable function is a single point of failure.
+* The 30 Dec migration changed that function's signature (`()` → `(uuid)`) and was applied through
+  the raw Management-API SQL endpoint, which — unlike the dashboard SQL editor — does **not**
+  notify PostgREST. The API gateway kept serving the old catalog, so every
+  `POST /rest/v1/rpc/resolve_current_member_role` from a phone failed with `PGRST202`: no client
+  build could have fixed it. Fresh sign-ins dead-ended while already-cached installs sailed past
+  the gate on the role cache — which is exactly why it looked intermittent.
+
+**Cleared server-side**: `pg_notify('pgrst', 'reload schema')` was issued against the project.
+Retry on the already side-loaded 1030 should open with no reinstall and no version change.
+
+**Second 1.2.11 / 1030 build (same versionCode — side-load only), so the class can never recur
+invisible:**
+
+* `markProbeFailure(...)` records every failure class (server error code, network, server status,
+  timeout) and both waiting screens print `Last check: …` — a field screenshot is now a diagnosis.
+  (GoTrue's postgres audit log is disabled, so the server keeps no diary; the screen is the log.)
+* An **expired access token is refreshed BEFORE the probe starts** — this member's session had
+  never refreshed once since the 16:23 sign-in, eleven hours before the screenshot, so every probe
+  was throwing a dead token at the API.
+* A refresh rejected by our own auth server now clears the stored session **unconditionally** with
+  `scope: 'local'` (previously only for "foreign" identities), so an owner of a dead token lands on
+  the sign-in form instead of a Retry that can never succeed.
+
+Smoke suite: 396 assertions (three new ones pin all of the above).
+
 ## AdMob: the exact console clicks, and why no build is needed any more
 
 **App:** Pharma Jobs Sales (Android) · app id `3240843484` · publisher `3694622521401615` ·

@@ -17,7 +17,7 @@ import {
 const brandLogo = require('@/assets/images/icon.png');
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { useAuth } from '@/context/auth';
+import { getRoleProbeReport, useAuth } from '@/context/auth';
 import { colors, radius } from '@/lib/theme';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { supabase } from '@/lib/supabase';
@@ -31,6 +31,22 @@ type Mode = 'in' | 'up';
  * in 1.2.8 — a session restored from a build pointed at a different Supabase backend was being
  * sent with every request. One line turns that into a five-second diagnosis.
  */
+/**
+ * One line naming WHY the last role check failed (e.g. "server: PGRST202 …" vs "network:
+ * fetch failed" vs "server said: unauthenticated"). The 1027→1030 hunt went blind three
+ * times because the waiting screen could only say "still checking"; a screenshot of this
+ * line is now a diagnosis. Kept off the settled dead-end screen, which has a real answer.
+ */
+function ProbeNote() {
+  const note = getRoleProbeReport();
+  if (!note) return null;
+  return (
+    <Text style={[styles.roleWaitText, { color: 'rgba(255,255,255,0.55)', fontSize: 11, marginTop: 8, textAlign: 'center' }]}>
+      Last check: {note}
+    </Text>
+  );
+}
+
 function SignInAccountLine() {
   const { session } = useAuth();
   const account = session?.user?.email || session?.user?.phone || 'unknown account';
@@ -106,6 +122,7 @@ export default function SignInScreen() {
                   Still checking — your connection or the server may be slow. Your login is safe.
                 </Text>
                 <SignInAccountLine />
+                <ProbeNote />
                 <RoleRecoveryButtons onSignOut={() => void signOut()} onRetry={() => void refreshRole()} />
               </>
             ) : null}
@@ -124,6 +141,7 @@ export default function SignInScreen() {
               retry.
             </Text>
             <SignInAccountLine />
+            <ProbeNote />
             <RoleRecoveryButtons onSignOut={() => void signOut()} onRetry={() => void refreshRole()} />
           </View>
         </SafeAreaView>
