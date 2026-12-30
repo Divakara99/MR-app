@@ -11,7 +11,7 @@ shell's listing needs changing in Play Console.
 | Package | `in.pharmajobssales.app` | `mobile/app.json` |
 | Upload keystore | same `android.keystore` (K3), alias `android` | GitHub artifact `keystore-backup` (pointer `.github/aab-keystore-run-id`) |
 | AdMob app ID | `ca-app-pub-3694622521401615~3240843484` | `mobile/app.json` (plugin) |
-| Ad units | banner `…/4502467616`, rewarded `…/5019287023`, interstitial `…/6901400241` | `mobile/src/lib/ads.ts` (+ `src/components/BannerAd.tsx`) |
+| Ad units (fallbacks; live values now come from `payment.admob`) | banner `…/4502467616` ⚠️partner-bidding, rewarded `…/5019287070` ✅Standard, interstitial `…/6901400241` ⚠️partner-bidding | `mobile/src/lib/ads.ts` (+ `src/components/BannerAd.tsx`) |
 | Who sees ads | Admin never · paid Starter/Pro seeker never · recruiter + free seeker yes | `mobile/src/lib/adRules.ts` |
 | versionCode | 1007 + run number of *Build Expo AAB* (first build 1008, then 1009, …) | CI stamps it; `app.json` fallback 1008 |
 
@@ -265,13 +265,41 @@ The fix is layered, because each layer alone leaves a hole:
     "Signed in as <email/phone> (id a1b2c3d4…)", which is the one line that would have made
     this diagnosis a screenshot instead of three build cycles.
 
-Smoke **373 passed / 0 failed** (+13), `tsc --noEmit` clean, web export verified.
+Smoke **374 passed / 0 failed** (+14), `tsc --noEmit` clean, web export verified.
 
 **Checked, no change needed:** the Vite marketing/admin surface (`src/supabase.ts`) never calls
 `resolve_current_member_role`, so it has no equivalent dead-end, and browsers scope localStorage
 per origin, so the poisoned entry cannot reach the phone. `mobile/src/lib/supabase.ts` is the only
 client that persists a session into device storage — and it is also the one that fixes the exported
 web build (async-storage falls back to localStorage there).
+
+## AdMob: the exact console clicks, and why no build is needed any more
+
+**App:** Pharma Jobs Sales (Android) · app id `3240843484` · publisher `3694622521401615` ·
+package `in.pharmajobssales.app`.
+
+Root cause of the ad failures — a partner-bidding ad unit is an **exchange object**, not an
+inventory slot your own SDK may request. From the same device and build the banner returned
+`error-code-invalid-request` (2) for a partner-bidding unit while the Standard unit returned no
+fill (2019). Same code, different object type. **Confirm the app first**, then create **Standard**
+units.
+
+| # | Console click | Exact value to use |
+| --- | --- | --- |
+| 1 | Settings → **Apps to confirm** → *Pharma Jobs Sales (Android)* → **Confirm** | Fixes `code 3 "app not served"` on new units. Skip it and every unit below errors. |
+| 2 | Grow → Monetize setup → **Create Ad unit** → Banner → name `pharma-banner-anchor-std` | Copy the new `ca-app-pub-3694622521401615/NNNNNNNNNN` |
+| 3 | Create Ad unit → **Interstitial** → `pharma-interstitial-apply-std` | Copy that id |
+| 4 | Existing **Rewarded** `pharma-rewarded-contact-unlock` | `ca-app-pub-3694622521401615/**5019287070**` — already Standard. 1.2.8 shipped `…5019287023`, which has never existed in the console; that single wrong digit is why contact unlock could not fill. |
+| 5 | **Admin → Payment Settings → AdMob ad units** (🔒 → ✏️) → paste all three → Save | `app_settings.commerce.payment.admob` → every app applies it on next launch, and `BannerAd` remounts live when an admin is watching. **No AAB, no Play review.** |
+
+Do **not** paste the `pharma-banner-anchor` / `pharma-interstitial-apply` ids from the **Partner
+bidding** tab — those are the objects that produced the invalid-request loop. They are still the
+compiled fallbacks on purpose: if the database is unreachable, an honest `error 2` that the app
+translates into "this unit is not a Standard ad unit" beats silently serving Google's test
+inventory. The admin screen's "Where that id comes from" panel repeats this.
+
+Test before shipping real impressions: Settings → **AdMob → Test tools → Add a test device** with
+the device ID printed in logcat. A test device is the only way to see fill on a brand-new unit.
 
 ## Play's "no deobfuscation file associated with this App Bundle" warning (1021)
 

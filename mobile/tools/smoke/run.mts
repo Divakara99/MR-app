@@ -563,6 +563,7 @@ ok('sql: schema.sql and the applied migration define the identical function', ((
 ok('sql: the old 0-argument function is dropped before the new signature is created', migSrc.includes('drop function if exists public.resolve_current_member_role();') && migSrc.includes('resolve_current_member_role(p_expected_uid uuid default null)') && migSrc.includes('grant execute on function public.resolve_current_member_role(uuid) to authenticated;'));
 ok('sql: no stale 0-arg grant survives in schema.sql', !sqlSrc.includes('grant execute on function public.resolve_current_member_role() to authenticated'));
 ok('sign-in: the recovery screens name the account the app is holding', signInSrc.includes('function SignInAccountLine()') && (signInSrc.match(/<SignInAccountLine \/>/g) || []).length === 2);
+ok('ads: the compiled rewarded fallback is the unit that exists under Standard serving', adUnitsSrc.includes("rewarded: 'ca-app-pub-3694622521401615/5019287070'") && !/rewarded: 'ca-app-pub-3694622521401615\/5019287023'/.test(adUnitsSrc));
 ok('sign-in: the dead-end copy no longer tells members to re-register first', !/sign out and register again here with the same number/.test(signInSrc) && /No member record is attached to this sign-in yet/.test(signInSrc));
 ok('auth: stale-token no_profile retries instead of dead-ending, so correct logins open', /last = \{ role: null, unknown: true \};\n      continue;/.test(authCtxSrc));
 ok('ads: googleMobileAds/error-code-* strings are decoded, not echoed raw', /const AD_CODE_HELP: Record<string, string> = \{/.test(adsSrc) && /'invalid-request':/.test(adsSrc) && /'app-id-missing':/.test(adsSrc) && /'request-id-mismatch':/.test(adsSrc));
@@ -659,7 +660,7 @@ ok(
   'banner: rewarded + interstitial use the live config, with the console ids as fallbacks',
   /const REWARDED_UNIT = getAdUnit\('rewarded'\)/.test(adsSrc) &&
     /const INTERSTITIAL_UNIT = getAdUnit\('interstitial'\)/.test(adsSrc) &&
-    adUnitsSrc.includes("rewarded: 'ca-app-pub-3694622521401615/5019287023'") &&
+    adUnitsSrc.includes("rewarded: 'ca-app-pub-3694622521401615/5019287070'") &&
     adUnitsSrc.includes("interstitial: 'ca-app-pub-3694622521401615/6901400241'"),
 );
 const webAdsLibSrc = readFileSync(resolve(libDir, 'ads.web.ts'), 'utf8');

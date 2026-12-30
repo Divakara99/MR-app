@@ -27,9 +27,18 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
 
 export const COMPILED_UNITS = {
+  // ⚠️ These two are the console's **Partner bidding** objects, which the SDK may not request —
+  // kept deliberately so a cold start with no database config shows the honest
+  // `error-code-invalid-request` (self-healed into "this unit is not a Standard ad unit")
+  // instead of silently serving Google's test inventory. Replace them in
+  // Admin → Payment Settings → AdMob ad units with the Standard ids you create; that is a
+  // 30-second change with no build and no Play review.
   banner: 'ca-app-pub-3694622521401615/4502467616',
   interstitial: 'ca-app-pub-3694622521401615/6901400241',
-  rewarded: 'ca-app-pub-3694622521401615/5019287023',
+  // `pharma-rewarded-contact-unlock` — the one unit that exists under **Standard** serving.
+  // The value shipped in 1.2.8 (`…/5019287023`) was never in the console, which is why the
+  // contact-unlock reward could not fill even on a device with connectivity.
+  rewarded: 'ca-app-pub-3694622521401615/5019287070',
 } as const;
 
 export type AdKind = keyof typeof COMPILED_UNITS;
