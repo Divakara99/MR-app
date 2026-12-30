@@ -321,6 +321,28 @@ inventory. The admin screen's "Where that id comes from" panel repeats this.
 Test before shipping real impressions: Settings → **AdMob → Test tools → Add a test device** with
 the device ID printed in logcat. A test device is the only way to see fill on a brand-new unit.
 
+## 1025 re-measured the deobfuscation fix: R8 runs, AGP still does not embed the mapping
+
+`enable_r8=on`, versionCode 1025, run 52706611539 — success in 16m, and the rewritten probe
+(Python `zipfile`, so "no entry" can no longer be confused with "unzip misbehaved") reported:
+
+    gradle ran minifyReleaseWithR8 1 time(s)
+    AAB entries matching 'mapping': NONE
+    mapping.txt saved for manual upload (41,948,534 bytes)
+    expo-release-bundle.aab ready (49,942,543 bytes)
+
+Two things learned, both worth having. `1 time(s)` is the PR #97 gate working: R8 runs exactly
+once, for `:app`, and no library subproject is shrunk (1023's first death was
+`:react-native-svg:minifyReleaseWithR8`). And shrinking is real — the bundle is ~4.6 MB smaller
+than 1024's. But the AAB still carries no `app-mapping.txt`, so uploading it would not silence
+Play's notice. AGP decides whether the bundle embeds the mapping while **creating the variant**;
+`ci-signing.gradle` flips `minifyEnabled` in `afterEvaluate`, which is after that decision. The
+fix is either to move the switch before variant creation, or to insert the mapping entry into the
+finished AAB and re-sign it with the CI keystore (`apksigner verify` mandatory). Both belong to a
+future update; nothing about 1024 depends on them, and the notice stays cosmetic while nothing is
+renamed. 1025 must not be uploaded: an R8-shrunk build is side-load tested on a device first —
+that is the entire build-1010 lesson.
+
 ## Play's "no deobfuscation file associated with this App Bundle" warning (1021)
 
 **It is a warning, not an error.** It does not block rollout, review or payments, and
