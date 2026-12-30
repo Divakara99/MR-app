@@ -173,7 +173,13 @@ before the rollout button unlocks (or set the same English text for them).
 
 ### 🔴 1027 is live and the login dead-end is STILL happening — root cause found, fixed in 1029
 
-### ✅ 1030 (`1.2.11`) IS THE BUILD TO UPLOAD — run `52814839204` (GATE-FREE build)
+### ✅ 1030 (`1.2.11`) IS THE BUILD TO UPLOAD — run `52814839204` (GATE-FREE build) — SIDE-LOAD VERIFIED
+
+Owner confirmed on-device (31 Dec): seeker AND recruiter logins open directly on the side-loaded
+APK from this run. The temporary `diag_role_probe` table + wrapper function were added to
+production for the diagnosis and have since been REMOVED (wrapper dropped, inner function
+renamed back to `resolve_current_member_role`, table dropped — one transaction, verified:
+1 live function, 0 leftovers, auth_exec=true). Nothing diagnostic remains in production.
 
 Success, `enable_r8=on`, built from `e4d1a39` (all of the second build **plus** the resolveRole
 entry-dedupe — the tripwire proved cold start fired two identical role RPCs 78 µs apart and
