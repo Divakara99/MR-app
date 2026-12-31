@@ -191,6 +191,11 @@ added — applicant numbers are never invented, applications still reach the rec
 Smoke coverage went 419 → **469 assertions (0 failures)**, including the corrected fresher rule, the
 reveal-before-apply gate, and “the recruiter panel contains no Apply / Reveal / plan CTA”.
 
+**Build ledger for this delta:** PR **#126** merged → `main` = `80a6d81`; rebuild dispatched
+**run `52896934971`** with `version_code=1030`, `enable_r8=on` (standing instruction: no new version
+code). It supersedes run `52891873019` (five fixes, without this delta) — side-load the APK from the
+NEW run before touching Play, and upload only the NEW `expo-release-bundle` artifact when it finishes.
+
 ### 🔴 1030 MUST BE REBUILT — the five Recruiter/Admin fixes are in `main` but NOT in run `52814839204`
 
 The bundle below was built before these changes, so **do not upload it any more**. Dispatch a fresh
