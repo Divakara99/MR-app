@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Animated,
+  Easing,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -32,6 +34,9 @@ type OwnProfile = { name?: string; mobile?: string; email?: string };
 
 const getRoleLabel = (role: string) => role || 'Role not filled';
 
+/** TouchableOpacity that accepts an Animated style — used for the blinking chip. */
+const AnimatedChip = Animated.createAnimatedComponent(TouchableOpacity);
+
 export default function CandidatesScreen() {
   const { session } = useAuth();
   const [candidates, setCandidates] = useState<Candidate[] | null>(null);
@@ -40,6 +45,9 @@ export default function CandidatesScreen() {
   const [role, setRole] = useState<string>('');
   const [ownProfile, setOwnProfile] = useState<OwnProfile | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  // Bumped on every load / pull-to-refresh so the "Sent to Admin" chip starts
+  // blinking again each time the recruiter comes back to this page (owner ask).
+  const [refreshTick, setRefreshTick] = useState(0);
 
   const fetchAll = useCallback(async () => {
     const [rows, localRequested, profiles] = await Promise.all([
@@ -93,6 +101,7 @@ export default function CandidatesScreen() {
       // Never leave the list hanging: if any step above failed, render the
       // empty state instead of an endless ActivityIndicator.
       setCandidates((prev) => prev ?? []);
+      setRefreshTick((n) => n + 1);
     }
   }, [fetchAll]);
 
@@ -114,6 +123,31 @@ export default function CandidatesScreen() {
   }, [load]);
 
   const allowed = isAdmin || role === 'recruiter';
+
+  // Owner ask: once a request has gone to Admin, the green chip has to BLINK.
+  // It is the only cue that the contact details are now Admin's to release, so the
+  // recruiter is pulled back to tap it and read the status. It pulses continuously
+  // while any request is pending, and restarts on every load / pull-to-refresh.
+  const pulse = useRef(new Animated.Value(0)).current;
+  const hasRequested = requested.length > 0;
+  useEffect(() => {
+    if (!hasRequested) {
+      pulse.setValue(0);
+      return;
+    }
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, { toValue: 1, duration: 600, easing: Easing.inOut(Easing.ease), useNativeDriver: false }),
+        Animated.timing(pulse, { toValue: 0, duration: 600, easing: Easing.inOut(Easing.ease), useNativeDriver: false }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [hasRequested, refreshTick, pulse]);
+  const pulseAnim = {
+    opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 0.42] }),
+    transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.035] }) }],
+  };
 
   const requestContact = async (candidate: Candidate) => {
     if (requested.includes(candidate.id)) return;
@@ -297,18 +331,24 @@ export default function CandidatesScreen() {
                 </View>
               )}
 
-              <TouchableOpacity
+              <AnimatedChip
                 onPress={() =>
                   isRequested ? router.push('/recruiter-contact-requests') : void requestContact(c)
                 }
-                style={[styles.requestBtn, isRequested && styles.requestBtnDone]}
+                style={[
+                  styles.requestBtn,
+                  isRequested && styles.requestBtnDone,
+                  // blinking while the request is with Admin
+                  isRequested && pulseAnim,
+                ]}
+                testID={isRequested ? `contact-request-sent-${c.id}` : `contact-request-${c.id}`}
               >
                 <Text style={[styles.requestText, isRequested && { color: '#fff' }]}>
                   {isRequested
                     ? '✓ Sent to Admin — tap to see status'
                     : '🔒 Request Contact via Admin'}
                 </Text>
-              </TouchableOpacity>
+              </AnimatedChip>
             </View>
           );
         })}

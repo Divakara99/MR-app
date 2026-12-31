@@ -254,10 +254,20 @@ export default function JobDetailsScreen() {
   const freeDailyLimitComplete = freeUnlockedCount >= FREE_DAILY_JOB_LIMIT;
   const accessKind = getJobAccessKind(index, tier, isAdmin, freeDailyLimitComplete);
 
-  const revealedNow = daily.revealed.includes(job.id) || isAdmin;
+  // Owner ask: a recruiter must never be locked out of a vacancy THEY posted —
+  // the hiring contact on it is their own. Ownership is read from the signed-in member's
+  // mobile/email against the job's phone/email (the same identity rule the server uses
+  // to match a submission to its poster), never from the role.
+  const ownerDigits = (profile?.mobile ?? '').replace(/[^0-9]/g, '').slice(-10);
+  const jobDigits = (job.phone ?? '').replace(/[^0-9]/g, '');
+  const isOwner =
+    (ownerDigits.length === 10 && jobDigits.length >= 10 && jobDigits.slice(-10) === ownerDigits) ||
+    (!!profile?.email && !!job.email && profile.email.trim().toLowerCase() === job.email.trim().toLowerCase());
+
+  const revealedNow = daily.revealed.includes(job.id) || isAdmin || isOwner;
   const extras = daily.extraReveals[job.id] ?? {};
-  const companyVisible = accessKind !== 'extra' || revealedNow || Boolean(extras.company);
-  const contactVisible = revealedNow || Boolean(extras.phone);
+  const companyVisible = accessKind !== 'extra' || revealedNow || isOwner || Boolean(extras.company);
+  const contactVisible = revealedNow || isOwner || Boolean(extras.phone);
 
   const recruiterBlocked = profile?.role === 'recruiter';
   const appliedCh = appliedMap[job.id] ?? {};

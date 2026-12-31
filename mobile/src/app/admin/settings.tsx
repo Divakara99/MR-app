@@ -14,8 +14,7 @@ import { useAuth } from '@/context/auth';
 import { supabase } from '@/lib/supabase';
 import { fetchCommerceSettings, formatINR } from '@/lib/commerce';
 import { colors } from '@/lib/theme';
-import { BannerAd } from '@/components/BannerAd';
-import { adCodeLabel, adsModuleAvailable, explainAdError, getLastBannerAttempt } from '@/lib/ads';
+import { adsModuleAvailable } from '@/lib/ads';
 import { adUnitLabel, getAdUnitSource, useAdUnit } from '@/lib/adUnits';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -28,9 +27,6 @@ export default function AdminSettingsScreen() {
   const [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false);
   const [plansLine, setPlansLine] = useState('');
-  // AdMob self-test: mounting <BannerAd force> issues one real request on this device.
-  const [adTest, setAdTest] = useState(false);
-  const [adReadout, setAdReadout] = useState<{ label: string; detail: string; good: boolean } | null>(null);
 
   useEffect(() => {
     void fetchCommerceSettings().then((s) => {
@@ -80,36 +76,6 @@ export default function AdminSettingsScreen() {
     }
   };
 
-  const runAdTest = () => {
-    setAdTest(false);
-    setAdReadout(null);
-    // Re-mount on the next tick so a previous 'dead' verdict cannot be inherited.
-    setTimeout(() => setAdTest(true), 60);
-    setTimeout(() => {
-      const last = getLastBannerAttempt();
-      if (!last) {
-        setAdReadout({
-          label: 'No request recorded',
-          detail:
-            Platform.OS !== 'android'
-              ? 'This screen is the web preview — AdMob only runs in the Android build.'
-              : 'The banner did not report back yet. Open a Job Seeker or Recruiter screen that shows a banner, or check the device internet.',
-          good: false,
-        });
-        return;
-      }
-      setAdReadout(
-        last.ok
-          ? { label: 'SERVING ✓', detail: 'AdMob returned a live ad for this unit on this device.', good: true }
-          : {
-              label: `Blocked — ${adCodeLabel(last.code)}`,
-              detail: explainAdError(last.code, last.message),
-              good: false,
-            },
-      );
-    }, 6000);
-  };
-
   return (
     <SafeAreaView style={styles.screen} edges={['bottom']}>
       <AdminHeader title="Settings" />
@@ -147,22 +113,12 @@ export default function AdminSettingsScreen() {
             <Text style={styles.bold}>error-code-invalid-request</Text>. Paste the Standard ids into{' '}
             Payment Settings → AdMob and they apply on the next screen, with no new build.
           </Text>
-          <TouchableOpacity onPress={runAdTest} style={styles.saveBtn}>
-            <Text style={styles.saveText}>Run banner self-test on this device</Text>
-          </TouchableOpacity>
-          {adTest ? <BannerAd force variant="inline" gap={6} testID="banner-admin-selftest" /> : null}
-          {adReadout ? (
-            <View style={adReadout.good ? styles.noteGreen : styles.noteBlue}>
-              <Text style={styles.noteBlueText}>
-                <Text style={styles.bold}>{adReadout.label}:</Text> {adReadout.detail}
-              </Text>
-            </View>
-          ) : (
-            <Text style={styles.cardIntro}>
-              Do not tap a test ad — clicking your own ads is an AdMob policy violation and can suspend the
-              account.
-            </Text>
-          )}
+          <Text style={styles.cardIntro}>
+            There is deliberately no banner self-test on this dashboard: a test ad mounted here would be a
+            real impression, and clicking your own ads is an AdMob policy violation that can suspend the
+            account. Serving is verified on the Job Seeker / Recruiter screens themselves — this card only
+            reports what the app is configured to request.
+          </Text>
         </View>
 
         <View style={styles.card}>

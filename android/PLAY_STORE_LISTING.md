@@ -100,17 +100,16 @@ Login race fixed (no_profile false negative after sign-in). AdMob unit IDs and R
 **1030 / 1.2.11 — USE THIS ONE:**
 
 ```
-Sign-in rebuilt end to end: the "Checking your account…" wait screen is gone. After signing in the
-app opens straight to your dashboard, Job Seeker or Recruiter; reopening uses your saved role
-instantly and re-verifies quietly in the background. If a check ever cannot be confirmed, the
-sign-in form now tells you why instead of spinning. Your plan, saved jobs and applications are
-unaffected.
+Sign-in rebuilt: the "Checking your account…" wait is gone — you land straight on your
+dashboard, Job Seeker or Recruiter, and reopening the app is instant. Recruiters: a vacancy you post
+now shows in Pending Approval immediately, your own listings never hide their contact details from
+you, and you can delete a vacancy you posted. A sent contact-request now blinks until you check it.
 ```
 
 **1030 / 1.2.11 — short variant:**
 
 ```
-Fixed: the "Checking your account…" wait is gone — you land straight on your dashboard, and reopening the app is instant because your role is remembered. If a check fails, you see why. Plan, saved jobs and applications unaffected.
+Sign-in rebuilt: no more "Checking your account…" wait — you land straight on your dashboard. Recruiters: posted vacancies appear in Pending Approval at once, your own listings' contacts stay visible to you, you can delete your own vacancy, and a sent contact request blinks until checked.
 ```
 
 **1029 / 1.2.10 — SUPERSEDED (built, never uploaded):**
@@ -173,6 +172,21 @@ before the rollout button unlocks (or set the same English text for them).
 
 ### 🔴 1027 is live and the login dead-end is STILL happening — root cause found, fixed in 1029
 
+### 🔴 1030 MUST BE REBUILT — the five Recruiter/Admin fixes are in `main` but NOT in run `52814839204`
+
+The bundle below was built before these changes, so **do not upload it any more**. Dispatch a fresh
+`version_code=1030` build from current `main` (standing instruction: no new version code) and
+side-load the new APK before touching Play.
+
+| # | Screen | What was wrong / what the new 1030 does |
+|---|---|---|
+| 1 | Recruiter → Candidates list | The green "✓ Sent to Admin — tap to see status" chip looked like a finished button. It now **blinks** (pulsing opacity + scale) while any request is pending, and the pulse restarts on every open / pull-to-refresh, so the recruiter is pushed back to check the status. |
+| 2 | Recruiter → My Vacancies → Pending Approval | **Bug fixed.** `post-vacancy` sent the poster's number only under `phone`, while `list_app_sync_records('pending_jobs')` matched owners on `payload->>'mobile'` — so after a successful post the recruiter's own list came back empty. The payload now also carries `mobile`, and the SQL owner match accepts `phone`/`email` too (applied to production and verified). A posted vacancy appears immediately. |
+| 3 | Job details of a vacancy you posted | A recruiter was locked out of their **own** listing ("🔒 Company hidden", no phone/email). Company and contact details are now always visible to the poster. Ownership is measured from the account mobile/email against the job's phone/email — the same identity rule the server uses — never from the role flag. |
+| 4 | Recruiter → My Vacancies | **Delete added** on both tabs: withdraw a submission still awaiting approval, or remove a live listing you posted (confirm dialog, destructive action). Server side `delete_app_sync_record` lets the owner delete `pending_jobs`; a published `jobs` row can only be deleted by the **number** it was posted with, so a shared company HR email cannot wipe another member's live job. |
+| 5 | Admin → Settings | The **AdMob banner self-test is removed** — the button, the mounted test banner and its readout. No ad impression is ever requested from the Admin console; the card still reports build / module / live unit id / where that id came from. Smoke now requires `admin/settings.tsx` to stay banner-free. |
+| 6 | Admin → Approvals | Every pending-vacancy card is **tappable**: it expands to the whole posting (role, company, division, job type, experience, CTC, qualification, vacancies, location, skills, perks, target roles, description) plus the hiring contact that goes live on approval — read before Approve / Reject. The buttons stay outside the tappable header so nothing fires by accident. |
+
 ### ✅ 1030 (`1.2.11`) IS THE BUILD TO UPLOAD — run `52814839204` (GATE-FREE build) — SIDE-LOAD VERIFIED
 
 Owner confirmed on-device (31 Dec): seeker AND recruiter logins open directly on the side-loaded
@@ -217,7 +231,7 @@ Retry worked. Applied server-side (no build): `jwt_exp` → 86400 s (24 h), reus
 The `pg_notify('pgrst','reload schema')` reload was harmless. SQL/RLS confirmed sound: single
 `SECURITY DEFINER` overload (postgres-owned) bypasses RLS and answers `member/seeker` live.
 
-Release notes: paste the **1030 / 1.2.11** block from §1 (360 chars, short variant 186).
+Release notes: paste the **1030 / 1.2.11** block from §1 (386 chars, short variant 289).
 
 ### 🔴 1029 is built but DO NOT UPLOAD IT — it still has the self-restarting role probe
 

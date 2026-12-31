@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -37,6 +38,10 @@ type PendingRow = {
   submittedAt?: string;
   postedBy?: string;
   submittedBy?: string;
+  /** the poster's own hiring contact — always shown back to them, never locked */
+  contactPerson?: string;
+  phone?: string;
+  email?: string;
 };
 
 type OwnProfile = { mobile?: string; email?: string; name?: string };
@@ -61,6 +66,7 @@ export default function RecruiterVacanciesScreen() {
   const [profile, setProfile] = useState<OwnProfile | null>(null);
   const [pending, setPending] = useState<PendingRow[] | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [busyId, setBusyId] = useState('');
 
   const mineMobile = (profile?.mobile ?? '').replace(/[^0-9]/g, '').slice(-10);
   const mineEmail = (profile?.email ?? '').toLowerCase().trim();
@@ -109,6 +115,54 @@ export default function RecruiterVacanciesScreen() {
         );
       }),
     [jobs, mineMobile, mineEmail],
+  );
+
+  // Owner ask: a recruiter can DELETE a vacancy they posted themselves — whether
+  // it is still awaiting Admin approval or already live. delete_app_sync_record honours
+  // that only for the record whose mobile/phone/email is the member's own account, so no
+  // one else's listing is ever reachable from this screen.
+  const doDelete = async (id: string, collection: 'jobs' | 'pending_jobs') => {
+    setBusyId(id);
+    try {
+      const { data, error } = await supabase.rpc('delete_app_sync_record', {
+        p_collection_key: collection,
+        p_record_id: id,
+      });
+      if (error) throw error;
+      if (data !== true) throw new Error('Only the member who posted a vacancy can delete it.');
+      if (collection === 'pending_jobs') await load();
+      else await reload();
+      Alert.alert('Deleted', 'That vacancy has been removed from your list.');
+    } catch (e) {
+      Alert.alert('Could not delete', e instanceof Error ? e.message : 'Please try again.');
+    } finally {
+      setBusyId('');
+    }
+  };
+
+  const askDelete = (row: { id: string; title?: string }, collection: 'jobs' | 'pending_jobs') => {
+    Alert.alert(
+      'Delete this vacancy?',
+      collection === 'jobs'
+        ? '"' + (row.title || 'This vacancy') + '" will be removed permanently and Job Seekers will stop seeing it. This cannot be undone.'
+        : '"' + (row.title || 'This vacancy') + '" will be withdrawn from the approval queue. This cannot be undone.',
+      [
+        { text: 'Keep it', style: 'cancel' },
+        { text: 'Delete', style: 'destructive', onPress: () => void doDelete(row.id, collection) },
+      ],
+    );
+  };
+
+  const delBtn = (row: { id: string; title?: string }, collection: 'jobs' | 'pending_jobs', tag: string) => (
+    <TouchableOpacity
+      onPress={() => askDelete(row, collection)}
+      disabled={busyId === row.id}
+      hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+      style={styles.delBtn}
+      testID={'delete-' + tag + '-' + row.id}
+    >
+      <Text style={styles.delText}>{busyId === row.id ? 'Deleting…' : '🗑 Delete'}</Text>
+    </TouchableOpacity>
   );
 
   const tabs: { key: TabKey; label: string; count: number }[] = [
@@ -201,7 +255,10 @@ export default function RecruiterVacanciesScreen() {
                       </View>
                     ))}
                 </View>
-                <Text style={styles.footNote}>Tap to open the live listing • {job.posted || job.postedAt || ''}</Text>
+                <Text style={styles.footNote}>
+                  Tap to open the live listing — its contact details stay visible to you • {job.posted || job.postedAt || ''}
+                </Text>
+                <View style={styles.cardFoot}>{delBtn(job as { id: string; title?: string }, 'jobs', 'live')}</View>
               </TouchableOpacity>
             ))
           )
@@ -214,7 +271,8 @@ export default function RecruiterVacanciesScreen() {
             <Text style={styles.emptyEmoji}>🗂️</Text>
             <Text style={styles.emptyTitle}>Nothing pending</Text>
             <Text style={styles.emptyText}>
-              Submitted vacancies wait here until Admin approves them.
+              Every vacancy you post appears here the moment you post it, and stays here
+              until Admin (M Divakar Reddy) approves it.
             </Text>
             <TouchableOpacity style={styles.cta} onPress={() => router.push('/post-vacancy')}>
               <Text style={styles.ctaText}>➕ Post a Vacancy</Text>
@@ -247,9 +305,17 @@ export default function RecruiterVacanciesScreen() {
                     </View>
                   ))}
               </View>
+              {row.contactPerson || row.phone || row.email ? (
+                <Text style={styles.contactLine} numberOfLines={2}>
+                  Your hiring contact: {String(row.contactPerson ?? '—')}
+                  {row.phone ? ` • ${String(row.phone)}` : ''}
+                  {row.email ? ` • ${String(row.email)}` : ''}
+                </Text>
+              ) : null}
               <Text style={styles.footNote}>
                 Submitted {row.submittedAt ?? 'recently'} • awaiting Admin verification
               </Text>
+              <View style={styles.cardFoot}>{delBtn(row, 'pending_jobs', 'pending')}</View>
             </View>
           ))
         )}
@@ -306,6 +372,17 @@ const styles = StyleSheet.create({
   metaChip: { backgroundColor: '#f8fafc', borderRadius: 8, borderWidth: 1, borderColor: '#eef2f7', paddingHorizontal: 8, paddingVertical: 4, maxWidth: '48%' },
   metaChipText: { fontSize: 11, fontWeight: '700', color: '#334155' },
   footNote: { fontSize: 10.5, fontWeight: '600', color: '#94a3b8' },
+  contactLine: { fontSize: 11, fontWeight: '700', color: '#0f766e' },
+  cardFoot: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 2 },
+  delBtn: {
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#fecaca',
+    backgroundColor: '#fef2f2',
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+  },
+  delText: { color: '#b91c1c', fontSize: 11, fontWeight: '900' },
   empty: { alignItems: 'center', paddingVertical: 40, gap: 8, paddingHorizontal: 20 },
   emptyEmoji: { fontSize: 40 },
   emptyTitle: { fontSize: 16, fontWeight: '900', color: '#0f172a' },

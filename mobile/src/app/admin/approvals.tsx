@@ -98,6 +98,10 @@ type ContactReqRow = {
   } | null;
 };
 
+/** One safe stringifier for the free-form keys of a submitted vacancy. */
+const dv = (v: unknown): string =>
+  v == null ? '' : Array.isArray(v) ? v.map((x) => String(x)).join(', ') : String(v);
+
 /** One labelled line of the collapsible candidate profile; blank values skip. */
 const DetailRow = ({ label, value }: { label: string; value?: string | null }) =>
   value && String(value).trim() ? (
@@ -141,6 +145,9 @@ export default function ApprovalsScreen() {
   // available here, so the decision to share is taken on real information
   // instead of a candidate code and one line of text.
   const [openProfiles, setOpenProfiles] = useState<Record<string, boolean>>({});
+  // Owner ask: a pending vacancy card must be clickable, so Admin reads the
+  // whole posting — description, salary, skills, hiring contact — BEFORE approving.
+  const [openVac, setOpenVac] = useState<Record<string, boolean>>({});
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.rpc('list_app_sync_records', {
@@ -595,17 +602,69 @@ export default function ApprovalsScreen() {
         ) : null}
         {rows?.map((pend) => (
           <View key={pend.id} style={styles.card}>
-            <Text style={styles.cardTitle} numberOfLines={1}>
-              {pend.company ?? 'Company'} • {pend.title ?? 'Vacancy'}
-            </Text>
-            <Text style={styles.cardMeta} numberOfLines={1}>
-              {[pend.hq, pend.location].filter(Boolean).join(' • ')}
-            </Text>
-            <Text style={styles.cardMeta} numberOfLines={1}>
-              Submitted by {pend.submittedBy ?? pend.postedBy ?? 'member'}
-              {pend.submittedByRole ? ` (${pend.submittedByRole})` : ''}
-              {pend.submittedAt ? ` • ${String(pend.submittedAt).slice(0, 10)}` : ''}
-            </Text>
+            <TouchableOpacity
+              activeOpacity={0.75}
+              onPress={() => setOpenVac((prev) => ({ ...prev, [pend.id]: !prev[pend.id] }))}
+              testID={`approval-card-${pend.id}`}
+            >
+              <View style={styles.vacHead}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.cardTitle} numberOfLines={1}>
+                    {pend.company ?? 'Company'} • {pend.title ?? 'Vacancy'}
+                  </Text>
+                  <Text style={styles.cardMeta} numberOfLines={1}>
+                    {[pend.hq, pend.location].filter(Boolean).join(' • ')}
+                  </Text>
+                  <Text style={styles.cardMeta} numberOfLines={1}>
+                    Submitted by {pend.submittedBy ?? pend.postedBy ?? 'member'}
+                    {pend.submittedByRole ? ` (${pend.submittedByRole})` : ''}
+                    {pend.submittedAt ? ` • ${String(pend.submittedAt).slice(0, 10)}` : ''}
+                  </Text>
+                </View>
+                <Text style={dStyles.chevron}>{openVac[pend.id] ? '▾' : '▸'}</Text>
+              </View>
+              <Text style={dStyles.tap}>
+                {openVac[pend.id] ? 'Hide full vacancy details' : 'Tap to read the full vacancy before deciding'}
+              </Text>
+            </TouchableOpacity>
+            {openVac[pend.id] ? (
+              <View style={dStyles.body}>
+                <DetailGroup
+                  title="VACANCY"
+                  rows={[
+                    <DetailRow key="title" label="Role" value={dv(pend.title)} />,
+                    <DetailRow key="company" label="Company" value={dv(pend.company)} />,
+                    <DetailRow key="division" label="Division" value={dv(pend.division)} />,
+                    <DetailRow key="type" label="Job type" value={dv(pend.type)} />,
+                    <DetailRow key="exp" label="Experience" value={dv(pend.exp)} />,
+                    <DetailRow key="ctc" label="CTC / Salary" value={dv(pend.ctc)} />,
+                    <DetailRow key="qual" label="Qualification" value={dv(pend.qual)} />,
+                    <DetailRow key="vac" label="Vacancies" value={dv(pend.vacancies)} />,
+                    <DetailRow
+                      key="loc"
+                      label="Location"
+                      value={[pend.location, pend.hq, pend.state].filter((v) => String(v ?? '').trim()).map((v) => String(v)).join(' • ')}
+                    />,
+                    <DetailRow key="skills" label="Skills" value={dv(pend.skills)} />,
+                    <DetailRow key="perks" label="Perks" value={dv(pend.perks)} />,
+                    <DetailRow key="target" label="Target roles" value={dv(pend.targetRoles)} />,
+                    <DetailRow key="desc" label="Description" value={dv(pend.desc)} />,
+                  ]}
+                />
+                <DetailGroup
+                  title="HIRING CONTACT (goes live on approval)"
+                  rows={[
+                    <DetailRow key="cp" label="Contact person" value={dv(pend.contactPerson)} />,
+                    <DetailRow key="phone" label="Mobile" value={dv(pend.phone || pend.mobile)} />,
+                    <DetailRow key="email" label="Email" value={dv(pend.email)} />,
+                  ]}
+                />
+                <Text style={dStyles.privacy}>
+                  Approve publishes this exactly as written. Reject removes the submission and nothing is
+                  published.
+                </Text>
+              </View>
+            ) : null}
             <View style={styles.actions}>
               <TouchableOpacity
                 disabled={busyId === pend.id}
@@ -690,6 +749,7 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   cardTitle: { fontSize: 15, fontWeight: '900', color: '#0f172a' },
+  vacHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   cardMeta: { fontSize: 12, color: '#64748b', fontWeight: '600' },
   actions: { flexDirection: 'row', gap: 10, marginTop: 8 },
   approve: {
