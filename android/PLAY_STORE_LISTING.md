@@ -191,10 +191,17 @@ added — applicant numbers are never invented, applications still reach the rec
 Smoke coverage went 419 → **469 assertions (0 failures)**, including the corrected fresher rule, the
 reveal-before-apply gate, and “the recruiter panel contains no Apply / Reveal / plan CTA”.
 
-**Build ledger for this delta:** PR **#126** merged → `main` = `80a6d81`; rebuild dispatched
-**run `52896934971`** with `version_code=1030`, `enable_r8=on` (standing instruction: no new version
-code). It supersedes run `52891873019` (five fixes, without this delta) — side-load the APK from the
-NEW run before touching Play, and upload only the NEW `expo-release-bundle` artifact when it finishes.
+**Build ledger for this delta:** PR **#126** + **#127** merged → `main` = `7d68d2a`. Rebuild
+**run `52896934971`** — ✅ **success in 16m32s**, built from `80a6d81`, CI annotations:
+`versionCode=1030 (explicit dispatch override)`, `gradle ran minifyReleaseWithR8 1 time(s)`,
+`deobfuscation file embedded … proguard.map` → **Play deobfuscation warning stays cleared**.
+
+- **`expo-release-bundle` artifact 18303110182** (49.3 MB) ← upload THIS aab
+- `expo-release-apk` artifact **18302332030** (30.1 MB) — side-load check only, never upload
+- `r8-mapping` artifact 18302262089
+
+It supersedes run `52891873019` (the five Recruiter/Admin fixes, without this delta — do not upload
+that aab any more). Side-load the APK from `52896934971` before touching Play.
 
 ### 🔴 1030 MUST BE REBUILT — the five Recruiter/Admin fixes are in `main` but NOT in run `52814839204`
 
