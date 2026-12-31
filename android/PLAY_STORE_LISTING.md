@@ -97,19 +97,16 @@ Fixed: rare sign-in failure for correct logins. Improved Admin payment and ad se
 Login race fixed (no_profile false negative after sign-in). AdMob unit IDs and Razorpay key are now editable from Admin without an app update. Ads self-test wording clarified.
 ```
 
-**1030 / 1.2.11 — USE THIS ONE:**
+**1030 / 1.2.11 — USE THIS ONE (437 chars):**
 
 ```
-Sign-in rebuilt: the "Checking your account…" wait is gone — you land straight on your
-dashboard, Job Seeker or Recruiter, and reopening the app is instant. Recruiters: a vacancy you post
-now shows in Pending Approval immediately, your own listings never hide their contact details from
-you, and you can delete a vacancy you posted. A sent contact-request now blinks until you check it.
+Sign-in rebuilt: no “Checking your account…” wait — you land straight on your dashboard. Job Seekers: the “Complete your profile” warning now checks your saved profile, names exactly what is still missing and disappears when it is filled; Apply unlocks only after the hiring contact is revealed (one real ad or your plan). Recruiters: vacancies show LIVE or PENDING with your request counts, and you can edit or delete your own listings.
 ```
 
-**1030 / 1.2.11 — short variant:**
+**1030 / 1.2.11 — short variant (246 chars):**
 
 ```
-Sign-in rebuilt: no more "Checking your account…" wait — you land straight on your dashboard. Recruiters: posted vacancies appear in Pending Approval at once, your own listings' contacts stay visible to you, you can delete your own vacancy, and a sent contact request blinks until checked.
+Fixed: the “Complete your profile” warning no longer sticks when your profile is full, and now lists exactly what is missing. Apply opens after you reveal the hiring contact. Recruiters can edit their own vacancies and see LIVE vs PENDING status.
 ```
 
 **1029 / 1.2.10 — SUPERSEDED (built, never uploaded):**
@@ -172,6 +169,28 @@ before the rollout button unlocks (or set the same English text for them).
 
 ### 🔴 1027 is live and the login dead-end is STILL happening — root cause found, fixed in 1029
 
+### 🔴 1030 MUST BE REBUILT AGAIN — the three Job Seeker / Recruiter fixes below are NOT in run `52891873019`
+
+| # | Screen | What was wrong / what the new 1030 does |
+|---|---|---|
+| 1 | Job Seeker → Home + My Profile | The “Complete your profile” warning could not switch off. The completeness engine asked for a separate **Year of passing** field that **no screen in the app has ever collected** (the Profile screen only ever asks for it inside an Education entry), so every fresher was reported missing forever, and Home read the record once per cold start. Now the year is accepted from `education[].year` (or a stored top-level year), the check re-runs on **every focus and on pull-to-refresh**, the Job Seeker account is picked explicitly when a login owns several rows, and the banner lists **exactly** what is empty (`Missing: Fresher or Experienced, Year of passing`) instead of truncating to four with “+N more”. A failed read hides the warning instead of nagging. Nothing new became required. |
+| 2 | Job details → Apply | Applying already required the contact to be revealed first, but the prompt was a text message. The CTA itself is now the route: **🔓 Watch Ad to Reveal & Apply** (free) / **🔓 Unlock Contact, then Apply** (plan), one tap plays the real rewarded ad and then continues into the application; **Upgrade Plan** is offered beside it, and the last dead-end “Locked” alert left the screen. Rewarded rewards still have to be EARNED and the plan limit is untouched. |
+| 3 | Recruiter → job details / job cards | A recruiter opening a job saw the Job Seeker page. Recruiters now get their own panel: **● LIVE / ● PENDING** status, their real contact-request counts, and **✏️ Edit / 🗂 Manage** — no Apply, no Reveal Contact, no plan buttons. My Vacancies cards gained the same Edit action plus a counts strip, and Edit opens the vacancy form prefilled. |
+
+Server side of fix 3: new `public.update_own_vacancy(text, text, jsonb)` — **deployed to production**
+(`zrkkjgxgykpnzeginbpq`) and mirrored into `supabase/schema.sql`. Ownership is the vacancy's own
+number against the member's `app_accounts.mobile` (a shared company HR email can never grant an edit),
+the field list is a fixed allowlist (`verified` / `posted` / `postedBy` / `id` / `status` are
+unreachable), blank values are dropped so an edit cannot erase a field, and a number can only move to
+the editor's own account. Verified live in a rolled-back transaction: blank title / blank phone /
+non-allowlist keys → `nothing_to_change`, `12345` → `bad_phone`, another member's number →
+`not_owner`, a real edit → `ok` with `verified`/`posted`/`postedBy`/`id` preserved and `editedAt`
+stamped. Owner ruling: a live edit publishes instantly, **no re-approval**; and **no new count RPC** was
+added — applicant numbers are never invented, applications still reach the recruiter directly.
+
+Smoke coverage went 419 → **469 assertions (0 failures)**, including the corrected fresher rule, the
+reveal-before-apply gate, and “the recruiter panel contains no Apply / Reveal / plan CTA”.
+
 ### 🔴 1030 MUST BE REBUILT — the five Recruiter/Admin fixes are in `main` but NOT in run `52814839204`
 
 The bundle below was built before these changes, so **do not upload it any more**. Dispatch a fresh
@@ -231,7 +250,7 @@ Retry worked. Applied server-side (no build): `jwt_exp` → 86400 s (24 h), reus
 The `pg_notify('pgrst','reload schema')` reload was harmless. SQL/RLS confirmed sound: single
 `SECURITY DEFINER` overload (postgres-owned) bypasses RLS and answers `member/seeker` live.
 
-Release notes: paste the **1030 / 1.2.11** block from §1 (386 chars, short variant 289).
+Release notes: paste the **1030 / 1.2.11** block from §1 (437 chars, short variant 246).
 
 ### 🔴 1029 is built but DO NOT UPLOAD IT — it still has the self-restarting role probe
 

@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
   KeyboardAvoidingView,
@@ -11,14 +11,100 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useAuth } from '@/context/auth';
 import { supabase } from '@/lib/supabase';
 import { colors } from '@/lib/theme';
 import { formatStamp } from '@/lib/format';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { OTHER_ROLE, resolveRole, roleOptionsFor } from '@/lib/jobRoles';
+import { JOB_ROLES, OTHER_ROLE, resolveRole, roleOptionsFor } from '@/lib/jobRoles';
+
+/**
+ * Edit mode (owner ask): a recruiter changes a vacancy THEY posted.
+ *
+ * `?edit=<record_id>&collection=jobs|pending_jobs&live=1`. Saving calls
+ * update_own_vacancy, which re-checks on the server that the record's own contact
+ * number belongs to this member and only accepts the fields below — so a live listing
+ * keeps its verified/approved state and cannot be moved to another member.
+ */
+type EditParams = { edit?: string; collection?: string; live?: string };
+
+/** "Hyderabad - Kukatpally; Bengaluru - Jayanagar" → the form's HQ rows. */
+const hqsFromHq = (hq: string): Hq[] => {
+  const parts = String(hq || '')
+    .split(';')
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .map((p) => {
+      const [city, ...rest] = p.split(' - ');
+      return { city: (city ?? '').trim(), area: rest.join(' - ').trim() };
+    })
+    .filter((h) => h.city);
+  return parts.length > 0 ? parts : [{ city: '', area: '' }];
+};
+
+/** Stored contactPerson is "Name - Manager"; recover both halves. */
+const contactFromStored = (value: string, phone: string): { person: string; type: string; phone: string } => {
+  const [head, ...tail] = String(value || '').split(' - ');
+  const tag = tail.join(' - ').trim().toUpperCase();
+  const type =
+    CONTACT_TYPES.find((c) => c.toUpperCase().startsWith(tag)) ??
+    (CONTACT_TYPES.find((c) => c.toUpperCase() === tag) ?? 'Manager');
+  return { person: (head ?? '').trim(), type, phone };
+};
+
+/** Vacancy payload → editable form. Unknown keys are ignored, not guessed at. */
+const formFromPayload = (p: Record<string, unknown>): Form => {
+  const str = (k: string) => (typeof p[k] === 'string' ? String(p[k]) : p[k] == null ? '' : String(p[k]));
+  const phone = str('phone') || str('mobile');
+  const contact = contactFromStored(str('contactPerson'), phone);
+  const role = str('type');
+  return {
+    company: str('company'),
+    title: str('title') || EMPTY.title,
+    division: str('division'),
+    type: role || EMPTY.type,
+    state: str('state') || EMPTY.state,
+    hqs: hqsFromHq(str('hq') || str('location')),
+    exp: str('exp') || EMPTY.exp,
+    ctc: str('ctc'),
+    vacancies: str('vacancies') || '1',
+    qual: str('qual') || EMPTY.qual,
+    desc: str('desc'),
+    contactType: contact.type,
+    contactPerson: contact.person,
+    phone: contact.phone,
+    email: str('email'),
+    urgent: p.urgent === true || str('urgent') === 'true',
+  };
+};
+
+/** Exactly the keys update_own_vacancy will accept — nothing else leaves the device. */
+type VacancyPatch = Record<string, string | number | boolean | undefined>;
+
+const patchFromForm = (form: Form, otherRole: string): VacancyPatch => {
+  return {
+  company: form.company.trim(),
+  title: form.title.trim() || 'Medical Representative',
+  division: form.division.trim() || `${form.company.trim()} — General Division`,
+  hq: form.hqs
+    .map((h) => (h.area.trim() ? `${h.city.trim()} - ${h.area.trim()}` : h.city.trim()))
+    .filter((c) => c)
+    .join('; '),
+  state: form.state,
+  exp: form.exp,
+  ctc: form.ctc.trim(),
+  qual: form.qual.trim() || 'B.Pharm / B.Sc',
+  type: resolveRole(form.type, otherRole),
+  desc: form.desc.trim(),
+  vacancies: Math.max(1, parseInt(form.vacancies, 10) || 1),
+  contactPerson: `${form.contactPerson.trim().split(' - ')[0].trim()} - ${form.contactType.split(' ')[0]}`,
+  phone: form.phone.trim(),
+    email: form.email.trim().toLowerCase(),
+    urgent: form.urgent,
+  };
+};
 // All 28 states of India (+ Delhi so UT vacancies stay selectable) and All India
 // for multi-state roles — dropdown instead of the old 11-chip shortcut list.
 const STATES = [
@@ -35,6 +121,16 @@ const EXP_OPTIONS = [
 ];
 const CONTACT_TYPES = ['Manager', 'RBM (Regional Business Manager)', 'ZSM (Zonal Sales Manager)', 'HR'];
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** update_own_vacancy answers with a code, so the member is told what actually failed. */
+const EDIT_ERRORS: Record<string, string> = {
+  not_owner: 'Only the recruiter who posted this vacancy can change it.',
+  not_found: 'That vacancy is no longer in your list — it may have been approved or removed.',
+  bad_phone: 'Enter a valid 10-digit contact mobile number (starting 6-9).',
+  nothing_to_change: 'Nothing was changed — every field you edited came back empty.',
+  forbidden: 'This sign-in cannot edit vacancies. Sign in as the Recruiter who posted it.',
+  failed: 'The server did not accept the change. Please try again.',
+};
 
 type Hq = { city: string; area: string };
 
@@ -54,10 +150,21 @@ const EMPTY: Form = {
 
 export default function PostVacancyScreen() {
   const { session } = useAuth();
+  const params = useLocalSearchParams<EditParams>();
+  const editId = String(params.edit ?? '').trim();
+  const editCollection: 'jobs' | 'pending_jobs' = params.collection === 'jobs' ? 'jobs' : 'pending_jobs';
+  const editing = editId.length > 0;
   const [form, setForm] = useState<Form>(EMPTY);
   const [busy, setBusy] = useState(false);
   // only used when Role = Others
   const [otherRole, setOtherRole] = useState('');
+  const [loadingRecord, setLoadingRecord] = useState(editing);
+  // The number this vacancy was loaded with, and the member's own account numbers: an
+  // edit that does not touch the contact keeps the stored value as-is (so an older
+  // listing with an unusual number stays editable), and a listing that is not theirs is
+  // never opened for editing in the first place.
+  const loadedPhoneRef = useRef('');
+  const myNumbersRef = useRef<string[]>([]);
 
   const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((f) => ({ ...f, [key]: value }));
 
@@ -68,6 +175,75 @@ export default function PostVacancyScreen() {
     }));
 
   const addHq = () => setForm((f) => ({ ...f, hqs: [...f.hqs, { city: '', area: '' }] }));
+
+  // Pull the recruiter's own submission into the form. The record is read through the
+  // same RPC the lists use, so an id that is not theirs simply is not there.
+  useEffect(() => {
+    if (!editing) return;
+    let active = true;
+    void (async () => {
+      try {
+        const [mine, records] = await Promise.all([
+          supabase.rpc('list_auth_profiles_for_current_user'),
+          supabase.rpc('list_app_sync_records', { p_collection_key: editCollection }),
+        ]);
+        const own = Array.isArray(mine.data) ? (mine.data as { mobile?: string }[]) : [];
+        myNumbersRef.current = own
+          .map((r) => String(r.mobile ?? '').replace(/\D/g, '').slice(-10))
+          .filter((d) => d.length === 10);
+        if (records.error) throw records.error;
+        const rows = Array.isArray(records.data)
+          ? (records.data as { record_id: string; payload: Record<string, unknown> }[])
+          : [];
+        const row = rows.find((r) => r.record_id === editId);
+        if (!active) return;
+        if (!row) {
+          setLoadingRecord(false);
+          Alert.alert(
+            'Vacancy not found',
+            'It may have been approved, deleted, or it belongs to another posting. Open My Vacancies and pick it again.',
+            [{ text: 'OK', onPress: () => router.back() }],
+          );
+          return;
+        }
+        const loaded = formFromPayload(row.payload ?? {});
+        const storedNumber = String(
+          (row.payload ?? {}).mobile ?? (row.payload ?? {}).phone ?? loaded.phone ?? '',
+        )
+          .replace(/\D/g, '')
+          .slice(-10);
+        // Same identity rule the server applies to the save: the vacancy's own contact
+        // number must be one of this member's account numbers.
+        if (storedNumber.length !== 10 || !myNumbersRef.current.includes(storedNumber)) {
+          setLoadingRecord(false);
+          Alert.alert(
+            'Not your vacancy',
+            'Only the recruiter who posted a vacancy can change it. Open My Vacancies to see your own listings.',
+            [{ text: 'OK', onPress: () => router.back() }],
+          );
+          return;
+        }
+        loadedPhoneRef.current = storedNumber;
+        setForm(loaded);
+        // A stored role outside the standard list is editable as-is (roleOptionsFor
+        // keeps it visible); nothing else needs mapping back into the picker.
+        if (loaded.type && !(JOB_ROLES as readonly string[]).includes(loaded.type) && loaded.type !== OTHER_ROLE) {
+          setOtherRole('');
+        }
+        setLoadingRecord(false);
+      } catch (e) {
+        if (!active) return;
+        setLoadingRecord(false);
+        Alert.alert(
+          'Could not load this vacancy',
+          e instanceof Error ? e.message : 'Please try again, or delete and post it again instead.',
+        );
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [editing, editId, editCollection]);
 
   const removeHq = (index: number) =>
     setForm((f) => ({ ...f, hqs: f.hqs.filter((_, i) => i !== index) }));
@@ -87,6 +263,33 @@ export default function PostVacancyScreen() {
     }
     setBusy(true);
     try {
+      // ── EDIT MODE: change the recruiter's own posting, then leave ────────────────
+      if (editing) {
+        const patch = patchFromForm(form, otherRole);
+        const tappedNumber = String(patch.phone ?? '').replace(/\D/g, '').slice(-10);
+        if (loadedPhoneRef.current && tappedNumber === loadedPhoneRef.current) {
+          // The hiring number is unchanged, so it is left exactly as stored — the contact
+          // stays the ownership key and can never be moved to another member.
+          delete patch.phone;
+          delete patch.mobile;
+        }
+        const { data, error } = await supabase.rpc('update_own_vacancy', {
+          p_collection_key: editCollection,
+          p_record_id: editId,
+          p_patch: patch,
+        });
+        if (error) throw new Error(error.message);
+        const result = String(data ?? 'failed');
+        if (result !== 'ok') throw new Error(EDIT_ERRORS[result] ?? 'The server did not accept the change.');
+        Alert.alert(
+          'Vacancy updated ✅',
+          editCollection === 'jobs'
+            ? 'Saved — the live listing now shows your changes.'
+            : 'Saved — it still goes LIVE after Admin (M Divakar Reddy) approves it.',
+          [{ text: 'OK', onPress: () => router.back() }],
+        );
+        return;
+      }
       const { data: profiles } = await supabase.rpc('list_auth_profiles_for_current_user');
       const own = Array.isArray(profiles) && profiles.length > 0 ? (profiles[0] as { role: string; name: string }) : null;
       const posterRole = own?.role === 'seeker' ? 'seeker' : own?.role === 'recruiter' ? 'recruiter' : 'seeker';
@@ -151,7 +354,7 @@ export default function PostVacancyScreen() {
     } finally {
       setBusy(false);
     }
-  }, [form, session?.user.email]);
+  }, [form, otherRole, editing, editId, editCollection, session?.user.email]);
 
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
@@ -159,18 +362,30 @@ export default function PostVacancyScreen() {
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn} hitSlop={10}>
           <Text style={styles.backGlyph}>‹</Text>
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Post a Vacancy</Text>
+        <Text style={styles.headerTitle}>{editing ? 'Edit Vacancy' : 'Post a Vacancy'}</Text>
         <View style={styles.headerBadge}>
-          <Text style={styles.headerBadgeText}>FREE</Text>
+          <Text style={styles.headerBadgeText}>{editing ? 'EDIT' : 'FREE'}</Text>
         </View>
       </View>
 
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
           <Text style={styles.intro}>
-            Submit free — every vacancy goes LIVE only after Admin approval by M Divakar Reddy. No Job
-            Seeker plan is needed to post.
+            {editing
+              ? 'Fix any field and save — this is your own vacancy, so it stays yours. Admin approval is not repeated for a live listing.'
+              : 'Submit free — every vacancy goes LIVE only after Admin approval by M Divakar Reddy. No Job Seeker plan is needed to post.'}
           </Text>
+          {editing ? (
+            <View style={styles.editNotice}>
+              <Text style={styles.editNoticeText}>
+                Editing {editCollection === 'jobs' ? 'a LIVE vacancy' : 'a submission awaiting approval'} •
+                only you can change it
+              </Text>
+            </View>
+          ) : null}
+          {loadingRecord ? (
+            <Text style={styles.intro}>Loading your vacancy…</Text>
+          ) : null}
 
           <Field label="Company Name *" value={form.company} onChangeText={(t) => set('company', t)} placeholder="e.g. Sun Pharma" />
           <Field label="Job Title" value={form.title} onChangeText={(t) => set('title', t)} placeholder="Medical Representative" />
@@ -274,11 +489,19 @@ export default function PostVacancyScreen() {
             </View>
           </View>
 
-          <TouchableOpacity disabled={busy} onPress={() => void submit()} style={[styles.cta, busy && { opacity: 0.6 }]}>
-            <Text style={styles.ctaText}>{busy ? 'Submitting…' : 'Submit for Admin Approval'}</Text>
+          <TouchableOpacity
+            disabled={busy || loadingRecord}
+            onPress={() => void submit()}
+            style={[styles.cta, (busy || loadingRecord) && { opacity: 0.6 }]}
+          >
+            <Text style={styles.ctaText}>
+              {busy ? 'Saving…' : editing ? 'Save Changes' : 'Submit for Admin Approval'}
+            </Text>
           </TouchableOpacity>
           <Text style={styles.note}>
-            Contact details stay masked from Job Seekers until Admin approves and the reveal rules apply.
+            {editing
+              ? 'The approved listing keeps its ✓ Verified status; only the vacancy fields you can see here are replaced.'
+              : 'Contact details stay masked from Job Seekers until Admin approves and the reveal rules apply.'}
           </Text>
           <View style={{ height: 44 }} />
         </ScrollView>
@@ -424,5 +647,7 @@ const styles = StyleSheet.create({
   urgentRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#fff7ed', borderColor: '#fed7aa', borderWidth: 1, borderRadius: 12, padding: 12 },
   cta: { backgroundColor: '#0284c7', borderRadius: 999, paddingVertical: 15, alignItems: 'center', marginTop: 8 },
   ctaText: { color: '#fff', fontSize: 15, fontWeight: '900' },
+  editNotice: { backgroundColor: '#eff6ff', borderWidth: 1, borderColor: '#bfdbfe', borderRadius: 10, padding: 10, marginTop: 2 },
+  editNoticeText: { fontSize: 11.5, fontWeight: '800', color: '#1d4ed8' },
   note: { fontSize: 11.5, color: '#94a3b8', textAlign: 'center', lineHeight: 16, fontWeight: '600' },
 });

@@ -341,8 +341,11 @@ export default function RecruitersScreen() {
         <View style={styles.card}>
           <View style={styles.cardHead}>
             <Text style={styles.cardTitle}>📋 My Vacancies</Text>
-            <TouchableOpacity onPress={() => router.push({ pathname: '/recruiter-vacancies', params: { tab: 'pending' } })} hitSlop={8}>
-              <Text style={styles.seeAll}>View all ›</Text>
+            <TouchableOpacity
+              onPress={() => router.push({ pathname: '/recruiter-vacancies', params: { tab: 'pending' } })}
+              hitSlop={8}
+            >
+              <Text style={styles.seeAll}>🗂 Manage all ›</Text>
             </TouchableOpacity>
           </View>
           {myPending.length === 0 ? (
@@ -365,6 +368,25 @@ export default function RecruitersScreen() {
                       {live ? 'LIVE' : 'PENDING'}
                     </Text>
                   </View>
+                  {/* Recruiter card actions (owner fix 3): their own vacancy, so Edit and
+                      Manage — never the Apply / Reveal-contact buttons a Job Seeker sees. */}
+                  <TouchableOpacity
+                    style={styles.vacEdit}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    testID={'edit-vacancy-' + String(row.id)}
+                    onPress={() =>
+                      router.push({
+                        pathname: '/post-vacancy',
+                        params: {
+                          edit: String(row.id ?? ''),
+                          collection: live ? 'jobs' : 'pending_jobs',
+                          live: live ? '1' : '0',
+                        },
+                      })
+                    }
+                  >
+                    <Text style={styles.vacEditText}>✏️ Edit</Text>
+                  </TouchableOpacity>
                 </View>
               );
             })
@@ -380,9 +402,18 @@ export default function RecruitersScreen() {
             </TouchableOpacity>
           ) : null}
           {myLiveJobs.length > 0 ? (
-            <Text style={styles.liveNote}>
-              ✅ {myLiveJobs.length} approved {myLiveJobs.length === 1 ? 'vacancy is' : 'vacancies are'} LIVE now.
-            </Text>
+            <TouchableOpacity
+              onPress={() => router.push({ pathname: '/recruiter-vacancies', params: { tab: 'live' } })}
+              hitSlop={6}
+            >
+              <Text style={styles.liveNote}>
+                ✅ {myLiveJobs.length} approved {myLiveJobs.length === 1 ? 'vacancy is' : 'vacancies are'} LIVE
+                now • tap to open
+                {contactRequests.length > 0
+                  ? ` • ${contactRequests.filter((r) => r.request_status === 'pending').length} contact request(s) awaiting Admin`
+                  : ''}
+              </Text>
+            </TouchableOpacity>
           ) : null}
         </View>
 
@@ -506,6 +537,15 @@ const styles = StyleSheet.create({
   vacRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 6, borderTopWidth: StyleSheet.hairlineWidth, borderColor: '#f1f5f9' },
   vacTitle: { fontSize: 13.5, fontWeight: '800', color: '#0f172a' },
   vacSub: { fontSize: 11, fontWeight: '600', color: '#64748b', marginTop: 1 },
+  vacEdit: {
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#bae6fd',
+    backgroundColor: '#f0f9ff',
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+  },
+  vacEditText: { color: '#0369a1', fontSize: 10.5, fontWeight: '900' },
   vacBadge: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
   vacBadgeText: { fontSize: 10, fontWeight: '900' },
   liveNote: { fontSize: 12, fontWeight: '700', color: '#15803d' },

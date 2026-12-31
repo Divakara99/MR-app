@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { profileStatus } from '@/lib/profile';
+import { pickSeekerAccount, profileStatus } from '@/lib/profile';
 import {
   greetSir,
   mailtoUrl,
@@ -8,7 +8,7 @@ import {
   seekerToHrMessage,
   waUrl,
 } from '@/lib/contact';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
   ActivityIndicator,
@@ -176,8 +176,15 @@ export default function JobDetailsScreen() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [appliedMap, setAppliedMap] = useState<AppliedMap>({});
   const [adBusy, setAdBusy] = useState(false);
+  // A reveal earned moments ago is true for THIS interaction even though the state above
+  // has not re-rendered yet — without it, "Watch Ad to Reveal & Apply" would need two taps.
+  const revealedRef = useRef(false);
   const [applyBusy, setApplyBusy] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
+  // Recruiter view data (owner fix 3): the recruiter's own request/candidate counts,
+  // loaded only when a recruiter opens the page.
+  const [hasRecruiterAccount, setHasRecruiterAccount] = useState(false);
+  const [recruiterStats, setRecruiterStats] = useState<{ requests: number; candidates: number } | null>(null);
   const insets = useSafeAreaInsets();
   const [ready, setReady] = useState(false);
 
@@ -191,18 +198,50 @@ export default function JobDetailsScreen() {
     setDaily(access);
     setTierInfo(tier);
     setAppliedMap(appliedList);
-    if (Array.isArray(profiles.data) && profiles.data.length > 0) {
-      setProfile(profiles.data[0] as Profile);
+    const rows = Array.isArray(profiles.data) ? (profiles.data as Profile[]) : [];
+    if (rows.length > 0) {
+      // An auth user can hold more than one account row. The Job Seeker row is the one
+      // whose profile gates applying, so evaluate THAT one (pickSeekerAccount falls back
+      // to the first row for a Recruiter-only member, which keeps owner detection
+      // working for their own vacancies).
+      setProfile(pickSeekerAccount(rows) ?? rows[0]);
     }
+    setHasRecruiterAccount(rows.some((r) => r && r.role === 'recruiter'));
     if (session?.user.id) {
       setIsAdmin(await checkIsAdmin(session.user.id));
     }
     setReady(true);
   }, [session?.user.id]);
 
+  /**
+   * Recruiter panels (owner fix 3): the numbers a recruiter is shown are ones the app
+   * already owns — their own contact requests and the anonymous candidate pool. Both
+   * come from existing recruiter RPCs, and a failure simply leaves the panel without a
+   * count rather than showing a wrong one.
+   */
+  const loadRecruiterStats = useCallback(async () => {
+    const [reqs, cands] = await Promise.allSettled([
+      supabase.rpc('list_recruiter_contact_requests'),
+      supabase.rpc('list_anonymous_candidate_profiles'),
+    ]);
+    const len = (r: PromiseSettledResult<unknown>) => {
+      const data = r.status === 'fulfilled' ? (r.value as { data?: unknown[] }).data : undefined;
+      return Array.isArray(data) ? data.length : null;
+    };
+    const requests = len(reqs);
+    const candidates = len(cands);
+    if (requests === null && candidates === null) return;
+    setRecruiterStats({ requests: requests ?? 0, candidates: candidates ?? 0 });
+  }, []);
+
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (role !== 'recruiter') return;
+    void loadRecruiterStats();
+  }, [role, loadRecruiterStats]);
 
   useEffect(() => {
     let active = true;
@@ -268,8 +307,23 @@ export default function JobDetailsScreen() {
   const extras = daily.extraReveals[job.id] ?? {};
   const companyVisible = accessKind !== 'extra' || revealedNow || isOwner || Boolean(extras.company);
   const contactVisible = revealedNow || isOwner || Boolean(extras.phone);
+  // Rendering uses the state; a continuation started inside the same tap also honours the
+  // reveal recorded in the ref.
+  const contactReady = contactVisible || revealedRef.current;
 
-  const recruiterBlocked = profile?.role === 'recruiter';
+  // The signed-in member role is authoritative (the gate-free sign-in resolves it before
+  // any screen renders); the account rows are only a fallback while it is unknown.
+  const isRecruiterView =
+    role === 'recruiter' || (role == null && (profile?.role === 'recruiter' || hasRecruiterAccount));
+  const recruiterBlocked = isRecruiterView;
+  // Owner fix 2: applying is only possible AFTER the hiring contact has been revealed —
+  // by a real rewarded ad, or by the plan's included reveals. 'locked' means today's
+  // free route cannot open this job at all, so the plan upgrade is the honest answer.
+  const applyState: 'ready' | 'reveal' | 'locked' = contactVisible
+    ? 'ready'
+    : accessKind === 'hidden'
+      ? 'locked'
+      : 'reveal';
   const appliedCh = appliedMap[job.id] ?? {};
   const appliedWa = Boolean(appliedCh.whatsapp);
   const appliedMail = Boolean(appliedCh.email);
@@ -295,6 +349,7 @@ export default function JobDetailsScreen() {
   };
 
   const grantContact = () => {
+    revealedRef.current = true;
     const nextUnlocks = daily.dailyUnlocks + 1;
     persistDaily({
       ...daily,
@@ -321,18 +376,29 @@ export default function JobDetailsScreen() {
   };
 
   /** PAKKA REAL: free unlock plays a real AdMob rewarded video. No fake video, no sponsored placeholder. */
-  const unlockContact = async () => {
+  const unlockContact = async (afterRevealed?: () => void) => {
     if (revealedNow) return;
     if (recruiterBlocked) {
       Alert.alert('Job Seeker account only', 'Recruiters cannot open hiring contacts. Use the Candidates List instead.');
       return;
     }
     if (accessKind === 'hidden') {
-      Alert.alert('Locked', 'Complete today’s 3 Free unlocks to open the 7 extra jobs.');
+      Alert.alert(
+        'Reveal used up for this job today',
+        'Free accounts open 3 full contacts a day before the 7 extra jobs unlock. A Starter or Pro plan reveals direct contacts on every job — no ad, no waiting until tomorrow.',
+        [
+          { text: 'Not now', style: 'cancel' },
+          { text: 'Upgrade Plan', onPress: () => router.push('/(tabs)/plans') },
+        ],
+      );
       return;
     }
     if (isAdmin) {
       grantContact();
+      if (afterRevealed) {
+        afterRevealed();
+        return;
+      }
       Alert.alert('👑 Admin access', 'Contact revealed — no ad, no unlock used.');
       return;
     }
@@ -348,6 +414,11 @@ export default function JobDetailsScreen() {
         return;
       }
       grantContact();
+      if (afterRevealed) {
+        // The tap was "Watch Ad to Reveal & Apply" — keep going into the application.
+        afterRevealed();
+        return;
+      }
       const left = Math.max(0, FREE_DAILY_JOB_LIMIT - (freeUnlockedCount + 1));
       Alert.alert(
         'Contact unlocked 🎉',
@@ -364,6 +435,10 @@ export default function JobDetailsScreen() {
       return;
     }
     grantContact();
+    if (afterRevealed) {
+      afterRevealed();
+      return;
+    }
     const left = limit - (daily.dailyUnlocks + 1);
     Alert.alert(
       'Contact revealed!',
@@ -547,20 +622,33 @@ export default function JobDetailsScreen() {
       );
       return;
     }
-    if (accessKind === 'hidden') {
-      Alert.alert('Locked', 'This job opens after today’s Free access step is complete.');
-      return;
-    }
-    if (!contactVisible) {
-      // Applying requires the hiring contact to be revealed first.
+    if (accessKind === 'hidden' && !contactReady) {
+      // Free route exhausted — the honest next step is a plan, not a dead message.
       Alert.alert(
-        'Reveal contact first',
-        'You can apply only after the hiring contact is revealed — this keeps applications genuine.',
+        'Apply is locked on this job',
+        'Free accounts open 3 full contacts a day before the 7 extra jobs unlock. A Starter or Pro plan reveals direct contacts on every job — and Apply opens the moment the contact is revealed.',
         [
           { text: 'Not now', style: 'cancel' },
+          { text: 'Upgrade Plan', onPress: () => router.push('/(tabs)/plans') },
+        ],
+      );
+      return;
+    }
+    if (!contactReady) {
+      // Applying requires the hiring contact to be revealed first — and this prompt IS
+      // the way to do it (real rewarded ad, or the plan's included reveal), so the
+      // member is never left on a dead message.
+      Alert.alert(
+        'Reveal the contact before applying',
+        tier === 'free'
+          ? `Apply opens once the hiring contact is revealed — watch ONE real rewarded ad and your application goes straight through. ${Math.max(0, FREE_DAILY_JOB_LIMIT - freeUnlockedCount)}/3 Free unlocks left today.`
+          : 'Apply opens once the hiring contact is revealed — your plan includes direct reveals, no ad needed.',
+        [
+          { text: 'Not now', style: 'cancel' },
+          { text: 'Upgrade Plan', onPress: () => router.push('/(tabs)/plans') },
           {
             text: tier === 'free' ? 'Watch Real Ad & Reveal' : 'Reveal Contact',
-            onPress: () => void unlockContact(),
+            onPress: () => void unlockContact(() => void onApply(channel)),
           },
         ],
       );
@@ -617,6 +705,27 @@ export default function JobDetailsScreen() {
     setSendOpen(true);
   };
 
+  /**
+   * The Apply CTA while the contact is still hidden: reveal first, then apply — the same
+   * rewarded-ad / plan routes the Contact section uses, so there is no second thing to
+   * discover. When today's free route cannot open this job at all, the honest next step
+   * is the plan screen instead of a dead button.
+   */
+  const revealThenApply = () => {
+    if (accessKind === 'hidden') {
+      Alert.alert(
+        'Complete today’s Free unlocks first',
+        'Free accounts open 3 full contacts a day before the 7 extra jobs unlock. A Starter or Pro plan reveals direct contacts on every job instead.',
+        [
+          { text: 'Not now', style: 'cancel' },
+          { text: 'Upgrade Plan', onPress: () => router.push('/(tabs)/plans') },
+        ],
+      );
+      return;
+    }
+    void unlockContact(() => void onApply());
+  };
+
   const unlockBtnLabel = adBusy
     ? 'Loading real ad…'
     : tier === 'free'
@@ -628,7 +737,9 @@ export default function JobDetailsScreen() {
       <Header
         title="Job Details"
         onBack={() => router.back()}
-        rightElement={<BookmarkButton saved={saved} onPress={onToggleSave} />}
+        rightElement={
+          isRecruiterView ? undefined : <BookmarkButton saved={saved} onPress={onToggleSave} />
+        }
         onShare={() => void shareJob(job)}
       />
 
@@ -650,7 +761,7 @@ export default function JobDetailsScreen() {
         ) : null}
         <View style={styles.heroCard}>
           <Text style={styles.heroTitle}>{job.title || 'Pharma vacancy'}</Text>
-          {companyVisible ? (
+          {companyVisible || isRecruiterView ? (
             <Text style={styles.heroCompany}>{job.company}</Text>
           ) : (
             <View style={styles.lockedCompany}>
@@ -710,7 +821,98 @@ export default function JobDetailsScreen() {
           ) : null}
         </Section>
 
-        {/* CONTACT — locked behind REAL AdMob rewarded ad for Free users */}
+        {/* ── RECRUITER VIEW (owner fix 3) ─────────────────────────────────────────
+            Recruiters post vacancies, they do not apply to them. A recruiter opening a
+            job therefore gets their own listing status, their own request counts and
+            their own actions — never the Apply / Reveal-contact / plan CTA a Job Seeker
+            sees. Nothing here touches the seeker flow, which renders untouched below. */}
+        {isRecruiterView ? (
+          <Section title={isOwner ? 'Your vacancy' : 'Recruiter view'}>
+            {isOwner ? (
+              <>
+                <View style={styles.recStatusRow}>
+                  <View style={[styles.recStatusChip, job.verified ? styles.recStatusLive : styles.recStatusPending]}>
+                    <Text style={styles.recStatusText}>{job.verified ? '● LIVE' : '● PENDING'}</Text>
+                  </View>
+                  <Text style={styles.recStatusNote}>
+                    {job.verified
+                      ? 'Published — Job Seekers can see and apply to this listing.'
+                      : 'Waiting for Admin approval by M Divakar Reddy — Job Seekers cannot see it yet.'}
+                  </Text>
+                </View>
+                {job.posted === 'Pending approval' || !job.verified ? null : (
+                  <MetaRow label="Posted" value={fmtPostedDate(job) || '—'} />
+                )}
+                <MetaRow label="Openings" value={job.vacancies ? String(job.vacancies) : ''} />
+                <MetaRow label="Your contact requests" value={recruiterStats ? `${recruiterStats.requests} sent` : ''} />
+                <MetaRow label="Anonymous candidates" value={recruiterStats ? `${recruiterStats.candidates} in the pool` : ''} />
+                <Text style={styles.recFoot}>
+                  Applications reach you directly on the phone and email you listed — the app does not
+                  sit between you and the candidate, so there is no applicant count to inflate.
+                </Text>
+                <View style={styles.recActions}>
+                  <TouchableOpacity
+                    style={styles.recBtn}
+                    activeOpacity={0.85}
+                    testID="recruiter-edit-vacancy"
+                    onPress={() =>
+                      router.push({ pathname: '/post-vacancy', params: { edit: job.id, collection: 'jobs', live: '1' } })
+                    }
+                  >
+                    <Text style={styles.recBtnText}>✏️ Edit vacancy</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.recBtnGhost}
+                    activeOpacity={0.85}
+                    testID="recruiter-manage-vacancies"
+                    onPress={() => router.push({ pathname: '/recruiter-vacancies', params: { tab: 'live' } })}
+                  >
+                    <Text style={styles.recBtnGhostText}>🗂 Manage</Text>
+                  </TouchableOpacity>
+                </View>
+                <View style={styles.recActions}>
+                  <TouchableOpacity
+                    style={styles.recBtnGhost}
+                    activeOpacity={0.85}
+                    onPress={() => router.push('/recruiter-contact-requests')}
+                  >
+                    <Text style={styles.recBtnGhostText}>🔐 Contact requests</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.recBtnGhost}
+                    activeOpacity={0.85}
+                    onPress={() => router.push('/candidates')}
+                  >
+                    <Text style={styles.recBtnGhostText}>👥 Candidates</Text>
+                  </TouchableOpacity>
+                </View>
+              </>
+            ) : (
+              <View style={styles.lockBox}>
+                <Text style={styles.lockEmoji}>🧾</Text>
+                <Text style={styles.lockTitle}>This is another member’s listing</Text>
+                <Text style={styles.lockText}>
+                  Recruiters post vacancies instead of applying to them, so hiring contacts are not
+                  revealed on the recruiter view. Manage your own listings from My Vacancies.
+                </Text>
+                <TouchableOpacity
+                  style={styles.recBtn}
+                  activeOpacity={0.85}
+                  onPress={() => router.push({ pathname: '/recruiter-vacancies', params: { tab: 'live' } })}
+                >
+                  <Text style={styles.recBtnText}>🗂 My Vacancies</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.upgradeRow} activeOpacity={0.8} onPress={() => router.push('/post-vacancy')}>
+                  <Text style={styles.upgradeText}>➕ Post a new vacancy ›</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </Section>
+        ) : null}
+
+        {/* CONTACT — locked behind REAL AdMob rewarded ad for Free users (Job Seekers only) */}
+        {!isRecruiterView ? (
+          <>
         <Section title="Hiring Contact">
           {accessKind === 'hidden' && !contactVisible ? (
             <View style={styles.lockBox}>
@@ -785,8 +987,45 @@ export default function JobDetailsScreen() {
           )}
         </Section>
 
-        {/* APPLY — one real AdMob interstitial for every plan */}
+        {/* APPLY — one real AdMob interstitial for every plan. It only unlocks once the
+            hiring contact has been revealed (owner fix 2); the locked CTA runs the same
+            rewarded-ad / plan reveal the Contact section offers. */}
         <Section title="Apply">
+          {applyState !== 'ready' ? (
+            <>
+              <TouchableOpacity
+                disabled={adBusy}
+                onPress={revealThenApply}
+                style={[styles.applyBtn, styles.applyBtnLocked, adBusy && { opacity: 0.7 }]}
+                activeOpacity={0.85}
+                testID="apply-reveal-first"
+              >
+                {adBusy ? <ActivityIndicator color="#fff" /> : null}
+                <Text style={styles.applyBtnText}>
+                  {adBusy
+                    ? 'Loading real ad…'
+                    : applyState === 'locked'
+                      ? '🔒 Today’s Free unlocks are used up'
+                      : tier === 'free'
+                        ? '🔓 Watch Ad to Reveal & Apply'
+                        : '🔓 Unlock Contact, then Apply'}
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.upgradeRow}
+                activeOpacity={0.8}
+                testID="apply-upgrade-plan"
+                onPress={() => router.push('/(tabs)/plans')}
+              >
+                <Text style={styles.upgradeText}>
+                  {applyState === 'locked'
+                    ? 'Upgrade Plan — direct contact reveals on every job ›'
+                    : 'Or upgrade your plan — direct reveal, no ad needed ›'}
+                </Text>
+              </TouchableOpacity>
+            </>
+          ) : (
+            <>
           <TouchableOpacity
             disabled={applyBusy}
             onPress={() => void onApply()}
@@ -822,12 +1061,16 @@ export default function JobDetailsScreen() {
               ) : null}
             </View>
           ) : null}
+            </>
+          )}
           <Text style={styles.contactHint}>
             {contactVisible
               ? 'Contact revealed — tap Apply and choose WhatsApp or Gmail. You can send through BOTH channels; each is tracked separately. One real ad plays first.'
-              : 'Reveal the hiring contact first, then Apply shows the WhatsApp / Gmail choice with your message prefilled.'}
+              : 'Apply unlocks as soon as the hiring contact is revealed — this keeps applications genuine and makes sure the recruiter receives your full profile.'}
           </Text>
         </Section>
+          </>
+        ) : null}
 
         {job.perks.length > 0 ? (
           <Section title="Perks">
@@ -842,10 +1085,16 @@ export default function JobDetailsScreen() {
         <Text style={styles.postedBy}>
           Posted by {postedByName} • {postedByRole}
         </Text>
-        <Text style={styles.postedBy}>
-          {freeUnlockedCount}/{FREE_DAILY_JOB_LIMIT} Free unlocks today
-          {tier !== 'free' ? ` • ${tier === 'pro' ? 'Pro' : 'Starter'} plan active` : ''}
-        </Text>
+        {!isRecruiterView ? (
+          <Text style={styles.postedBy}>
+            {freeUnlockedCount}/{FREE_DAILY_JOB_LIMIT} Free unlocks today
+            {tier !== 'free' ? ` • ${tier === 'pro' ? 'Pro' : 'Starter'} plan active` : ''}
+          </Text>
+        ) : (
+          <Text style={styles.postedBy}>
+            Recruiter view • {isOwner ? 'your own listing' : 'another member’s listing'}
+          </Text>
+        )}
 
         {/* Real AdMob banner, last in the scroll — never over the Apply CTA. */}
         <BannerAd variant="inline" testID="banner-job-detail" />
@@ -1111,6 +1360,34 @@ const styles = StyleSheet.create({
   },
   applyBtnDone: { backgroundColor: '#059669' },
   applyBtnText: { color: '#fff', fontSize: 16, fontWeight: '900' },
+  applyBtnLocked: { backgroundColor: '#0f172a' },
+  upgradeRow: { alignItems: 'center', paddingVertical: 8 },
+  upgradeText: { color: colors.primary, fontSize: 12.5, fontWeight: '900' },
+  recStatusRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 2 },
+  recStatusChip: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
+  recStatusLive: { backgroundColor: '#dcfce7' },
+  recStatusPending: { backgroundColor: '#fef3c7' },
+  recStatusText: { fontSize: 10.5, fontWeight: '900', color: '#0f172a' },
+  recStatusNote: { flex: 1, fontSize: 11.5, fontWeight: '700', color: '#475569', lineHeight: 16 },
+  recFoot: { fontSize: 11, fontWeight: '600', color: '#64748b', lineHeight: 16 },
+  recActions: { flexDirection: 'row', gap: 10, marginTop: 6 },
+  recBtn: {
+    flex: 1,
+    backgroundColor: '#0284c7',
+    borderRadius: 999,
+    paddingVertical: 12,
+    alignItems: 'center',
+  },
+  recBtnText: { color: '#fff', fontSize: 12.5, fontWeight: '900' },
+  recBtnGhost: {
+    flex: 1,
+    borderWidth: 1.5,
+    borderColor: '#0284c7',
+    borderRadius: 999,
+    paddingVertical: 12,
+    alignItems: 'center',
+  },
+  recBtnGhostText: { color: '#0284c7', fontSize: 12.5, fontWeight: '900' },
   sendWrap: { flex: 1, justifyContent: 'flex-end' },
   sendBackdrop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(2,6,23,0.55)' },
   sendSheet: {

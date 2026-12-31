@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   FlatList,
@@ -19,7 +19,7 @@ import { SkeletonList } from '@/components/Skeleton';
 import { Image } from 'react-native';
 import { useJobs } from '@/context/jobs';
 import { supabase } from '@/lib/supabase';
-import { profileStatus } from '@/lib/profile';
+import { missingRequiredLabels, pickSeekerAccount } from '@/lib/profile';
 import { FilterButton } from '@/components/FilterButton';
 import { loadBookmarks, saveBookmarks, toggleBookmark } from '@/lib/bookmarks';
 import {
@@ -124,40 +124,45 @@ export default function JobFeedScreen() {
     void loadBookmarks().then(setBookmarks);
   }, []);
 
-  useEffect(() => {
-    let active = true;
-    void (async () => {
-      try {
-        const { data } = await supabase.rpc('list_auth_profiles_for_current_user');
-        if (!active) return;
-        const rows = Array.isArray(data) ? (data as Record<string, unknown>[]) : [];
-        if (rows.length === 0) {
-          setGaps([]);
-          return;
-        }
-        const me = rows[0] as {
-          role?: string;
-          name?: string;
-          mobile?: string;
-          email?: string;
-          profile?: Record<string, unknown>;
-        };
-        if (me.role !== 'seeker') {
-          setGaps([]);
-          return;
-        }
-        setGaps(
-          profileStatus(me.profile ?? {}, { name: me.name, mobile: me.mobile, email: me.email })
-            .blockingGaps.map((g) => g.label),
-        );
-      } catch {
-        if (active) setGaps([]);
+  /**
+   * Re-read the SAVED profile from Supabase. Owner fix: this used to run once per mount,
+   * so filling the fields and coming back to Home kept showing "Complete your profile".
+   * It now runs on every focus (tab switch, back-navigation) and on pull-to-refresh, and
+   * it evaluates the member's Job Seeker row even when that auth user also owns a
+   * Recruiter account (rows are ordered by creation, so rows[0] was not always it).
+   */
+  const loadGaps = useCallback(async () => {
+    try {
+      const { data } = await supabase.rpc('list_auth_profiles_for_current_user');
+      const rows = Array.isArray(data) ? (data as Record<string, unknown>[]) : [];
+      if (rows.length === 0) {
+        setGaps([]);
+        return;
       }
-    })();
-    return () => {
-      active = false;
-    };
+      const me = pickSeekerAccount(rows) as {
+        role?: string;
+        name?: string;
+        mobile?: string;
+        email?: string;
+        profile?: Record<string, unknown>;
+      } | null;
+      if (!me || me.role !== 'seeker') {
+        setGaps([]);
+        return;
+      }
+      setGaps(missingRequiredLabels(me.profile ?? {}, { name: me.name, mobile: me.mobile, email: me.email }));
+    } catch {
+      // A failed read must never nag the member about fields that may well be filled —
+      // the banner stays hidden until the server answers.
+      setGaps([]);
+    }
   }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      void loadGaps();
+    }, [loadGaps]),
+  );
 
   const onToggleSave = useCallback((job: Job) => {
     setBookmarks((prev) => {
@@ -328,18 +333,26 @@ export default function JobFeedScreen() {
         </View>
       </View>
 
+      {/* Only ever rendered when a REQUIRED field is genuinely missing, and it names
+          exactly which ones — never a generic warning, and nothing once complete. */}
       {gaps && gaps.length > 0 ? (
         <TouchableOpacity
           style={styles.profilePrompt}
           activeOpacity={0.85}
           onPress={() => router.push('/my-profile')}
+          testID="profile-complete-prompt"
         >
           <Text style={styles.profilePromptGlyph}>📝</Text>
           <View style={{ flex: 1 }}>
-            <Text style={styles.profilePromptTitle}>Complete your profile to get shortlisted</Text>
-            <Text style={styles.profilePromptText} numberOfLines={2}>
-              Missing: {gaps.slice(0, 4).join(', ')}
-              {gaps.length > 4 ? ` +${gaps.length - 4} more` : ''}
+            <Text style={styles.profilePromptTitle}>
+              Complete your profile to get shortlisted
+            </Text>
+            <Text style={styles.profilePromptText}>
+              Missing: {gaps.join(', ')}
+            </Text>
+            <Text style={styles.profilePromptSub}>
+              {gaps.length} required field{gaps.length === 1 ? '' : 's'} still empty on your saved
+              profile.
             </Text>
           </View>
           <Text style={styles.profilePromptCta}>Fill now ›</Text>
@@ -362,7 +375,12 @@ export default function JobFeedScreen() {
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
-            onRefresh={() => void refresh()}
+            onRefresh={() => {
+              // A pull-to-refresh re-checks the feed AND the saved profile, so a member
+              // who just filled the fields in Profile sees the banner disappear here.
+              void loadGaps();
+              void refresh();
+            }}
             colors={[colors.primary]}
             tintColor={colors.primary}
           />
@@ -568,7 +586,8 @@ const styles = StyleSheet.create({
   },
   profilePromptGlyph: { fontSize: 20 },
   profilePromptTitle: { fontSize: 13, fontWeight: '900', color: '#92400e' },
-  profilePromptText: { fontSize: 11.5, fontWeight: '600', color: '#b45309', marginTop: 1, lineHeight: 15 },
+  profilePromptText: { fontSize: 11.5, fontWeight: '700', color: '#b45309', marginTop: 1, lineHeight: 15 },
+  profilePromptSub: { fontSize: 10, fontWeight: '600', color: '#92400e', opacity: 0.85, marginTop: 2 },
   profilePromptCta: { fontSize: 12, fontWeight: '900', color: colors.primary },
   safe: { flex: 1, backgroundColor: colors.background },
   header: {

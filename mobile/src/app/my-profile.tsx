@@ -14,7 +14,7 @@ import {
 import { router } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/context/auth';
-import { profileStatus } from '@/lib/profile';
+import { missingRequiredLabels, profileStatus } from '@/lib/profile';
 import { readMemberCache, writeMemberCache } from '@/lib/memberCache';
 import { supabase } from '@/lib/supabase';
 import { colors, radius } from '@/lib/theme';
@@ -763,22 +763,25 @@ export default function MyProfileScreen() {
             <>
               {/* ── Profile completeness (blocks applying until filled) ── */}
               {(() => {
-                const status = profileStatus(
-                  {
-                    ...profileRef.current,
-                    experienceType,
-                    city,
-                    state: stateName,
-                    desiredRole,
-                    expectedPackage,
-                    noticePeriod,
-                    education,
-                    currentCompany: asText(profileRef.current.currentCompany),
-                    currentRole: asText(profileRef.current.currentRole),
-                    passingYear: asText(profileRef.current.passingYear),
-                  },
-                  { name, mobile: mobile.replace(/[^0-9]/g, '').slice(-10), email },
-                );
+                // The SAME record the Home page banner is judged on — including the
+                // pass-out year recovered from an Education entry, so the two screens can
+                // never disagree about whether a required field is still empty.
+                const record = {
+                  ...profileRef.current,
+                  experienceType,
+                  city,
+                  state: stateName,
+                  desiredRole,
+                  expectedPackage,
+                  noticePeriod,
+                  education,
+                  currentCompany: asText(profileRef.current.currentCompany),
+                  currentRole: asText(profileRef.current.currentRole),
+                  passingYear: asText(profileRef.current.passingYear),
+                };
+                const account = { name, mobile: mobile.replace(/[^0-9]/g, '').slice(-10), email };
+                const status = profileStatus(record, account);
+                const missingShort = missingRequiredLabels(record, account);
                 if (status.complete && status.optionalGaps.length === 0) {
                   return (
                     <View style={[styles.completeCard, { borderColor: '#bbf7d0', backgroundColor: '#f0fdf4' }]}>
@@ -800,7 +803,14 @@ export default function MyProfileScreen() {
                     </View>
                     {status.blockingGaps.length > 0 ? (
                       <>
-                        <Text style={styles.completeSub}>Required before you apply to a job:</Text>
+                        {/* Owner wording, identical to the Home banner, so the member sees
+                            the same exact list of what is still empty. */}
+                        <Text style={styles.missingLine} testID="profile-missing-list">
+                          Missing: {missingShort.join(', ')}
+                        </Text>
+                        <Text style={styles.completeSub}>
+                          {`Required before you apply to a job (${missingShort.length} field${missingShort.length === 1 ? '' : 's'}):`}
+                        </Text>
                         {status.blockingGaps.map((gap) => (
                           <Text key={gap.key} style={styles.gapRow}>
                             • {gap.label}
@@ -1286,6 +1296,17 @@ const styles = StyleSheet.create({
   completeTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   completeTitle: { fontSize: 13.5, fontWeight: '900', color: '#0f172a' },
   completePct: { fontSize: 15, fontWeight: '900', color: colors.primary },
+  missingLine: {
+    fontSize: 12.5,
+    fontWeight: '900',
+    color: '#b45309',
+    backgroundColor: '#fffbeb',
+    borderWidth: 1,
+    borderColor: '#fde68a',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
   completeSub: { fontSize: 11.5, fontWeight: '700', color: '#475569', marginTop: 3 },
   completeOk: { fontSize: 12, fontWeight: '800', color: '#15803d', marginTop: 3 },
   gapRow: { fontSize: 12, fontWeight: '600', color: '#b45309' },
