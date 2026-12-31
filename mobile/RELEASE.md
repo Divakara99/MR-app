@@ -793,3 +793,29 @@ guards, 2 stale self-test guards rewritten into "no self-test on the console" co
 
 Next step (owner): dispatch the rebuild, side-load the new APK first, and only then upload the AAB as
 1.2.11 / 1030 with the updated notes in `android/PLAY_STORE_LISTING.md` §1.
+
+## 1.2.12 / versionCode 1031 — because Play burned 1030
+
+Play Console shows **1030 (1.2.11) released to Closed testing – Alpha on 31 Dec 1:06 AM**
+(1 version code, 19,830 supported devices). That rollout came from an **older** 1030 build — the
+gate-free sign-in one — so it carries **neither** PR #125's five Recruiter/Admin fixes **nor** PR
+#126's three fixes. A published version code can never be reused, no matter whether the release is
+later stopped or removed, so:
+
+- `app.json` → `"version": "1.2.12"`, `"versionCode": 1031`; `src/lib/theme.ts` → `APP_VERSION = '1.2.12'`.
+- The two AABs CI stamped 1030 today (runs `52896934971`, `52899553549`) are **side-load only** — they
+  install fine over the existing 1030 because the signing certificate is the restored one from run
+  `50867168041`, but Play will reject them as an upload.
+- Smoke now pins the identity pair (1.2.12 / 1031) **and** asserts the version code is strictly above
+  the one already rolled out (1030), so a future bump cannot silently regress below it.
+- Release notes were rewritten as the **delta from the 1030 build testers actually hold** — the profile
+  warning truth-fix, apply-with-reveal in one tap, and the recruiter list/detail actions — instead of
+  re-announcing sign-in. §1 of `android/PLAY_STORE_LISTING.md` carries the old 1030 notes inside a
+  collapsed block for the record.
+
+Verification: `npx tsc --noEmit` clean · `node tools/smoke/run.mts` **470 passed, 0 failed** ·
+`npx expo export --platform web` exports every route.
+
+Next step (owner): dispatch `build-expo-aab.yml` with `version_code=1031`, `enable_r8=on`; side-load
+that APK first (three fixes + the five earlier ones), then upload **that** AAB to
+Closed testing – Alpha with the **1031 / 1.2.12** notes.

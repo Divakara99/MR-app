@@ -438,7 +438,9 @@ const walkSheets = (dir) => {
   }
 };
 walkSheets(resolve(here, '../../src'));
-ok('build is identifiable in-app', readFileSync(resolve(here, '../../app.json'), 'utf8').includes('"version": "1.2.11"') && readFileSync(resolve(libDir, 'theme.ts'), 'utf8').includes("APP_VERSION = '1.2.11'") && readFileSync(resolve(here, '../../app.json'), 'utf8').includes('"versionCode": 1030'));
+ok('build is identifiable in-app', readFileSync(resolve(here, '../../app.json'), 'utf8').includes('"version": "1.2.12"') && readFileSync(resolve(libDir, 'theme.ts'), 'utf8').includes("APP_VERSION = '1.2.12'") && readFileSync(resolve(here, '../../app.json'), 'utf8').includes('"versionCode": 1031'));
+// The reason 1031 exists: Play burned 1030 with the alpha rollout on 31 Dec.
+ok('identity: the version code is above the one already rolled out to alpha (1030)', (readFileSync(resolve(here, '../../app.json'), 'utf8').match(/"versionCode": (\d+)/)[1] | 0) > 1030);
 // ── the REAL cause of the covered footer: the list could not shrink ───────
 ok('filter list can shrink inside the capped sheet', /modalList: \{ flexGrow: 0, flexShrink: 1 \}/.test(feedSrc));
 ok('ticket list can shrink inside the capped sheet', /sheetScroll: \{ flexGrow: 0, flexShrink: 1 \}/.test(ticketsSrc));
@@ -615,9 +617,9 @@ ok('sign-in: no waiting/dead-end screens remain — the form is the only landing
 const playListingSrc = readFileSync(resolve(here, '../../../android/PLAY_STORE_LISTING.md'), 'utf8');
 // Every paste-ready release note for the build that is going to Play must respect the
 // console's hard limits and must never leak internals to end users.
-ok('docs: every 1030 release note fits Play\u2019s 500-char limit and names no internals', (() => {
+ok('docs: every 1031 release note fits Play\u2019s 500-char limit and names no internals', (() => {
   const forbidden = ['Supabase', 'R8', 'ca-app-pub', 'versionCode', 'AdMob', 'JWT', 'keystore', 'mapping', 'RPC', 'PostgREST'];
-  const heads = ['1030 / 1.2.11 \u2014 USE THIS ONE', '1030 / 1.2.11 \u2014 short variant', '1030 / 1.2.11 \u2014 minimal variant'];
+  const heads = ['1031 / 1.2.12 \u2014 USE THIS ONE', '1031 / 1.2.12 \u2014 short variant', '1031 / 1.2.12 \u2014 minimal variant'];
   const notes = [];
   for (const h of heads) {
     const i = playListingSrc.indexOf(h);
@@ -640,7 +642,7 @@ ok('docs: every 1030 release note fits Play\u2019s 500-char limit and names no i
 })());
 const standby1028 = readFileSync(resolve(here, '../../../android/PLAY_STORE_LISTING.md'), 'utf8');
 ok('docs: because 1027 shipped untested on-device, a higher R8-off fallback is documented', standby1028.includes('the **1028 standby build**') && standby1028.includes('Halt rollout') && standby1028.includes('a **higher** version code'));
-ok('docs: 1030 is the build to upload, and both early R8-on builds are marked do-not-upload', playListingSrc.includes('Upload **1030**') && playListingSrc.includes('1023 must never be uploaded') && /1025 \(run 52706611539\) \| on \| 1× \| 49,942,543 B \| 41,948,534 B \| ❌ \*\*none\*\*/.test(playListingSrc));
+ok('docs: 1030 is recorded as consumed by the alpha rollout, and 1031 is the build to upload', playListingSrc.includes('Upload **1031**') && playListingSrc.includes('**1030 is consumed**') && playListingSrc.includes('1023 must never be uploaded') && /1025 \(run 52706611539\) \| on \| 1× \| 49,942,543 B \| 41,948,534 B \| ❌ \*\*none\*\*/.test(playListingSrc));
 ok('sign-in: every dead-end copy is gone entirely (gate removal)', !/sign out and register again here with the same number/.test(signInSrc) && !/No member record is attached/.test(signInSrc) && !/Checking your account/.test(signInSrc));ok('auth: stale-token no_profile retries instead of dead-ending, so correct logins open', /last = \{ role: null, unknown: true \};\n      (markProbeFailure\([^\n]*\);\n      )?continue;/.test(authCtxSrc));
 ok('auth: gate-free contract — signIn resolves the role inline and RETURNS it (throws otherwise)', authCtxSrc.includes('signIn: (email: string, password: string) => Promise<MemberRole>;') && authCtxSrc.includes('const r = await fetchRole(s);') && authCtxSrc.includes('return r.role;'));
 ok('auth: cold start opens instantly from the cached role, server verified in background', authCtxSrc.includes('const cached = await readCachedRole(s.user.id);') && authCtxSrc.includes('void reconcile(s, cached);') && authCtxSrc.includes('const reconcile = async (next: Session, applied: MemberRole)'));

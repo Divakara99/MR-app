@@ -97,7 +97,29 @@ Fixed: rare sign-in failure for correct logins. Improved Admin payment and ad se
 Login race fixed (no_profile false negative after sign-in). AdMob unit IDs and Razorpay key are now editable from Admin without an app update. Ads self-test wording clarified.
 ```
 
-**1030 / 1.2.11 — USE THIS ONE for run `52899553549` (452 chars, Play limit 500):**
+**1031 / 1.2.12 — USE THIS ONE (490 chars, Play limit 500).** Written as the delta from the
+1030 build alpha testers actually hold (gate-free sign-in only), so it does not re-announce sign-in:
+
+```
+Job Seekers: the “Complete your profile” warning is accurate now — it names exactly what is missing and clears once you save; Apply unlocks in the same tap as the contact reveal (one real ad, or your plan’s included reveal). Recruiters: your own listings never hide their contact from you, you can edit or delete a vacancy you posted, new posts show in Pending Approval at once, and a sent contact request blinks until checked. Admin: approval cards open the full vacancy before you decide.
+```
+
+**1031 / 1.2.12 — short variant (260 chars):**
+
+```
+Apply now unlocks with the contact reveal, in one tap, and the profile warning is accurate — it names what is missing. Recruiters can edit or delete their own vacancies, new posts reach Pending Approval at once, and a sent contact request blinks until checked.
+```
+
+**1031 / 1.2.12 — minimal variant (200 chars):**
+
+```
+Profile warning fixed: it names exactly what is missing and clears once filled. Apply unlocks with the contact reveal. Recruiters can edit or delete their own vacancies and see LIVE vs Pending status.
+```
+
+<details>
+<summary><b>1030 / 1.2.11 — ALREADY ROLLED OUT to Closed testing – Alpha on 31 Dec 1:06 AM (keep for the record; the code cannot be reused)</b></summary>
+
+**1030 / 1.2.11 — the note that went with that release (452 chars, Play limit 500):**
 
 ```
 Sign-in opens straight on your dashboard — no “Checking your account…” wait. Job Seekers: the “Complete your profile” warning is accurate, names exactly what is missing and clears once filled; Apply unlocks only after you reveal the hiring contact (one real ad or your plan). Recruiters: your vacancy shows in Pending Approval at once, LIVE or PENDING is clear, you can edit or delete your own listings, and a sent contact request blinks until checked.
@@ -114,6 +136,8 @@ Sign-in is instant. The “Complete your profile” warning is now accurate and 
 ```
 Fixed: profile warning no longer sticks and names what is missing. Apply opens after the contact is revealed. Recruiters can edit or delete their own vacancies. Sign-in is instant.
 ```
+
+</details>
 
 Rules these notes follow: describe only what a member can feel, never name internals (no RPC, table,
 PostgREST or version-code talk), no promises the build does not keep — and never claim a field the
@@ -201,9 +225,17 @@ added — applicant numbers are never invented, applications still reach the rec
 Smoke coverage went 419 → **469 assertions (0 failures)**, including the corrected fresher rule, the
 reveal-before-apply gate, and “the recruiter panel contains no Apply / Reveal / plan CTA”.
 
-**Build ledger for this delta:** PR **#126 → #128** merged → `main` = `8edadd4`.
+**🔴 1030 is consumed.** Play Console shows **1030 (1.2.11) released to Closed testing – Alpha on
+31 Dec 1:06 AM**, 1 version code, 19,830 supported devices. That upload came from an **older** 1030
+build (gate-free sign-in only — it contains neither PR #125's five fixes nor PR #126's three), and a
+published version code can never be reused, so **every AAB CI stamped with 1031.** The two 1030 AABs
+built today (`18304740110`, `18303110182`) are **side-load only**.
 
-**✅ CURRENT BUILD — run `52899553549`** (success, 25m, built from `8edadd4` = exactly current `main`)
+**Build ledger for this delta:** PR **#126 → #130** merged → `main` = `b717c75`; identity bumped to
+**1.2.12 / versionCode 1031** (`mobile/app.json`, `src/lib/theme.ts`, smoke-pinned).
+
+**Previous build — run `52899553549`** (success, 25m, built from `8edadd4`) — ⚠️ **DO NOT UPLOAD**: it
+carries versionCode 1030, which the alpha rollout already consumed. Rebuild with `version_code=1031`.
 
 | Artifact | ID | Size | Use |
 |---|---|---|---|
@@ -285,8 +317,7 @@ Retry worked. Applied server-side (no build): `jwt_exp` → 86400 s (24 h), reus
 The `pg_notify('pgrst','reload schema')` reload was harmless. SQL/RLS confirmed sound: single
 `SECURITY DEFINER` overload (postgres-owned) bypasses RLS and answers `member/seeker` live.
 
-Release notes: paste the **1030 / 1.2.11** block from §1 (452 chars, short 266, minimal 180) —
-the block is the one labelled "for run `52899553549`".
+Release notes: paste the **1031 / 1.2.12** block from §1 (490 chars, short 260, minimal 200).
 
 ### 🔴 1029 is built but DO NOT UPLOAD IT — it still has the self-restarting role probe
 
@@ -567,7 +598,7 @@ from probing the AGP 7 filename, which AGP 8.11 no longer uses. So the warning i
 ClassNotFound/NoSuchMethod), then upload 1027.** If that test misbehaves, upload **1024** instead:
 identical fixes, no shrinking, and the warning is cosmetic because nothing is renamed.
 
-Upload **1030** (`1.2.11`). 1023/1025/1026 stay un-uploaded, and **1029 must not be uploaded either** (see below) (the build-1010 lesson: a shrunk build is
+Upload **1031** (`1.2.12`) — **1030 is consumed** by the 31 Dec alpha rollout and cannot be reused. 1023/1025/1026 stay un-uploaded, and **1029 must not be uploaded either** (see below) (the build-1010 lesson: a shrunk build is
    side-load tested first, and here it would not even remove the warning). The notice itself is
    cosmetic in every one of these builds — nothing is renamed (`minifyEnabled=false` on 1024,
    `-dontobfuscate` on 1023/1025), so crash stacks arrive readable with no remapping.
