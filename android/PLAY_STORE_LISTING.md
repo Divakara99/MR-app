@@ -234,35 +234,41 @@ built today (`18304740110`, `18303110182`) are **side-load only**.
 **Build ledger for this delta:** PR **#126 → #130** merged → `main` = `b717c75`; identity bumped to
 **1.2.12 / versionCode 1031** (`mobile/app.json`, `src/lib/theme.ts`, smoke-pinned).
 
-**Previous build — run `52899553549`** (success, 25m, built from `8edadd4`) — ⚠️ **DO NOT UPLOAD**: it
-carries versionCode 1030, which the alpha rollout already consumed. Rebuild with `version_code=1031`.
+**✅ CURRENT BUILD — run `52932690634`** (success, 16m42s, built from `e554547` = `main` after PR
+#131, so identity + all three fixes are inside) — **this is the only AAB Play will accept.**
 
 | Artifact | ID | Size | Use |
 |---|---|---|---|
-| `expo-release-bundle` | **18304740110** | 49,955,727 B | ← **upload this aab** |
-| `expo-release-apk` | **18303008844** | 69,280,249 B | side-load verification only, never upload |
-| `r8-mapping` | **18304161304** | 41,948,534 B mapping.txt | crash deobfuscation (already embedded) |
+| `expo-release-bundle` | **18316522680** | 49,955,660 B | ← **upload this aab (versionCode 1031)** |
+| `expo-release-apk` | **18316607460** | 69,280,273 B | side-load verification, never upload |
+| `r8-mapping` | **18317351366** | 3,073,843 B zip (41,948,534 B mapping.txt) | crash deobfuscation |
 
-CI annotations: `versionCode=1030 (explicit dispatch override)` · `gradle ran minifyReleaseWithR8 1
-time(s)` · `deobfuscation file embedded … proguard.map` · **`Play will NOT show the deobfuscation
-warning for this bundle`** · keystore restored from run `50867168041` (same certificate as every
-build since 1008, so Play accepts it as an update).
+CI annotations: **`versionCode=1031 (explicit dispatch override)`** · `gradle ran minifyReleaseWithR8
+1 time(s)` · `deobfuscation file embedded … proguard.map` · **`Play will NOT show the deobfuscation
+warning for this bundle`** · keystore restored from run `50867168041` (same certificate as every build
+since 1008, so Play treats 1031 as an update to the 1030 alpha, not a new app).
 
 Download both files with:
 
 ```bash
-gh run download 52899553549 --repo Divakara99/MR-app -n expo-release-apk
-gh run download 52899553549 --repo Divakara99/MR-app -n expo-release-bundle
+gh run download 52932690634 --repo Divakara99/MR-app -n expo-release-apk
+gh run download 52932690634 --repo Divakara99/MR-app -n expo-release-bundle
 ```
 
-Superseded, do not upload: run `52896934971` (bundle 18303110182 / apk 18302332030 — identical app
-code, older docs commit) and run `52891873019` (the five Recruiter/Admin fixes without this delta).
+**Superseded — versionCode 1030, will be rejected on upload** (use only if you want to side-load):
+run `52899553549` (bundle 18304740110 / apk 18303008844 / mapping 18304161304, built from `8edadd4`),
+run `52896934971` (bundle 18303110182 / apk 18302332030) and run `52891873019` (the five
+Recruiter/Admin fixes without the three from PR #126).
 
 ### 🔴 1030 MUST BE REBUILT — the five Recruiter/Admin fixes are in `main` but NOT in run `52814839204`
 
 The bundle below was built before these changes, so **do not upload it any more**. Dispatch a fresh
-`version_code=1030` build from current `main` (standing instruction: no new version code) and
+`version_code=1030` build from current `main` (standing instruction at the time: no new version code) and
 side-load the new APK before touching Play.
+
+> ⚠️ **That instruction is now void.** 1030 was rolled out to Closed testing – Alpha on 31 Dec
+> 1:06 AM, so the code is permanently consumed and Play rejected the rebuild chain. The live upload
+> target is **1031 / 1.2.12** (run `52932690634`) — see the ledger above.
 
 | # | Screen | What was wrong / what the new 1030 does |
 |---|---|---|
@@ -273,7 +279,7 @@ side-load the new APK before touching Play.
 | 5 | Admin → Settings | The **AdMob banner self-test is removed** — the button, the mounted test banner and its readout. No ad impression is ever requested from the Admin console; the card still reports build / module / live unit id / where that id came from. Smoke now requires `admin/settings.tsx` to stay banner-free. |
 | 6 | Admin → Approvals | Every pending-vacancy card is **tappable**: it expands to the whole posting (role, company, division, job type, experience, CTC, qualification, vacancies, location, skills, perks, target roles, description) plus the hiring contact that goes live on approval — read before Approve / Reject. The buttons stay outside the tappable header so nothing fires by accident. |
 
-### ✅ 1030 (`1.2.11`) IS THE BUILD TO UPLOAD — run `52814839204` (GATE-FREE build) — SIDE-LOAD VERIFIED
+### ✅ 1030 (`1.2.11`) WAS THE BUILD TO UPLOAD — run `52814839204` (GATE-FREE build) — **it is the one that went to alpha on 31 Dec 1:06 AM, and that is exactly why 1030 is burned**
 
 Owner confirmed on-device (31 Dec): seeker AND recruiter logins open directly on the side-loaded
 APK from this run. The temporary `diag_role_probe` table + wrapper function were added to
