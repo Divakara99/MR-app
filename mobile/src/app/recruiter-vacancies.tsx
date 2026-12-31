@@ -67,15 +67,28 @@ export default function RecruiterVacanciesScreen() {
   const [pending, setPending] = useState<PendingRow[] | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [busyId, setBusyId] = useState('');
+  // Owner fix 3: a recruiter's list answers hiring questions, not Job Seeker questions.
+  // The counts below are the ones this app really holds — the member's own contact
+  // requests — so no number shown here is invented.
+  const [requests, setRequests] = useState<{ total: number; pending: number; approved: number } | null>(null);
 
   const mineMobile = (profile?.mobile ?? '').replace(/[^0-9]/g, '').slice(-10);
   const mineEmail = (profile?.email ?? '').toLowerCase().trim();
 
   const load = useCallback(async () => {
-    const [profiles, pend] = await Promise.all([
+    const [profiles, pend, reqs] = await Promise.all([
       supabase.rpc('list_auth_profiles_for_current_user'),
       supabase.rpc('list_app_sync_records', { p_collection_key: 'pending_jobs' }),
+      supabase.rpc('list_recruiter_contact_requests'),
     ]);
+    const reqRows = Array.isArray(reqs.data) ? (reqs.data as { request_status?: string }[]) : null;
+    if (reqRows) {
+      setRequests({
+        total: reqRows.length,
+        pending: reqRows.filter((r) => String(r.request_status ?? '') === 'pending').length,
+        approved: reqRows.filter((r) => String(r.request_status ?? '') === 'approved').length,
+      });
+    }
     if (Array.isArray(profiles.data) && profiles.data.length > 0) {
       setProfile(profiles.data[0] as OwnProfile);
     }
@@ -165,6 +178,32 @@ export default function RecruiterVacanciesScreen() {
     </TouchableOpacity>
   );
 
+  /**
+   * Recruiter actions on a vacancy row: Edit (their own listing, straight into the
+   * vacancy form) and Manage (the live listing's recruiter view). This screen is for the
+   * member who HIRES, so the hiring-side actions are all it carries.
+   */
+  const editBtn = (
+    row: { id: string; title?: string },
+    collection: 'jobs' | 'pending_jobs',
+    tag: string,
+  ) => (
+    <TouchableOpacity
+      onPress={(e) => {
+        e.stopPropagation?.();
+        router.push({
+          pathname: '/post-vacancy',
+          params: { edit: row.id, collection, live: collection === 'jobs' ? '1' : '0' },
+        });
+      }}
+      hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+      style={styles.editBtn}
+      testID={'edit-' + tag + '-' + row.id}
+    >
+      <Text style={styles.editText}>✏️ Edit</Text>
+    </TouchableOpacity>
+  );
+
   const tabs: { key: TabKey; label: string; count: number }[] = [
     { key: 'live', label: '🟢 Live Vacancies', count: myLive.length },
     { key: 'pending', label: '⏳ Pending Approval', count: pending?.length ?? 0 },
@@ -202,6 +241,29 @@ export default function RecruiterVacanciesScreen() {
           );
         })}
       </View>
+
+      {requests ? (
+        <View style={styles.countStrip}>
+          <TouchableOpacity
+            style={styles.countCell}
+            activeOpacity={0.85}
+            onPress={() => router.push('/recruiter-contact-requests')}
+          >
+            <Text style={styles.countValue}>{requests.total}</Text>
+            <Text style={styles.countLabel}>Contact requests sent</Text>
+          </TouchableOpacity>
+          <View style={styles.countDivider} />
+          <View style={styles.countCell}>
+            <Text style={[styles.countValue, { color: '#b45309' }]}>{requests.pending}</Text>
+            <Text style={styles.countLabel}>Awaiting Admin</Text>
+          </View>
+          <View style={styles.countDivider} />
+          <View style={styles.countCell}>
+            <Text style={[styles.countValue, { color: '#15803d' }]}>{requests.approved}</Text>
+            <Text style={styles.countLabel}>Contacts unlocked</Text>
+          </View>
+        </View>
+      ) : null}
 
       <ScrollView
         contentContainerStyle={styles.body}
@@ -256,9 +318,13 @@ export default function RecruiterVacanciesScreen() {
                     ))}
                 </View>
                 <Text style={styles.footNote}>
-                  Tap to open the live listing — its contact details stay visible to you • {job.posted || job.postedAt || ''}
+                  ● LIVE to Job Seekers • {job.posted || job.postedAt || ''} • applications reach you on
+                  the number and email you listed
                 </Text>
-                <View style={styles.cardFoot}>{delBtn(job as { id: string; title?: string }, 'jobs', 'live')}</View>
+                <View style={styles.cardFoot}>
+                  {editBtn(job as { id: string; title?: string }, 'jobs', 'live')}
+                  {delBtn(job as { id: string; title?: string }, 'jobs', 'live')}
+                </View>
               </TouchableOpacity>
             ))
           )
@@ -313,9 +379,13 @@ export default function RecruiterVacanciesScreen() {
                 </Text>
               ) : null}
               <Text style={styles.footNote}>
-                Submitted {row.submittedAt ?? 'recently'} • awaiting Admin verification
+                ⏳ PENDING — Submitted {row.submittedAt ?? 'recently'} • awaiting Admin verification by
+                M Divakar Reddy
               </Text>
-              <View style={styles.cardFoot}>{delBtn(row, 'pending_jobs', 'pending')}</View>
+              <View style={styles.cardFoot}>
+                {editBtn(row, 'pending_jobs', 'pending')}
+                {delBtn(row, 'pending_jobs', 'pending')}
+              </View>
             </View>
           ))
         )}
@@ -373,7 +443,28 @@ const styles = StyleSheet.create({
   metaChipText: { fontSize: 11, fontWeight: '700', color: '#334155' },
   footNote: { fontSize: 10.5, fontWeight: '600', color: '#94a3b8' },
   contactLine: { fontSize: 11, fontWeight: '700', color: '#0f766e' },
-  cardFoot: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 2 },
+  cardFoot: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginTop: 2 },
+  editBtn: {
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#bae6fd',
+    backgroundColor: '#f0f9ff',
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+  },
+  editText: { color: '#0369a1', fontSize: 11, fontWeight: '900' },
+  countStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: '#e2e8f0',
+    paddingVertical: 10,
+  },
+  countCell: { flex: 1, alignItems: 'center', gap: 2 },
+  countDivider: { width: 1, height: 26, backgroundColor: '#e2e8f0' },
+  countValue: { fontSize: 16, fontWeight: '900', color: '#0f172a' },
+  countLabel: { fontSize: 10, fontWeight: '700', color: '#64748b', textAlign: 'center' },
   delBtn: {
     borderRadius: 8,
     borderWidth: 1,

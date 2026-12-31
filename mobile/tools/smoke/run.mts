@@ -52,7 +52,8 @@ const contactPath = mirror('contact.ts', [
   ],
 ]);
 
-const { profileStatus, seekerGaps } = await import(pathToFileURL(resolve(libDir, 'profile.ts')).href);
+const { profileStatus, seekerGaps, missingRequiredLabels, latestEducationYear, pickSeekerAccount } =
+  await import(pathToFileURL(resolve(libDir, 'profile.ts')).href);
 const { EMPTY_FILTERS, filterJobs, matchesSalaryBucket, countActiveFilters, ctcLpaRange, SALARY_BUCKETS } =
   await import(pathToFileURL(jobsPath).href);
 
@@ -107,7 +108,14 @@ const fresher = profileStatus(
   { experienceType: 'fresher', desiredRole: 'MR', city: 'B', state: 'K', education: [{ level: '12th', college: 'Y', year: '2024', percentage: '80' }] },
   account,
 );
-ok('fresher must add passing year', fresher.blockingGaps.some((g) => g.key === 'passingYear'));
+// Owner-reported bug: the Profile screen only ever asks for the pass-out year INSIDE an
+// Education entry, so an entry that carries one IS a filled answer. (This assertion used
+// to demand a second, separate field that nothing in the app ever collected.)
+ok('fresher with a pass-out year inside Education is not nagged for it again', !fresher.blockingGaps.some((g) => g.key === 'passingYear'), JSON.stringify(fresher.blockingGaps.map((g) => g.key)));
+ok('fresher with no year anywhere must still add one', profileStatus(
+  { experienceType: 'fresher', desiredRole: 'MR', city: 'B', state: 'K', education: [{ level: '12th', college: 'Y', percentage: '80' }] },
+  account,
+).blockingGaps.some((g) => g.key === 'passingYear'));
 
 const experienced = profileStatus(
   { experienceType: 'experienced', desiredRole: 'MR', city: 'B', state: 'K', education: [{ level: 'Degree', college: 'Y', year: '2020', percentage: '60' }] },
@@ -648,7 +656,7 @@ const adminPostSrc = readFileSync(resolve(here, '../../src/app/admin/post.tsx'),
 ok('jobRoles: Others is offered after the seven pharma roles, and stays last', /'NSM',\n\]/.test(jobRolesSrc) && /export const OTHER_ROLE = 'Others';/.test(jobRolesSrc) && /\[...JOB_ROLES, OTHER_ROLE\]/.test(jobRolesSrc));
 ok('jobRoles: an already-custom saved role stays visible in the picker instead of vanishing', /\[current, OTHER_ROLE\]/.test(jobRolesSrc) && /options={roleOptionsFor\(form.type\)}/.test(vacancySrc) && /options={roleOptionsFor\(form.type\)}/.test(adminPostSrc));
 ok('jobRoles: naming the role stores the name, leaving it blank still stores Others', /return custom \|\| OTHER_ROLE;/.test(jobRolesSrc) && /\.slice\(0, 40\)/.test(jobRolesSrc));
-ok('post-vacancy: Others reveals a free-text box and stores the resolved role', /import \{ OTHER_ROLE, resolveRole, roleOptionsFor \} from '@\/lib\/jobRoles';/.test(vacancySrc) && /placeholder="Mention the role, e.g. District Manager"/.test(vacancySrc) && /type: resolveRole\(form.type, otherRole\),/.test(vacancySrc));
+ok('post-vacancy: Others reveals a free-text box and stores the resolved role', /import \{[^}]*OTHER_ROLE[^}]*resolveRole[^}]*\} from '@\/lib\/jobRoles';/.test(vacancySrc) && /placeholder="Mention the role, e.g. District Manager"/.test(vacancySrc) && /type: resolveRole\(form.type, otherRole\),/.test(vacancySrc));
 ok('admin post: same Others control, and typed text beats the stored value on edit', /type: resolveRole\(form.type, otherRole \|\| \(editing \? form.type : ''\)\),/.test(adminPostSrc) && /if \(v !== OTHER_ROLE\) setOtherRole\(''\);/.test(adminPostSrc));
 ok('role lists are no longer duplicated per screen', !/const JOB_ROLES = \[/.test(vacancySrc) && !/const JOB_ROLES = \[/.test(adminPostSrc));
 
@@ -907,6 +915,95 @@ ok('approvals: the expanded card shows role, salary, description and hiring cont
       cardOrder.every((i, k) => k === 0 || i > cardOrder[k - 1]),
     JSON.stringify(cardOrder),
   );
+}
+
+// ══ JOB SEEKER "Complete Your Profile" warning (owner: false warning, exact list, refresh) ══
+{
+  const homeSrc = readFileSync(resolve(here, '../../src/app/(tabs)/index.tsx'), 'utf8');
+  const profileLibSrc = readFileSync(resolve(libDir, 'profile.ts'), 'utf8');
+
+  // 1 · the truth: a fresher who stored the pass-out year inside Education is COMPLETE.
+  const fresher = {
+    experienceType: 'fresher',
+    desiredRole: 'Medical Representative',
+    city: 'Bengaluru',
+    state: 'Karnataka',
+    education: [
+      { course: 'B.Pharm', school: 'RR Smith', board: 'KL University', year: '2022' },
+      { course: '12th', school: 'Sri Chaitanya', board: 'Intermediate', year: '2018' },
+    ],
+  };
+  const acct = { name: 'Ravi Kumar', mobile: '9876543210', email: 'ravi@example.test' };
+  const fresherMissing = missingRequiredLabels(fresher, acct);
+  ok('profile: a pass-out year inside an Education entry counts as filled', fresherMissing.join('|') === '', fresherMissing.join('|'));
+  ok('profile: latestEducationYear reads the newest qualification year', latestEducationYear(fresher) === '2022', latestEducationYear(fresher));
+  ok('profile: a stored top-level year still counts', latestEducationYear({ passingYear: '2021', education: [{ year: '2019' }] }) === '2021');
+  ok('profile: a non-year value is not treated as a year', latestEducationYear({ passingYear: '2024/25', education: [] }) === '');
+  const fresherBlank = missingRequiredLabels({ experienceType: 'fresher', desiredRole: 'MR', city: 'X', state: 'Y' }, acct);
+  ok('profile: a fresher with no education at all IS told Education + Year of passing', fresherBlank.includes('Education') && fresherBlank.includes('Year of passing'), fresherBlank.join('|'));
+  ok('profile: the warning never invents a field the app does not collect', !/short: '(Resume|Photo|ID proof)'/.test(profileLibSrc));
+  const shorts = profileLibSrc.match(/short: '[^']*'/g) || [];
+  ok('profile: every gap has a short banner label of at most 3 words', shorts.length >= 12 && shorts.every((x) => x.replace(/^short: '|'$/g, '').split(' ').length <= 3), String(shorts.length));
+  ok('profile: pickSeekerAccount prefers the Job Seeker row of a two-account member', pickSeekerAccount([{ role: 'recruiter' }, { role: 'seeker' }])?.role === 'seeker' && pickSeekerAccount([{ role: 'recruiter' }])?.role === 'recruiter');
+
+  // 2 · the warning refreshes, and it names exactly what is empty.
+  ok('home: the profile check re-runs on focus and on pull-to-refresh', /useFocusEffect\(/.test(homeSrc) && (homeSrc.match(/void loadGaps\(\);/g) || []).length >= 2 && /onRefresh=\{\(\) => \{[\s\S]{0,220}void loadGaps\(\);/.test(homeSrc) && !/const \[gaps, setGaps\][\s\S]{0,400}useEffect\(\(\) => \{[\s\S]{0,200}list_auth_profiles_for_current_user/.test(homeSrc));
+  ok('home: the gap list is the seeker account, not whichever row came back first', /pickSeekerAccount\(rows\)/.test(homeSrc));
+  ok('home: the warning names every missing field, untruncated', /Missing: \{gaps\.join\(', '\)\}/.test(homeSrc) && !/gaps\.slice\(0, 4\)/.test(homeSrc) && !/\+\\$\{gaps\.length - 4\} more/.test(homeSrc));
+  ok('home: a failed read hides the warning instead of nagging', /setGaps\(\[\]\);/.test(homeSrc) && /A failed read must never nag/.test(homeSrc));
+  ok('home: the banner only exists while something is missing, and is tappable', /gaps && gaps\.length > 0 \? \(/.test(homeSrc) && /testID="profile-complete-prompt"/.test(homeSrc) && /router\.push\('\/my-profile'\)/.test(homeSrc));
+  ok('home: the sub-line counts the fields', /required field\{gaps\.length === 1 \? '' : 's'\}/.test(homeSrc));
+  ok('my-profile: the same exact list appears on the profile screen', /Missing: \{missingShort\.join\(', '\)\}/.test(profileSrc) && /testID="profile-missing-list"/.test(profileSrc) && /missingRequiredLabels\(record, account\)/.test(profileSrc));
+  ok('my-profile: completeness is judged on the same record the banner uses', /const status = profileStatus\(record, account\)/.test(profileSrc));
+}
+
+// ══ APPLY unlocks only AFTER the recruiter contact is revealed (ad or plan) ══
+{
+  const jobApplySrc = jobSrc;
+  ok('apply: an unrevealed contact stops the application', /if \(!contactReady\) \{/.test(jobApplySrc) && /Reveal the contact before applying/.test(jobApplySrc));
+  ok('apply: the free route is one real rewarded ad, then the application continues', /Watch Ad to Reveal & Apply/.test(jobApplySrc) && /unlockContact\(\(\) => void onApply\(\)\)/.test(jobApplySrc) && /onPress: \(\) => void unlockContact\(\(\) => void onApply\(channel\)\)/.test(jobApplySrc));
+  ok('apply: the paid route reveals directly, no ad', /Unlock Contact, then Apply/.test(jobApplySrc) && /text: tier === 'free' \? 'Watch Real Ad & Reveal' : 'Reveal Contact'/.test(jobApplySrc));
+  ok('apply: Upgrade Plan is offered from inside the apply gate', /\{ text: 'Upgrade Plan', onPress: \(\) => router\.push\('\/\(tabs\)\/plans'\) \}/.test(jobApplySrc));
+  ok('apply: no dead-end "Locked" alert is left in the job page', !/Alert\.alert\('Locked',/.test(jobApplySrc));
+  ok('apply: a reveal earned in the same tap counts (no double tap)', /const contactReady = contactVisible \|\| revealedRef\.current/.test(jobApplySrc) && /revealedRef\.current = true/.test(jobApplySrc));
+  // Billing / AdMob logic untouched: rewarded must still be EARNED, plan limit still enforced.
+  ok('ads: rewarded unlock still requires an earned reward', /showRewardedAd\(\)/.test(jobApplySrc) && /!== 'earned'/.test(jobApplySrc));
+  ok('apply: the real interstitial still plays before the handoff', /await showInterstitialAd\(\)/.test(jobApplySrc));
+}
+
+// ══ RECRUITER: job card + job detail are recruiter-shaped (owner fix 3) ══
+{
+  const dashSrc = readFileSync(resolve(here, '../../src/app/recruiters.tsx'), 'utf8');
+  const panel = jobSrc.slice(jobSrc.indexOf('RECRUITER VIEW (owner fix 3)'), jobSrc.indexOf('{/* CONTACT — locked behind REAL AdMob'));
+  ok('job detail: recruiter view exists and the seeker sections are hidden from recruiters', /isRecruiterView \? \(\n          <Section title=\{isOwner \? 'Your vacancy'/.test(jobSrc) && /!isRecruiterView \? \(/.test(jobSrc));
+  ok('job detail: the recruiter panel has no Apply / Reveal / plan CTA', panel.length > 400 && !/Apply Now/.test(panel) && !/Reveal Contact/.test(panel) && !/\(tabs\)\/plans/.test(panel) && !/unlockContact\(/.test(panel), String(panel.length));
+  ok('job detail: the recruiter panel shows live-vs-pending status and its own counts', /● LIVE/.test(panel) && /● PENDING/.test(panel) && /Your contact requests/.test(panel) && /Anonymous candidates/.test(panel));
+  ok('job detail: Edit and Manage replace the seeker buttons', /testID="recruiter-edit-vacancy"/.test(panel) && /testID="recruiter-manage-vacancies"/.test(panel) && /pathname: '\/post-vacancy'/.test(panel) && /collection: 'jobs'/.test(panel));
+  ok('job detail: the recruiter view never unlocks a stranger\'s contact', panel.includes('hiring contacts are not\n                  revealed on the recruiter view'));
+  ok('job detail: recruiter view comes from the resolved tab-bar role', /const isRecruiterView =\n    role === 'recruiter' \|\| \(role == null &&/.test(jobSrc));
+  ok('job detail: the recruiter\'s own quota line is replaced by listing context', /Recruiter view • \{isOwner/.test(jobSrc));
+  ok('my-vacancies: BOTH live and pending cards get an Edit action', /editBtn\(job as \{ id: string; title\?: string \}, 'jobs', 'live'\)/.test(myVacSrc) && /editBtn\(row, 'pending_jobs', 'pending'\)/.test(myVacSrc) && /testID=\{'edit-' \+ tag \+ '-' \+ row\.id\}/.test(myVacSrc));
+  ok('my-vacancies: the screen is recruiter-shaped — no seeker CTA anywhere inside it', !/Apply Now|Reveal Contact|\(tabs\)\/plans/.test(myVacSrc));
+  ok('my-vacancies: approval status is spelled out on the card', /⏳ PENDING — Submitted/.test(myVacSrc) && /● LIVE to Job Seekers/.test(myVacSrc));
+  ok('my-vacancies: the real contact-request counts head the screen', /Contact requests sent/.test(myVacSrc) && /Awaiting Admin/.test(myVacSrc) && /list_recruiter_contact_requests/.test(myVacSrc));
+  ok('dashboard: a vacancy row gets its own Edit pill', /testID=\{'edit-vacancy-' \+ String\(row\.id\)\}/.test(dashSrc) && /collection: live \? 'jobs' : 'pending_jobs'/.test(dashSrc));
+  ok('dashboard: no Job Seeker plan tile was added for recruiters', !/\(tabs\)\/plans/.test(dashSrc));
+  ok('post-vacancy: an edit saves through the owner-checked RPC', /rpc\('update_own_vacancy'/.test(vacancySrc) && /p_record_id: editId/.test(vacancySrc) && /p_patch: patch,/.test(vacancySrc) && /const patch = patchFromForm\(form, otherRole\)/.test(vacancySrc));
+  ok('post-vacancy: an unchanged contact number is left exactly as stored', /if \(loadedPhoneRef\.current && tappedNumber === loadedPhoneRef\.current\)/.test(vacancySrc) && /delete patch\.phone;/.test(vacancySrc));
+  ok('post-vacancy: another member\'s vacancy is never opened for editing', /'Not your vacancy'/.test(vacancySrc) && /myNumbersRef\.current\.includes\(storedNumber\)/.test(vacancySrc));
+  ok('post-vacancy: edit mode loads the record through the same list RPC it came from', /useLocalSearchParams<EditParams>/.test(vacancySrc) && /p_collection_key: editCollection/.test(vacancySrc) && /Vacancy not found/.test(vacancySrc));
+  ok('post-vacancy: a live edit says approval is not repeated (owner ruling: instant publish)', /Admin approval is not repeated for a live listing/.test(vacancySrc) && /Save Changes/.test(vacancySrc));
+
+  // server side of the same fix
+  const fn = sqlSrc.slice(sqlSrc.indexOf('create or replace function public.update_own_vacancy('));
+  const body = fn.slice(0, fn.indexOf('$function$', fn.indexOf('$function$') + 10));
+  ok('sql: recruiter edits are owner-checked by number, never by a shared company email', /a\.mobile = public\.normalize_app_mobile\(v_existing->>'mobile'\)/.test(body) && !/a\.email = lower/.test(body));
+  ok('sql: only vacancy fields are accepted — verified/status/postedBy/id cannot be forged', /array\['title','company','division','hq','state','exp','ctc','qual','type','desc',/.test(body) && !/'verified'/.test(body) && !/'postedBy'/.test(body) && /return 'not_owner';/.test(body));
+  ok('sql: an empty value cannot erase a field, and the contact number stays valid', /btrim\(coalesce\(p_patch ->> k, ''\)\) <> ''/.test(body) && /return 'bad_phone';/.test(body));
+  ok('sql: an edit merges into the stored payload and stamps editedAt', /v_existing \|\| \(v_patch \|\| jsonb_build_object\('id', v_record_id, 'editedAt'/.test(body));
+  ok('sql: the RPC is exposed to signed-in members and to no anonymous role', /grant execute on function public\.update_own_vacancy\(text, text, jsonb\) to authenticated;/.test(sqlSrc) && !/to anon/.test(sqlSrc.slice(sqlSrc.indexOf('grant execute on function public.update_own_vacancy'), sqlSrc.indexOf('grant execute on function public.update_own_vacancy') + 200)));
+  ok('sql: NO new applicant-count function was invented (owner ruling: existing data only)', !/function public\.[a-z_]*application_count|function public\.[a-z_]*applicant/.test(sqlSrc));
+  ok('apply: a genuinely incomplete profile is still stopped, and named', /const missing = missingProfileFields\(profile\)/.test(jobSrc) && /Recruiters only shortlist complete profiles\. Please add: \$\{missing\.join\(', '\)}/.test(jobSrc) && /text: 'Complete Profile', onPress: \(\) => router\.push\('\/my-profile'\)/.test(jobSrc));
 }
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

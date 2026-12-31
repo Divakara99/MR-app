@@ -1365,9 +1365,81 @@ revoke all on function public.delete_app_sync_record(text, text) from public, an
 -- Reads/deletes require a Supabase Auth session. Upsert stays callable by
 -- anon only so a guest can create a new support ticket; the function body
 -- rejects every other anonymous collection/record operation.
+-- A recruiter editing a vacancy they posted themselves (owner ask). upsert_app_sync_record
+-- cannot do this on purpose: it rejects any payload change from a non-admin, and it refuses
+-- non-admin writes to the published 'jobs' collection entirely — that is what keeps every
+-- listing exactly what Admin approved. This function is the narrow exception: the SAME
+-- allowlist of posting fields, an owner check on the record's OWN number (never a shared
+-- company HR email), and nothing else about the record can be touched.
+create or replace function public.update_own_vacancy(p_collection_key text, p_record_id text, p_patch jsonb)
+ returns text
+ language plpgsql
+ security definer
+ set search_path to 'public'
+as $function$
+declare
+  v_record_id text := trim(coalesce(p_record_id, '')); v_uid uuid := auth.uid();
+  v_existing jsonb; v_patch jsonb; v_phone text := '';
+begin
+  if p_collection_key not in ('jobs', 'pending_jobs') or char_length(v_record_id) not between 1 and 160
+     or v_uid is null or p_patch is null or jsonb_typeof(p_patch) <> 'object' or pg_column_size(p_patch) > 262144 then
+    return 'forbidden';
+  end if;
+  select r.payload into v_existing from public.app_sync_records r
+   where r.collection_key = p_collection_key and r.record_id = v_record_id;
+  if v_existing is null then return 'not_found'; end if;
+  -- Ownership by NUMBER only: the record's mobile/phone must be the member's own account
+  -- mobile. A company HR email shared by several accounts must never grant an edit.
+  if not public.is_current_user_admin() and not exists (
+        select 1 from public.app_accounts a
+        where a.auth_user_id = v_uid
+          and (a.mobile = public.normalize_app_mobile(v_existing->>'mobile')
+               or a.mobile = nullif(public.normalize_app_mobile(v_existing->>'phone'), ''))
+      ) then
+    return 'not_owner';
+  end if;
+  -- Fixed field allowlist; blank values are dropped so an edit cannot erase a required
+  -- field, and no client-supplied key can reach verified / posted / postedBy / id / status.
+  select coalesce(jsonb_object_agg(k, p_patch -> k), '{}'::jsonb) into v_patch
+  from unnest(array['title','company','division','hq','state','exp','ctc','qual','type','desc',
+                    'vacancies','skills','perks','contactPerson','phone','email','urgent']) k
+  where p_patch ? k and jsonb_typeof(p_patch -> k) <> 'null' and btrim(coalesce(p_patch ->> k, '')) <> '';
+  v_phone := public.normalize_app_mobile(v_patch ->> 'phone');
+  if v_patch ? 'phone' then
+    -- The contact number is the ownership key, so it is validated instead of trusted:
+    -- a blank value is rejected (it would otherwise wipe the listing's contact), and a
+    -- recruiter can only move a vacancy onto a number that is THEIR OWN account — that
+    -- is what keeps an edit from transferring the record to another member.
+    if v_phone !~ '^[6-9][0-9]{9}$' then return 'bad_phone'; end if;
+    if not public.is_current_user_admin() and not exists (
+         select 1 from public.app_accounts a where a.auth_user_id = v_uid and a.mobile = v_phone
+       ) then
+      return 'not_owner';
+    end if;
+    v_patch := jsonb_set(v_patch, '{phone}', to_jsonb(v_phone), true);
+    v_patch := jsonb_set(v_patch, '{mobile}', to_jsonb(v_phone), true);
+  end if;
+  if v_patch = '{}'::jsonb then return 'nothing_to_change'; end if;
+  update public.app_sync_records
+     set payload = v_existing || (v_patch || jsonb_build_object('id', v_record_id, 'editedAt', to_char(now(), 'YYYY-MM-DD HH24:MI:SS'))),
+         updated_at = now()
+   where collection_key = p_collection_key and record_id = v_record_id;
+  return 'ok';
+end;
+$function$;
+
+revoke all on function public.list_app_sync_records(text) from public, anon, authenticated;
+revoke all on function public.upsert_app_sync_record(text, text, integer, jsonb) from public, anon, authenticated;
+revoke all on function public.delete_app_sync_record(text, text) from public, anon, authenticated;
+revoke all on function public.update_own_vacancy(text, text, jsonb) from public, anon, authenticated;
+
+-- Reads/deletes require a Supabase Auth session. Upsert stays callable by
+-- anon only so a guest can create a new support ticket; the function body
+-- rejects every other anonymous collection/record operation.
 grant execute on function public.list_app_sync_records(text) to authenticated;
 grant execute on function public.upsert_app_sync_record(text, text, integer, jsonb) to anon, authenticated;
 grant execute on function public.delete_app_sync_record(text, text) to authenticated;
+grant execute on function public.update_own_vacancy(text, text, jsonb) to authenticated;
 
 -- Per-account Job Seeker/Recruiter activity state: saved jobs, applied jobs,
 -- candidate interests, and same-day sponsored/free reveal usage. The composite
