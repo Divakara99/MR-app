@@ -97,17 +97,27 @@ Fixed: rare sign-in failure for correct logins. Improved Admin payment and ad se
 Login race fixed (no_profile false negative after sign-in). AdMob unit IDs and Razorpay key are now editable from Admin without an app update. Ads self-test wording clarified.
 ```
 
-**1030 / 1.2.11 — USE THIS ONE (437 chars):**
+**1030 / 1.2.11 — USE THIS ONE for run `52899553549` (452 chars, Play limit 500):**
 
 ```
-Sign-in rebuilt: no “Checking your account…” wait — you land straight on your dashboard. Job Seekers: the “Complete your profile” warning now checks your saved profile, names exactly what is still missing and disappears when it is filled; Apply unlocks only after the hiring contact is revealed (one real ad or your plan). Recruiters: vacancies show LIVE or PENDING with your request counts, and you can edit or delete your own listings.
+Sign-in opens straight on your dashboard — no “Checking your account…” wait. Job Seekers: the “Complete your profile” warning is accurate, names exactly what is missing and clears once filled; Apply unlocks only after you reveal the hiring contact (one real ad or your plan). Recruiters: your vacancy shows in Pending Approval at once, LIVE or PENDING is clear, you can edit or delete your own listings, and a sent contact request blinks until checked.
 ```
 
-**1030 / 1.2.11 — short variant (246 chars):**
+**1030 / 1.2.11 — short variant (266 chars):**
 
 ```
-Fixed: the “Complete your profile” warning no longer sticks when your profile is full, and now lists exactly what is missing. Apply opens after you reveal the hiring contact. Recruiters can edit their own vacancies and see LIVE vs PENDING status.
+Sign-in is instant. The “Complete your profile” warning is now accurate and lists exactly what is missing. Apply unlocks after you reveal the hiring contact — one real ad or your plan. Recruiters can edit or delete their own vacancies and see LIVE vs Pending status.
 ```
+
+**1030 / 1.2.11 — minimal variant (180 chars):**
+
+```
+Fixed: profile warning no longer sticks and names what is missing. Apply opens after the contact is revealed. Recruiters can edit or delete their own vacancies. Sign-in is instant.
+```
+
+Rules these notes follow: describe only what a member can feel, never name internals (no RPC, table,
+PostgREST or version-code talk), no promises the build does not keep — and never claim a field the
+app does not collect (the profile warning lists only fields My Profile actually asks for).
 
 **1029 / 1.2.10 — SUPERSEDED (built, never uploaded):**
 
@@ -275,7 +285,8 @@ Retry worked. Applied server-side (no build): `jwt_exp` → 86400 s (24 h), reus
 The `pg_notify('pgrst','reload schema')` reload was harmless. SQL/RLS confirmed sound: single
 `SECURITY DEFINER` overload (postgres-owned) bypasses RLS and answers `member/seeker` live.
 
-Release notes: paste the **1030 / 1.2.11** block from §1 (437 chars, short variant 246).
+Release notes: paste the **1030 / 1.2.11** block from §1 (452 chars, short 266, minimal 180) —
+the block is the one labelled "for run `52899553549`".
 
 ### 🔴 1029 is built but DO NOT UPLOAD IT — it still has the self-restarting role probe
 

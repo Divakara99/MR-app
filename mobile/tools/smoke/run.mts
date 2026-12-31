@@ -613,14 +613,30 @@ ok('sql: the old 0-argument function is dropped before the new signature is crea
 ok('sql: no stale 0-arg grant survives in schema.sql', !sqlSrc.includes('grant execute on function public.resolve_current_member_role() to authenticated'));
 ok('sign-in: no waiting/dead-end screens remain — the form is the only landing state', !signInSrc.includes('<SignInAccountLine />') && !signInSrc.includes('<RoleRecoveryButtons') && !signInSrc.includes('<ProbeNote />') && !signInSrc.includes('No member record is attached to this sign-in yet'));ok('ads: the compiled rewarded fallback is the unit that exists under Standard serving', adUnitsSrc.includes("rewarded: 'ca-app-pub-3694622521401615/5019287070'") && !/rewarded: 'ca-app-pub-3694622521401615\/5019287023'/.test(adUnitsSrc));
 const playListingSrc = readFileSync(resolve(here, '../../../android/PLAY_STORE_LISTING.md'), 'utf8');
-ok('docs: the current release note fits Play\u2019s 500-char limit and names no internals', (() => {
-  const i = playListingSrc.indexOf('1030 / 1.2.11 \u2014 USE THIS ONE');
-  const j = playListingSrc.indexOf('```', i);                        // opening fence
-  const k = playListingSrc.indexOf('```', j + 3);                    // closing fence
-  if (i < 0 || j < 0 || k < 0) return false;
-  const note = playListingSrc.slice(j + 3, k).trim().replace(/\s+/g, ' ');
-  const forbidden = ['Supabase', 'R8', 'ca-app-pub', 'versionCode', 'AdMob', 'JWT', 'keystore', 'mapping'];
-  return note.length > 80 && note.length <= 500 && !forbidden.some((w) => note.includes(w));
+// Every paste-ready release note for the build that is going to Play must respect the
+// console's hard limits and must never leak internals to end users.
+ok('docs: every 1030 release note fits Play\u2019s 500-char limit and names no internals', (() => {
+  const forbidden = ['Supabase', 'R8', 'ca-app-pub', 'versionCode', 'AdMob', 'JWT', 'keystore', 'mapping', 'RPC', 'PostgREST'];
+  const heads = ['1030 / 1.2.11 \u2014 USE THIS ONE', '1030 / 1.2.11 \u2014 short variant', '1030 / 1.2.11 \u2014 minimal variant'];
+  const notes = [];
+  for (const h of heads) {
+    const i = playListingSrc.indexOf(h);
+    const j = playListingSrc.indexOf('```', i);
+    const k = playListingSrc.indexOf('```', j + 3);
+    if (i < 0 || j < 0 || k < 0) return false;
+    notes.push(playListingSrc.slice(j + 3, k).trim().replace(/\s+/g, ' '));
+  }
+  if (notes.length !== 3) return false;
+  const claims = [
+    /profile/i.test(notes[0]) && /Missing|missing/i.test(notes[0]),
+    /Apply/i.test(notes[0]) && /reveal/i.test(notes[0]),
+    /edit/i.test(notes[0]) && /delete/i.test(notes[0]),
+  ];
+  return notes.every((n) => n.length > 80 && n.length <= 500) &&
+    notes.every((n) => !forbidden.some((w) => n.includes(w))) &&
+    claims.every(Boolean) &&
+    // the shorter variants must never promise something the primary does not say
+    notes.slice(1).every((n) => !/delete|edit|Pending|LIVE/i.test(n) || /delete|edit|Pending|LIVE/i.test(notes[0]));
 })());
 const standby1028 = readFileSync(resolve(here, '../../../android/PLAY_STORE_LISTING.md'), 'utf8');
 ok('docs: because 1027 shipped untested on-device, a higher R8-off fallback is documented', standby1028.includes('the **1028 standby build**') && standby1028.includes('Halt rollout') && standby1028.includes('a **higher** version code'));
