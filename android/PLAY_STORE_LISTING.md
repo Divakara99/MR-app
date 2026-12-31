@@ -191,17 +191,30 @@ added — applicant numbers are never invented, applications still reach the rec
 Smoke coverage went 419 → **469 assertions (0 failures)**, including the corrected fresher rule, the
 reveal-before-apply gate, and “the recruiter panel contains no Apply / Reveal / plan CTA”.
 
-**Build ledger for this delta:** PR **#126** + **#127** merged → `main` = `7d68d2a`. Rebuild
-**run `52896934971`** — ✅ **success in 16m32s**, built from `80a6d81`, CI annotations:
-`versionCode=1030 (explicit dispatch override)`, `gradle ran minifyReleaseWithR8 1 time(s)`,
-`deobfuscation file embedded … proguard.map` → **Play deobfuscation warning stays cleared**.
+**Build ledger for this delta:** PR **#126 → #128** merged → `main` = `8edadd4`.
 
-- **`expo-release-bundle` artifact 18303110182** (49.3 MB) ← upload THIS aab
-- `expo-release-apk` artifact **18302332030** (30.1 MB) — side-load check only, never upload
-- `r8-mapping` artifact 18302262089
+**✅ CURRENT BUILD — run `52899553549`** (success, 25m, built from `8edadd4` = exactly current `main`)
 
-It supersedes run `52891873019` (the five Recruiter/Admin fixes, without this delta — do not upload
-that aab any more). Side-load the APK from `52896934971` before touching Play.
+| Artifact | ID | Size | Use |
+|---|---|---|---|
+| `expo-release-bundle` | **18304740110** | 49,955,727 B | ← **upload this aab** |
+| `expo-release-apk` | **18303008844** | 69,280,249 B | side-load verification only, never upload |
+| `r8-mapping` | **18304161304** | 41,948,534 B mapping.txt | crash deobfuscation (already embedded) |
+
+CI annotations: `versionCode=1030 (explicit dispatch override)` · `gradle ran minifyReleaseWithR8 1
+time(s)` · `deobfuscation file embedded … proguard.map` · **`Play will NOT show the deobfuscation
+warning for this bundle`** · keystore restored from run `50867168041` (same certificate as every
+build since 1008, so Play accepts it as an update).
+
+Download both files with:
+
+```bash
+gh run download 52899553549 --repo Divakara99/MR-app -n expo-release-apk
+gh run download 52899553549 --repo Divakara99/MR-app -n expo-release-bundle
+```
+
+Superseded, do not upload: run `52896934971` (bundle 18303110182 / apk 18302332030 — identical app
+code, older docs commit) and run `52891873019` (the five Recruiter/Admin fixes without this delta).
 
 ### 🔴 1030 MUST BE REBUILT — the five Recruiter/Admin fixes are in `main` but NOT in run `52814839204`
 
