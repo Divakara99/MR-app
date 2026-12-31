@@ -624,7 +624,7 @@ ok('auth: auto session drops are LOCAL-only (scope local) — a member is never 
 ok('auth: an in-app refresh failure never evicts a member who already holds a role', authCtxSrc.includes('if (appliedRole.current === null) {') && authCtxSrc.includes('const appliedRole = useRef<MemberRole | null>(null);'));
 ok('ads: googleMobileAds/error-code-* strings are decoded, not echoed raw', /const AD_CODE_HELP: Record<string, string> = \{/.test(adsSrc) && /'invalid-request':/.test(adsSrc) && /'app-id-missing':/.test(adsSrc) && /'request-id-mismatch':/.test(adsSrc));
 ok('ads: the code is stripped from Google message text so it never prints twice', adsSrc.includes('error-code-[a-z-]') && adsSrc.includes('Google: ${clean}'));
-ok('ads: admin card shows a short decoded label', /export function adCodeLabel\(code: string\): string/.test(adsSrc) && /label: `Blocked — \$\{adCodeLabel\(last\.code\)\}`/.test(adminSettingsSrc));
+ok('ads: a failed request is still decoded into a short human label where it is recorded', /export function adCodeLabel\(code: string\): string/.test(adsSrc) && /export function explainAdError/.test(adsSrc) && readFileSync(resolve(here, '../../src/components/BannerAd.tsx'), 'utf8').includes('recordBannerAttempt'));
 
 // — CI R8 / Play deobfuscation warning —
 const wfSrc = readFileSync(resolve(here, '../../../.github/workflows/build-expo-aab.yml'), 'utf8');
@@ -760,7 +760,9 @@ ok('banner: force is only ever satisfied by the admin role', /force === true && 
 ok('banner: a failed request is recorded with Google code instead of discarded', /recordBannerAttempt/.test(bannerSrc) && /ok: false, code, message/.test(bannerSrc) && /onAdFailedToLoad=\{\(error\) =>/.test(bannerSrc));
 ok('banner: retries once via a key remount, never on an invalid unit id', /key=\{`banner-\$\{bannerUnit\}-\$\{attempt\}`\}/.test(bannerSrc) && /if \(code !== '5' && attempt < 1\) setAttempt/.test(bannerSrc));
 ok('ads: Google error codes are translated for a non-developer', /export function explainAdError/.test(adsSrc) && /No fill . AdMob had no ad to serve/.test(adsSrc) && /Invalid ad unit ID/.test(adsSrc) && /export function adsModuleAvailable/.test(adsSrc));
-ok('admin: settings exposes an AdMob status card and self-test', /Run banner self-test on this device/.test(adminSettingsSrc) && /testID="banner-admin-selftest"/.test(adminSettingsSrc) && /Do not tap a test ad/.test(adminSettingsSrc) && /getLastBannerAttempt\(\)/.test(adminSettingsSrc));
+// Owner ask: the Admin console must NOT mount its own test banner.
+ok('admin: settings reports ads without mounting a self-test banner', !/banner-admin-selftest/.test(adminSettingsSrc) && !/Run banner self-test/.test(adminSettingsSrc) && !/runAdTest/.test(adminSettingsSrc) && !/<BannerAd/.test(adminSettingsSrc));
+ok('admin: the ads card still states the live unit, its source and the policy warning', /label="Banner unit \(live\)"/.test(adminSettingsSrc) && /getAdUnitSource\('banner'\)/.test(adminSettingsSrc) && /AdMob policy violation/.test(adminSettingsSrc));
 ok('banner: asks for the LIVE unit id, not a compiled const', /const bannerUnit = useAdUnit\('banner'\)/.test(bannerSrc) && /unitId=\{bannerUnit\}/.test(bannerSrc) && !/unitId=\{BANNER_UNIT\}/.test(bannerSrc));
 ok(
   'banner: uses the current adaptive sizes',
@@ -857,9 +859,54 @@ for (const clean of [
   'src/app/my-profile.tsx',
   'src/app/admin/index.tsx',
   'src/app/admin/users.tsx',
+  'src/app/admin/settings.tsx',
   'src/app/legal.tsx',
 ]) {
   ok(`${clean.split('/').pop()}: stays ad-free`, !/<BannerAd/.test(readFileSync(resolve(here, '../..', clean), 'utf8')));
+}
+
+// ── Recruiter + Admin fixes (owner ask) ────────────────────────────────
+const myVacSrc = readFileSync(resolve(here, '../../src/app/recruiter-vacancies.tsx'), 'utf8');
+
+// 1 · Candidates list: the "Sent to Admin — tap to see status" chip must BLINK.
+ok('candidates: the sent-to-admin chip pulses instead of looking done', /const AnimatedChip = Animated\.createAnimatedComponent\(TouchableOpacity\)/.test(candSrc) && /Animated\.loop\(/.test(candSrc) && /isRequested && pulseAnim/.test(candSrc));
+ok('candidates: the pulse restarts on every load / pull-to-refresh', /setRefreshTick\(\(n\) => n \+ 1\)/.test(candSrc) && /\[hasRequested, refreshTick, pulse\]/.test(candSrc));
+ok('candidates: only a sent request pulses; a fresh request button stays still', /isRequested \? `contact-request-sent-\$\{c\.id\}` : `contact-request-\$\{c\.id\}`/.test(candSrc) && /requested\.length > 0/.test(candSrc));
+
+// 2 · A recruiter sees their own new submission in "Pending Approval" at once.
+ok('post-vacancy: the submission carries the poster mobile, not only the contact phone', vacancySrc.includes("mobile: form.phone.replace(/\\D/g, '').slice(-10)") && /p_collection_key: 'pending_jobs'/.test(vacancySrc));
+ok('sql: a member sees their OWN pending vacancy by mobile, phone OR email', /pending_jobs'[\s\S]{0,700}normalize_app_mobile\(r\.payload->>'phone'\)/.test(sqlSrc) && /nullif\(lower\(trim\(coalesce\(r\.payload->>'email', ''\)\)\), ''\)/.test(sqlSrc));
+ok('sql: pending visibility is still an owner match, never the whole queue', /where r\.collection_key = 'pending_jobs'\n        and exists \(/.test(sqlSrc) && !/where r\.collection_key = 'pending_jobs'\n(?!.*and exists)/.test(sqlSrc.split('else')[0]));
+ok('my-vacancies: the pending empty state promises the row appears immediately', /appears here the moment you post it/.test(myVacSrc));
+
+// 3 · Own vacancies: never locked from the poster, and the poster may delete them.
+ok('job detail: the poster is never locked out of their own vacancy', /const isOwner =/.test(jobSrc) && /const contactVisible = revealedNow \|\| isOwner \|\| Boolean\(extras\.phone\)/.test(jobSrc) && /revealed\.includes\(job\.id\) \|\| isAdmin \|\| isOwner/.test(jobSrc) && /accessKind !== 'extra' \|\| revealedNow \|\| isOwner/.test(jobSrc));
+ok('job detail: ownership is measured from the account number/email, never the role flag', /ownerDigits\.length === 10 && jobDigits\.length >= 10/.test(jobSrc) && !/const isOwner = profile\?\.role/.test(jobSrc));
+ok('my-vacancies: delete is offered on BOTH live and pending cards', /delBtn\(job as \{ id: string; title\?: string \}, 'jobs', 'live'\)/.test(myVacSrc) && /delBtn\(row, 'pending_jobs', 'pending'\)/.test(myVacSrc) && /p_collection_key: collection,/.test(myVacSrc));
+ok('my-vacancies: deleting asks first and uses a destructive action', /Delete this vacancy\?/.test(myVacSrc) && /style: 'destructive'/.test(myVacSrc) && /This cannot be undone/.test(myVacSrc));
+ok('my-vacancies: the pending card shows the poster their own hiring contact', /Your hiring contact:/.test(myVacSrc) && /row\.contactPerson/.test(myVacSrc));
+ok('sql: a member may delete their own vacancy, pending or live — nobody elses', /p_collection_key in \('deletion_requests', 'contact_requests', 'pending_jobs'\) and v_owns_existing/.test(sqlSrc) && /if p_collection_key = 'jobs' then\n      if not v_owns_number then return false; end if;/.test(sqlSrc));
+
+// 5 · Admin approval cards open the whole vacancy before a decision is possible.
+ok('approvals: a pending vacancy card is tappable', /testID=\{`approval-card-\$\{pend\.id\}`\}/.test(approvalsSrc) && /setOpenVac\(\(prev\) =>/.test(approvalsSrc));
+ok('approvals: the expanded card shows role, salary, description and hiring contact', /title="VACANCY"/.test(approvalsSrc) && /label="CTC \/ Salary"/.test(approvalsSrc) && /label="Description"/.test(approvalsSrc) && /title="HIRING CONTACT \(goes live on approval\)"/.test(approvalsSrc));
+{
+  // read the pending-vacancy card on its own terms: header closes, details open, THEN the buttons
+  const vacCard = approvalsSrc.slice(approvalsSrc.indexOf('approval-card-'));
+  const cardOrder = [
+    vacCard.indexOf('</TouchableOpacity>'),
+    vacCard.indexOf('{openVac[pend.id] ? ('),
+    vacCard.indexOf('<View style={styles.actions}>'),
+    vacCard.indexOf('Approve & Publish LIVE'),
+  ];
+  ok(
+    'approvals: approve and reject sit OUTSIDE the tappable header, after the details block',
+    /<\/TouchableOpacity>\n            \{openVac\[pend\.id\] \? \(/.test(approvalsSrc) &&
+      /\) : null\}\n            <View style=\{styles\.actions\}>/.test(approvalsSrc) &&
+      cardOrder.every((i) => i > 0) &&
+      cardOrder.every((i, k) => k === 0 || i > cardOrder[k - 1]),
+    JSON.stringify(cardOrder),
+  );
 }
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

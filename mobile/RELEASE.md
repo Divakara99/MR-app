@@ -726,3 +726,70 @@ Do **not** upload an `enable_r8=on` AAB straight to Play:
    no instant crash and no missing-activity error (that is exactly how 1010 announced
    itself),
 4. only then upload the AAB as the next version code.
+
+## 1030 rebuild: the five Recruiter / Admin fixes (owner ask)
+
+Login work was accepted in the field ("It's good login system now"), then the owner reported five
+Recruiter/Admin problems. All five are fixed here and **must be rebuilt into the same versionCode
+1030** (standing instruction: no new version code while Play still runs 1027).
+
+**1 · Candidates list — the sent request now blinks.**
+`src/app/candidates.tsx`: the chip that replaces "🔒 Request Contact via Admin" used to sit there
+looking like a finished button, so recruiters never came back for the status. It is now an
+`Animated.createAnimatedComponent(TouchableOpacity)` driven by an `Animated.loop` (opacity
+1 → 0.42, scale 1 → 1.035, 600 ms each way) while `requested.length > 0`, and a `refreshTick`
+bumped in `load()` restarts the pulse on every focus and every pull-to-refresh. The un-requested
+button never moves, so nothing pulses that is not waiting on Admin.
+
+**2 · My Vacancies → "Pending Approval" was empty right after posting (the real bug).**
+`list_app_sync_records('pending_jobs')` shows a submission back to a member only when an
+`app_accounts` row for `auth.uid()` matched `payload->>'mobile'` **or** `payload->>'email'`.
+`post-vacancy.tsx` never wrote `mobile` (only `phone`), and `email` on a vacancy is the *company HR*
+address — so the poster's own list came back empty until Admin acted. Fixed on both sides:
+
+* the payload now also carries `mobile: form.phone.replace(/\D/g, '').slice(-10)`;
+* the SQL owner match additionally accepts `payload->>'phone'` (and an empty number/email can never
+  match, because `app_accounts.mobile` is `NOT NULL` with a 10-digit check and the email side is
+  wrapped in `nullif(..., '')`). Verified against production data: the predicate resolves exactly
+  one member per vacancy — the poster — and matches nobody on the Admin-posted listing.
+
+Both functions were applied to production and are **byte-identical to `supabase/schema.sql`**
+(`md5(prosrc)` = `8b45f05b…` / `0b5b54d4…`), `authenticated` EXECUTE intact, followed by
+`pg_notify('pgrst','reload schema')`.
+
+**3 · A recruiter is never locked out of their own vacancy.**
+`src/app/job/[id].tsx`: `revealedNow` / `contactVisible` / `companyVisible` gained an `isOwner` term,
+computed from the signed-in account's mobile (last 10 digits) and email against the job's
+`phone`/`email` — the same identity rule the server uses. No daily cap, no "Company hidden", no
+ad/reward unlock for the person who wrote the listing. Ownership deliberately does **not** read the
+role flag, so it cannot be spoofed by role data.
+
+**4 · Delete for a recruiter's own vacancies.**
+`src/app/recruiter-vacancies.tsx`: both tabs carry a 🗑 Delete action behind a confirm dialog
+(`style: 'destructive'`). The pending card also prints the poster's own hiring contact back to them
+("Your hiring contact: …"), since that is their data. Server side, `delete_app_sync_record` now
+accepts `pending_jobs` for the owner, and `jobs` **only** when the member's mobile matches the
+record's `mobile`/`phone` (`v_owns_number`) — a shared company HR email must not let one member wipe
+another member's live listing. Admin rights are unchanged; other members still get `false`.
+
+**5 · Admin console no longer mounts a test banner.**
+`src/app/admin/settings.tsx`: the "Run banner self-test on this device" button, the
+`<BannerAd force testID="banner-admin-selftest">` mount and its readout are gone, together with the
+`BannerAd` / `adCodeLabel` / `explainAdError` / `getLastBannerAttempt` imports they needed. The card
+still answers the only question it exists for — build, native module, live unit id and where that id
+came from — plus the policy warning. `admin/settings.tsx` was added to the smoke list of screens that
+must stay banner-free, so the test ad cannot creep back.
+
+**6 · Admin approval cards open the whole vacancy before a decision.**
+`src/app/admin/approvals.tsx`: each pending-vacancy card header is tappable (`approval-card-<id>`) and
+expands into `DetailGroup`s — role, company, division, job type, experience, CTC, qualification,
+vacancies, location, skills, perks, target roles, description — plus the hiring contact that goes
+live on approval and a line stating what Approve/Reject actually do. Approve and Reject stay in their
+own row *after* the expandable block, so reading details never triggers a decision.
+
+Verification: `npx tsc --noEmit` clean · `node tools/smoke/run.mts` **419 passed, 0 failed** (18 new
+guards, 2 stale self-test guards rewritten into "no self-test on the console" contracts) ·
+`npx expo export --platform web` exports every route.
+
+Next step (owner): dispatch the rebuild, side-load the new APK first, and only then upload the AAB as
+1.2.11 / 1030 with the updated notes in `android/PLAY_STORE_LISTING.md` §1.

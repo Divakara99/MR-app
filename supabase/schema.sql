@@ -1234,8 +1234,16 @@ begin
         and exists (
           select 1 from public.app_accounts a
           where a.auth_user_id = v_uid
-            and (a.mobile = public.normalize_app_mobile(r.payload->>'mobile')
-              or lower(a.email) = lower(coalesce(r.payload->>'email', '')))
+            and (
+              a.mobile = public.normalize_app_mobile(r.payload->>'mobile')
+              -- A vacancy may carry the poster's own number only under 'phone' (recruiter
+              -- posts, older builds). Match that too, or the member who just posted a
+              -- vacancy sees an empty "Pending for Approval" list until Admin acts.
+              -- app_accounts.mobile is NOT NULL and always 10 digits, so an empty
+              -- payload number can never match by accident.
+              or a.mobile = nullif(public.normalize_app_mobile(r.payload->>'phone'), '')
+              or lower(a.email) = nullif(lower(trim(coalesce(r.payload->>'email', ''))), '')
+            )
         );
     else
       return query
@@ -1322,15 +1330,29 @@ create or replace function public.delete_app_sync_record(p_collection_key text, 
  security definer
  set search_path to 'public'
 as $function$
-declare v_record_id text := trim(coalesce(p_record_id, '')); v_uid uuid := auth.uid(); v_is_admin boolean := public.is_current_user_admin(); v_existing_payload jsonb; v_owns_existing boolean := false; deleted_count integer;
+declare v_record_id text := trim(coalesce(p_record_id, '')); v_uid uuid := auth.uid(); v_is_admin boolean := public.is_current_user_admin(); v_existing_payload jsonb; v_owns_existing boolean := false; v_owns_number boolean := false; deleted_count integer;
 begin
-  -- Delete/close a record: Admin for any collection; a member may withdraw
-  -- their own deletion request or contact request.
+  -- Delete/close a record: Admin for any collection; a member may withdraw their own
+  -- deletion request, contact request, or vacancy (see the ownership rules below).
   if p_collection_key not in ('jobs', 'pending_jobs', 'support_tickets', 'deletion_requests', 'contact_requests') or char_length(v_record_id) not between 1 and 160 or v_uid is null then return false; end if;
   select r.payload into v_existing_payload from public.app_sync_records r where r.collection_key = p_collection_key and r.record_id = v_record_id;
   if v_existing_payload is null then return false; end if;
-  v_owns_existing := exists (select 1 from public.app_accounts a where a.auth_user_id = v_uid and (a.mobile = public.normalize_app_mobile(v_existing_payload->>'mobile') or lower(a.email) = lower(coalesce(v_existing_payload->>'email', ''))));
-  if not v_is_admin and not (p_collection_key in ('deletion_requests', 'contact_requests') and v_owns_existing) then return false; end if;
+  v_owns_existing := exists (select 1 from public.app_accounts a where a.auth_user_id = v_uid and (a.mobile = public.normalize_app_mobile(v_existing_payload->>'mobile') or a.mobile = nullif(public.normalize_app_mobile(v_existing_payload->>'phone'), '') or lower(a.email) = nullif(lower(trim(coalesce(v_existing_payload->>'email', ''))), '')));
+  -- A published vacancy is only removable by the NUMBER it was posted with: a shared
+  -- company HR email must not let one member delete another member's live listing.
+  v_owns_number := exists (select 1 from public.app_accounts a where a.auth_user_id = v_uid and (a.mobile = public.normalize_app_mobile(v_existing_payload->>'mobile') or a.mobile = nullif(public.normalize_app_mobile(v_existing_payload->>'phone'), '')));
+  -- A member may withdraw their own deletion/contact request, and (owner ask) a recruiter
+  -- may DELETE a vacancy they posted themselves: still awaiting approval
+  -- ('pending_jobs') or already published ('jobs'). Ownership means the record's own
+  -- mobile/phone/email matches the member's app_accounts row; every other member,
+  -- including other recruiters, still gets false. Admin keeps full rights.
+  if not v_is_admin then
+    if p_collection_key = 'jobs' then
+      if not v_owns_number then return false; end if;
+    elsif not (p_collection_key in ('deletion_requests', 'contact_requests', 'pending_jobs') and v_owns_existing) then
+      return false;
+    end if;
+  end if;
   delete from public.app_sync_records where collection_key = p_collection_key and record_id = v_record_id;
   get diagnostics deleted_count = row_count; return deleted_count > 0;
 end;

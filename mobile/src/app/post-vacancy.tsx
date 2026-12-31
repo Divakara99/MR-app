@@ -119,6 +119,11 @@ export default function PostVacancyScreen() {
           `Opening at ${form.company.trim()} for ${firstCity} HQ. Submitted by a ${posterRole === 'seeker' ? 'Job Seeker' : 'Recruiter'} member — under verification by M Divakar Reddy.`,
         contactPerson: `${contactName} - ${form.contactType.split(' ')[0]}`,
         phone: form.phone.trim(),
+        // list_app_sync_records('pending_jobs') returns a submission only to the member
+        // whose app_accounts mobile/email it matches, so the contact number has to
+        // travel under 'mobile' as well — without it the recruiter who just posted a
+        // vacancy sees an empty "Pending for Approval" tab.
+        mobile: form.phone.replace(/\D/g, '').slice(-10),
         email: form.email.trim().toLowerCase(),
         skills: ['Doctor Calling', 'RCPA', 'Stockist Handling'],
         perks: ['TA/DA', 'Incentives', 'Mobile Allowance'],
